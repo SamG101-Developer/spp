@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
@@ -98,6 +99,6 @@ namespace spp::analyse::utils::common_errors {
   /// Check a value ("ref" its type) is not itself a "&" borrow when "mutator" borrows it mutably: whatever it is
   /// reached through ("v[i]", a "&T"), the borrow says it is immutable here.
   SPP_EXP_FUN auto RequireNotRefBorrow(
-    scopes::TypeRef const &ref, Ast const &value, Ast const &mutator)
+    scopes::TypeRef const &ref, Ast const &value, asts::Site mutator)
     -> void;
 }

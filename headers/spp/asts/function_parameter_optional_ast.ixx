@@ -10,15 +10,11 @@ import std;
 
 use_common(FunctionParameterOptionalAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 /// An optional parameter in a function prototype, which has a
 /// default value and can be omitted when calling the function.
 SPP_EXP_CLS struct spp::asts::FunctionParameterOptionalAst final : FunctionParameterAst {
   SPP_AST_KEY_FUNCTIONS(FunctionParameterOptionalAst);
-
-  /// The "=" token separating the parameter from its default.
-  Unique<TokenAst> TokAssign;
 
   /// The default value, used if the argument is not provided. Stays
   /// as written: each call leaving it out analyses a copy.
@@ -26,9 +22,7 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterOptionalAst final : FunctionParam
 
   FunctionParameterOptionalAst(
     decltype(Var) &&var,
-    decltype(TokColon) &&tok_colon,
     Shared<TypeAst> type,
-    decltype(TokAssign) &&tok_assign,
     decltype(DefaultVal) &&default_val);
 
   ~FunctionParameterOptionalAst() override;

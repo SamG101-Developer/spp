@@ -98,7 +98,7 @@ auto spp::asts::TypeAst::WithSourceSpanOf(
 }
 
 auto spp::asts::TypeAst::WithSourceSpanAt(
-  Ast const &site) const -> Shared<TypeAst> {
+  const Site site) const -> Shared<TypeAst> {
   return WithSourceSpanAt(AstCloneShared(this), site);
 }
 
@@ -120,7 +120,7 @@ auto spp::asts::TypeAst::WithSourceSpanAtIfNone(
 }
 
 auto spp::asts::TypeAst::WithSourceSpanAt(
-  Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst> {
+  Shared<TypeAst> &&type, const Site site) -> Shared<TypeAst> {
   // Only the root is stamped, so a fresh tree sharing subtrees
   // with cached names is stamped in place. A root held anywhere
   // else (a qualified name, cached on its symbol and shared by

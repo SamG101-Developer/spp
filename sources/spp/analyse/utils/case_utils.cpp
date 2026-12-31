@@ -31,6 +31,7 @@ import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.pattern_guard_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -148,9 +149,9 @@ auto spp::analyse::utils::case_utils::JoinBranches(
   // with. An error points at a branch's final member.
   auto join = type_join::TypeJoin(meta.AssignmentTargetType, FromPtr(sm.CurrentScope));
   for (auto const &branch : branches) {
-    auto const *const final_member = branch->Body->FinalMember();
+    const auto final_member = branch->Body->FinalMember();
     join.Give(
-      final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(branch.get()),
+      final_member != nullptr ? final_member : asts::Site(*branch),
       branch->InferType(sm, meta), *sm.CurrentScope, branch->Diverges(sm, meta));
   }
   return join;
@@ -176,7 +177,7 @@ auto spp::analyse::utils::case_utils::CarryGuardMoves(
     return not memory_state::SameShape(memory_state::StateIn(before_guard, *sym), guard_false);
   }) | genex::to<Vec>();
   auto drops = drop_utils::JoinPaths(
-    changed, {{&before, &branch, &branch}, {&after_guard, branch.Guard.get(), branch.Guard.get()}}, owners, sm, meta);
+    changed, {{&before, branch, branch}, {&after_guard, *branch.Guard, *branch.Guard}}, owners, sm, meta);
   auto &on_branch = meta.Facts->Branches.Edit(branch);
   on_branch.BadMatch = std::move(drops[0]);
   drop_utils::AddDrops(on_branch.BadGuard, std::move(drops[1]));
@@ -272,9 +273,9 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
     if (not leaves[i]) { continue; }
     auto *const branch = branch_of(i);
     leaving.emplace_back(i);
-    join_paths.push_back({&paths[i], path_of(branch), branch != nullptr ? static_cast<Ast const*>(branch) : &parent});
+    join_paths.push_back({&paths[i], *path_of(branch), branch != nullptr ? static_cast<Ast const&>(*branch) : parent});
   }
-  const auto carried = drop_utils::JoinPath{&first_path, first_branch, first_branch};
+  const auto carried = drop_utils::JoinPath{&first_path, *first_branch, *first_branch};
   auto path_drops = drop_utils::JoinPaths(var_syms, join_paths, owners, sm, meta, carried);
 
   // The temporaries the condition made ("a < f() < b") are held on
@@ -293,7 +294,7 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
 
   // The loans held after the "case", likewise; the condition's temporaries hold none past it.
   memory_state::LoansOf(*sm.CurrentScope) =
-    drop_utils::JoinedPathLoans(join_paths, *sm.CurrentScope, first_path.Loans, FromPtr(first_branch));
+    drop_utils::JoinedPathLoans(join_paths, *sm.CurrentScope, first_path.Loans, *first_branch);
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   for (auto const *const sym : condition_temporaries) { loan_utils::ReleaseLoans(loans, *sym); }
   return fall_through_drops;

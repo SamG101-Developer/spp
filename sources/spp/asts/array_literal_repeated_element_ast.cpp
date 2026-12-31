@@ -20,7 +20,6 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.literal_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -41,24 +40,21 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::ArrayLiteralRepeatedElementAst::ArrayLiteralRepeatedElementAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elem) &&elem,
-  decltype(TokSemicolon) &&tok_semicolon,
+  const lex::Token tok_semicolon,
   Shared<ExpressionAst> size,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Elem(std::move(elem)),
-  TokSemicolon(std::move(tok_semicolon)),
+  TokSemicolon(tok_semicolon),
   Size(std::move(size)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
   // Default the three tokens, where they would have been written.
   using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokL, SppTokenType::TK_LEFT_SQUARE_BRACKET, "[", Elem->PosStart());
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokSemicolon, SppTokenType::TK_SEMICOLON, ";", Elem->PosEnd());
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokR, SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]", Size.Written->PosEnd());
+  TokL = TokL.Or(SppTokenType::TK_LEFT_SQUARE_BRACKET, Elem->PosStart());
+  TokSemicolon = TokSemicolon.Or(SppTokenType::TK_SEMICOLON, Elem->PosEnd());
+  TokR = TokR.Or(SppTokenType::TK_RIGHT_SQUARE_BRACKET, Size.Written->PosEnd());
 }
 
 spp::asts::ArrayLiteralRepeatedElementAst::~ArrayLiteralRepeatedElementAst()
@@ -81,22 +77,22 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Equals(
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::PosStart() const -> std::size_t {
   // Use the "[" token (always set: the constructor defaults it).
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::PosEnd() const -> std::size_t {
   // Use the "]" token (always set: the constructor defaults it).
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast, and the array type analysis made.
   auto ast = MakeUnique<ArrayLiteralRepeatedElementAst>(
-    AstClone(TokL),
+    TokL,
     AstClone(Elem),
-    AstClone(TokSemicolon),
+    TokSemicolon,
     Size.Written,
-    AstClone(TokR));
+    TokR);
   ast->Size = Size.Clone();
   ast->_Type = _Type;
   return ast;
@@ -104,11 +100,11 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_APPEND(Elem);
-  SPP_STRING_APPEND(TokSemicolon).append(" ");
+  SPP_STRING_APPEND_RAW(TokSemicolon.Text()).append(" ");
   SPP_STRING_APPEND(Size.Get());
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
@@ -207,7 +203,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::CheckMemory(
   const auto _scope_guard = sm.Enter(*this);
   Size.Written->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *Size.Written, *TokSemicolon, sm, meta, {.MarkMoves = false});
+    *Size.Written, TokSemicolon, sm, meta, {.MarkMoves = false});
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::CodeGen(

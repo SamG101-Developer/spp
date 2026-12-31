@@ -54,7 +54,6 @@ import spp.asts.string_literal_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
@@ -106,12 +105,11 @@ namespace spp::asts {
 SPP_MOD_BEGIN
 spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   decltype(Annotations) &&annotations,
-  decltype(TokCmp) &&tok_cmp,
-  decltype(TokFun) &&tok_fun,
+  const lex::Token tok_cmp,
+  const lex::Token tok_fun,
   decltype(Name) name,
   decltype(GnParamGroup) &&generic_param_group,
   decltype(FnParamGroup) &&param_group,
-  decltype(TokArrow) &&tok_arrow,
   Shared<TypeAst> return_type,
   decltype(Impl) &&impl) :
   AbstractAnnotation(nullptr),
@@ -124,12 +122,11 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   TestAnnotation(nullptr),
   InlineAnnotation(nullptr),
   Annotations(std::move(annotations)),
-  TokCmp(std::move(tok_cmp)),
-  TokFun(std::move(tok_fun)),
+  TokCmp(tok_cmp),
+  TokFun(tok_fun),
   Name(std::move(name)),
   GnParamGroup(std::move(generic_param_group)),
   FnParamGroup(std::move(param_group)),
-  TokArrow(std::move(tok_arrow)),
   ReturnType(std::move(return_type)),
   Impl(std::move(impl)),
   _Facts(MakeUnique<analyse::utils::body_facts::BodyFacts>()),
@@ -144,27 +141,12 @@ spp::asts::FunctionPrototypeAst::~FunctionPrototypeAst() = default;
 
 auto spp::asts::FunctionPrototypeAst::PosStart() const -> std::size_t {
   // Use the "fun"/"cor" token.
-  return TokCmp ? TokCmp->PosStart() : TokFun->PosStart();
+  return TokCmp ? TokCmp.PosStart() : TokFun.PosStart();
 }
 
 auto spp::asts::FunctionPrototypeAst::PosEnd() const -> std::size_t {
   // Use the return type.
   return ReturnType.Written->PosEnd();
-}
-
-auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n")
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokCmp).append(TokCmp ? " " : "");
-  SPP_STRING_APPEND(TokFun).append(" ");
-  SPP_STRING_APPEND(Name);
-  SPP_STRING_APPEND(GnParamGroup);
-  SPP_STRING_APPEND(FnParamGroup).append(" ");
-  SPP_STRING_APPEND_RAW("-> ");
-  SPP_STRING_APPEND(ReturnType.Get()).append(" ");
-  SPP_STRING_APPEND(Impl);
-  SPP_STRING_END;
 }
 
 auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
@@ -320,8 +302,7 @@ auto spp::asts::FunctionPrototypeAst::PreProcess(
       SPP_NO_ANNOTATIONS, nullptr, AstClone(mock_class_name), nullptr, nullptr);
     auto mock_constant_value = MakeUnique<ObjectInitializerAst>(AstClone(mock_class_name), nullptr);
     auto mock_constant_ast = MakeUnique<CmpStatementAst>(
-      SPP_NO_ANNOTATIONS, nullptr, AstClone(Name), nullptr, AstClone(mock_class_name), nullptr,
-      std::move(mock_constant_value));
+      SPP_NO_ANNOTATIONS, nullptr, AstClone(Name), AstClone(mock_class_name), std::move(mock_constant_value));
 
     ctx_members.emplace_back(std::move(mock_class_ast));
     ctx_members.emplace_back(std::move(mock_constant_ast));
@@ -368,7 +349,7 @@ auto spp::asts::FunctionPrototypeAst::PreProcess(
   auto mock_sup_ext_impl = MakeUnique<SupImplementationAst>(nullptr, std::move(sup_ext_impl_members), nullptr);
   auto mock_sup_ext = MakeUnique<SupPrototypeExtensionAst>(
     decltype(SupPrototypeExtensionAst::Annotations)(), nullptr,
-    std::move(mock_gn_params), std::move(mock_class_name), nullptr,
+    std::move(mock_gn_params), std::move(mock_class_name),
     std::move(function_type), std::move(mock_sup_ext_impl));
   mock_sup_ext->SetAstCtx(FromPtr(_Ctx));
 
@@ -524,7 +505,7 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
     if (builtin == codegen::builtins::kBuiltinFuncs.end()) { Ice(*Name, *sm.CurrentScope, err1); }
 
     const auto err2 = "compiler_builtin function '" + name + "' missing builtin comptime implementation";
-    if (TokCmp != nullptr and builtin->second.CompTimeImpl == nullptr) { Ice(*TokCmp, *sm.CurrentScope, err2); }
+    if (TokCmp != nullptr and builtin->second.CompTimeImpl == nullptr) { Ice(TokCmp, *sm.CurrentScope, err2); }
 
     auto lowered_impl = FunctionImplementationLoweredAst::NewEmpty();
     lowered_impl->SetBuiltin(builtin->second);
@@ -568,7 +549,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseBody(
   {
     const auto _fn_guard = MetaGuard(meta, true);
     _EnterBody(sm, meta);
-    meta.EnclosingFnCmp = TokCmp.get();
+    meta.EnclosingFnCmp = TokCmp != nullptr;
     _BeforeBody(sm, meta);
     Impl->Analyse(sm, meta);
     _AfterBody(sm, meta);
@@ -662,7 +643,7 @@ auto spp::asts::FunctionPrototypeAst::_EnterBody(
     ->WithSourceSpanOf(*ret)->WithConvention(AstClone(ret->GetConvention()));
   auto ret_type = self_type::SubstituteSelf(
     *named, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope, sm, meta);
-  meta.EnterFn(FromPtr(TokFun.get()), std::move(ret_type), ret, *sm.CurrentScope);
+  meta.EnterFn(TokFun, std::move(ret_type), ret, *sm.CurrentScope);
 }
 
 auto spp::asts::FunctionPrototypeAst::_BeforeBody(
@@ -879,7 +860,7 @@ auto spp::asts::FunctionPrototypeAst::AnalyseInstance(
 
   made.Proto->_CheckBodyMemory(tm, meta);
 
-  _EnsureBuiltinRequirements(*made.Proto, tm, meta, FromPtr(made.OutermostRequest()->RequiredAt.get()));
+  _EnsureBuiltinRequirements(*made.Proto, tm, meta, Site(made.OutermostRequest()->RequiredAt.get()));
 }
 
 auto spp::asts::FunctionPrototypeAst::QueryBody(
@@ -927,7 +908,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseDefaults(
 
 auto spp::asts::FunctionPrototypeAst::_EnsureBuiltinRequirements(
   FunctionPrototypeAst const &sub_proto, ScopeManager &tm,
-  CompilerMetaData &meta, Opt<Ast const&> at) -> void {
+  CompilerMetaData &meta, const Site at) -> void {
   IMPORT_UTILS;
   //
   if (sub_proto.BuiltinAnnotation == nullptr) { return; }
@@ -992,7 +973,7 @@ auto spp::asts::FunctionPrototypeAst::PrintSignature(
   SPP_STRING_START.append(Name->Val);
   SPP_STRING_APPEND(GnParamGroup);
   SPP_STRING_APPEND(FnParamGroup).append(" ");
-  SPP_STRING_APPEND(TokArrow).append(" ");
+  SPP_STRING_APPEND_RAW("-> ");
   SPP_STRING_APPEND(ReturnType.Get());
   SPP_STRING_END;
 }
@@ -1028,18 +1009,16 @@ auto spp::asts::FunctionPrototypeAst::SetInstance(
 }
 
 auto spp::asts::FunctionPrototypeAst::RequireInstance(
-  analyse::scopes::InstanceStore &store, Opt<Ast const&> at) const -> void {
+  analyse::scopes::InstanceStore &store, const Site at) const -> void {
   IMPORT_UTILS;
   const auto made = _Instance;
   if (made == nullptr or made->IsRequired) { return; }
   made->IsRequired = true;
   // A call with no place in the source (generated) is shown as its text, so
-  // that one is copied whole.
+  // that one is copied whole. A token with none has nothing worth showing.
   static const auto stand_in = TypeIdentifierAst::FromString("$instantiated_here");
-  const auto has_span = at.has_value() and at->PosStart() != 0 and at->PosEnd() > at->PosStart();
-  made->RequiredAt = not at.has_value() ? nullptr
-    : has_span ? Shared<Ast const>(stand_in->WithSourceSpanAt(*at))
-    : Shared<Ast const>(AstClone(ToPtr(at)));
+  if (at.PosStart() != 0 and at.PosEnd() > at.PosStart()) { made->RequiredAt = stand_in->WithSourceSpanAt(at); }
+  else if (at.Node != nullptr) { made->RequiredAt = AstClone(at.Node); }
 
   // Nothing walks the ast to find its body, so it is queued for
   // the monomorphisation stage. One that is not concrete is still

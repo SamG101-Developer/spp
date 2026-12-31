@@ -27,7 +27,6 @@ import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_argument_keyword_ast;
 import spp.asts.object_initializer_argument_shorthand_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -310,7 +309,7 @@ auto spp::asts::ObjectInitializerAst::QueryCompTime(
     elem->QueryCompTime(sm, meta);
     SPP_ASSERT(meta.CompTimeResult != nullptr);
     auto cmp_arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(
-      elem->Name, nullptr, std::move(meta.CompTimeResult));
+      elem->Name, std::move(meta.CompTimeResult));
     cmp_arg->AttrIndex = elem->AttrIndex;
     cmp_elems->Args.emplace_back(std::move(cmp_arg));
   }

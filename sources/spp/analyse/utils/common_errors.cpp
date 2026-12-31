@@ -235,7 +235,7 @@ auto spp::analyse::utils::common_errors::RequireHoldableByValue(
 
 /// [CHECKED]
 auto spp::analyse::utils::common_errors::RequireNotRefBorrow(
-  scopes::TypeRef const &ref, Ast const &value, Ast const &mutator)
+  scopes::TypeRef const &ref, Ast const &value, const asts::Site mutator)
   -> void {
   RaiseIf<errors::SppInvalidMutationError>(
     ref.IsBorrowed() and ref.Conv == asts::ConventionTag::REF,
@@ -257,7 +257,7 @@ auto spp::analyse::utils::common_errors::RequireMutablyBorrowable(
     not sym.IsMutable and not is_conv_mut,
     ERR_ARGS(
       *sym.Name, mutator,
-      *memory_state::StateOf(*sm.CurrentScope, sym).AstInitialization,
+      memory_state::StateOf(*sm.CurrentScope, sym).AstInitialization,
       "immutable symbol"));
 
   // Immutable borrows, even if their symbol is mutable, cannot be borrowed

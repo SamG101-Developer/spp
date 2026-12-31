@@ -121,7 +121,6 @@ namespace spp::asts {
   SPP_EXP_CLS struct SupImplementationAst;
   SPP_EXP_CLS struct SupPrototypeExtensionAst;
   SPP_EXP_CLS struct SupPrototypeFunctionsAst;
-  SPP_EXP_CLS struct TokenAst;
   SPP_EXP_CLS struct TupleLiteralAst;
   SPP_EXP_CLS struct TypeAst;
   SPP_EXP_CLS struct TypeIdentifierAst;
@@ -943,13 +942,6 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kSupPrototypeFunctionsAst;
     static constexpr auto Last = AstKind::kSupPrototypeFunctionsAst;
-  };
-
-  template <>
-  struct AstKindRange<TokenAst> {
-    static constexpr auto Known = true;
-    static constexpr auto First = AstKind::kTokenAst;
-    static constexpr auto Last = AstKind::kTokenAst;
   };
 
   template <>

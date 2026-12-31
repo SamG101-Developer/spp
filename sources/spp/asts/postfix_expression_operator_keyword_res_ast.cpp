@@ -28,7 +28,6 @@ import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -52,11 +51,9 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorKeywordResAst::PostfixExpressionOperatorKeywordResAst(
-  decltype(TokDot) &&tok_dot,
-  decltype(TokRes) &&tok_res,
+  const lex::Token tok_dot,
   decltype(FnArgGroup) &&arg_group) :
-  TokDot(std::move(tok_dot)),
-  TokRes(std::move(tok_res)),
+  TokDot(tok_dot),
   FnArgGroup(std::move(arg_group)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->FnArgGroup);
 }
@@ -65,7 +62,7 @@ spp::asts::PostfixExpressionOperatorKeywordResAst::~PostfixExpressionOperatorKey
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::PosStart() const -> std::size_t {
   // Use the "." token.
-  return TokDot != nullptr ? TokDot->PosStart() : 0;
+  return TokDot != nullptr ? TokDot.PosStart() : 0;
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::PosEnd() const -> std::size_t {
@@ -76,8 +73,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::PosEnd() const -> std::s
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PostfixExpressionOperatorKeywordResAst>(
-    AstClone(TokDot),
-    AstClone(TokRes),
+    TokDot,
     AstClone(FnArgGroup));
 }
 

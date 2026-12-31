@@ -9,7 +9,6 @@ import spp.analyse.scopes.scope_manager;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_ast;
 import spp.asts.local_variable_destructure_tuple_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
@@ -22,32 +21,32 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::CasePatternVariantDestructureTupleAst::CasePatternVariantDestructureTupleAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  CasePatternVariantDestructureAst(std::move(tok_l), std::move(elems), std::move(tok_r)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_PARENTHESIS, "(");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_PARENTHESIS, ")");
+  const lex::Token tok_r) :
+  CasePatternVariantDestructureAst(
+    tok_l.Or(lex::SppTokenType::TK_LEFT_PARENTHESIS), std::move(elems),
+    tok_r.Or(lex::SppTokenType::TK_RIGHT_PARENTHESIS)) {
 }
 
 spp::asts::CasePatternVariantDestructureTupleAst::~CasePatternVariantDestructureTupleAst() = default;
 
 auto spp::asts::CasePatternVariantDestructureTupleAst::PosStart() const -> std::size_t {
   // Use the "(" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::CasePatternVariantDestructureTupleAst::PosEnd() const -> std::size_t {
   // Use the ")" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::CasePatternVariantDestructureTupleAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<CasePatternVariantDestructureTupleAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Elems),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::CasePatternVariantDestructureTupleAst::ToString() const -> Str {
@@ -57,7 +56,7 @@ auto spp::asts::CasePatternVariantDestructureTupleAst::ToString() const -> Str {
 auto spp::asts::CasePatternVariantDestructureTupleAst::ConvToVar(
   CompilerMetaData &meta) -> Unique<LocalVariableAst> {
   // The "let" destructure of the same shape, tagged as from a case pattern.
-  auto var = MakeUnique<LocalVariableDestructureTupleAst>(AstClone(TokL), _ElemsToVars(meta), AstClone(TokR));
+  auto var = MakeUnique<LocalVariableDestructureTupleAst>(TokL, _ElemsToVars(meta), TokR);
   var->MarkFromCasePattern();
   return var;
 }

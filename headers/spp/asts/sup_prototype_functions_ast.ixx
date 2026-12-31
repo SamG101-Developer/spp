@@ -7,6 +7,7 @@ import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -16,7 +17,6 @@ use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct SupImplementationAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// A superimposition of methods over a type, used to add
@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeFunctionsAst final : Ast, ModuleMember
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "sup" keyword that starts the superimposition.
-  Unique<TokenAst> TokSup;
+  lex::Token TokSup;
 
   /// The generics available for this superimposition, used to
   /// superimpose over generic types (all generics must be used
@@ -51,7 +51,7 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeFunctionsAst final : Ast, ModuleMember
 
   SupPrototypeFunctionsAst(
     decltype(Annotations) &&annotations,
-    decltype(TokSup) &&tok_sup,
+    lex::Token tok_sup,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(Name) name,
     decltype(Impl) &&impl);

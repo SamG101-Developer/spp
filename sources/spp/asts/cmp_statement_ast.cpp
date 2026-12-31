@@ -24,7 +24,6 @@ import spp.asts.generic_argument_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -56,31 +55,24 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::CmpStatementAst::CmpStatementAst(
   decltype(Annotations) &&annotations,
-  decltype(TokCmp) &&tok_cmp,
+  const lex::Token tok_cmp,
   decltype(Name) name,
-  decltype(TokColon) &&tok_colon,
   Shared<TypeAst> type,
-  decltype(TokAssign) &&tok_assign,
   Shared<ExpressionAst> value) :
   Annotations(std::move(annotations)),
-  TokCmp(std::move(tok_cmp)),
+  TokCmp(tok_cmp.Or(lex::SppTokenType::KW_CMP)),
   Name(std::move(name)),
-  TokColon(std::move(tok_colon)),
   Type(std::move(type)),
-  TokAssign(std::move(tok_assign)),
   Value(std::move(value)),
   _FromUseStatement(false),
   _AliasSymbol(nullptr) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokCmp, lex::SppTokenType::KW_CMP, "cmp");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokColon, lex::SppTokenType::TK_COLON, ":");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAssign, lex::SppTokenType::TK_ASSIGN, "=");
 }
 
 spp::asts::CmpStatementAst::~CmpStatementAst() = default;
 
 auto spp::asts::CmpStatementAst::PosStart() const -> std::size_t {
   // Use the name.
-  return TokCmp->PosStart();
+  return TokCmp.PosStart();
 }
 
 auto spp::asts::CmpStatementAst::PosEnd() const -> std::size_t {
@@ -92,11 +84,9 @@ auto spp::asts::CmpStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<CmpStatementAst>(
     AstCloneVec(Annotations),
-    AstClone(TokCmp),
+    TokCmp,
     AstClone(Name),
-    AstClone(TokColon),
     Type.Written,
-    AstClone(TokAssign),
     Value.Written);
   ast->Type = Type.Clone();
   ast->Value = Value.Clone();
@@ -106,19 +96,6 @@ auto spp::asts::CmpStatementAst::Clone() const -> Unique<Ast> {
   if (_TypePart.IsDone()) { ast->_TypePart = _TypePart; }
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
-}
-
-auto spp::asts::CmpStatementAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokCmp).append(" ");
-  SPP_STRING_APPEND(Name);
-  SPP_STRING_APPEND(TokColon).append(" ");
-  SPP_STRING_APPEND(Type.Written).append(" ");
-  SPP_STRING_APPEND(TokAssign).append(" ");
-  SPP_STRING_APPEND(Value.Written);
-  SPP_STRING_END;
 }
 
 auto spp::asts::CmpStatementAst::PreProcess(

@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.utils.loan_utils;
 import spp.analyse.utils.regions;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
@@ -18,8 +19,8 @@ namespace spp::analyse::utils::loan_utils {
   /// error about the disagreement names both. Covers issues for "maybe init",
   /// "maybe moved", etc.
   SPP_EXP_CLS struct PathsDisagree {
-    Ast *First = nullptr;
-    Ast *Other = nullptr;
+    asts::Site First;
+    asts::Site Other;
   };
 
   /// What was done to a loan's root (or a place overlapping it)
@@ -29,8 +30,8 @@ namespace spp::analyse::utils::loan_utils {
   /// is the conflicting use.
   SPP_EXP_CLS struct LoanConflict {
     bool Moved = false;
-    Ast const *First = nullptr;
-    Ast const *Second = nullptr;
+    asts::Site First;
+    asts::Site Second;
   };
 
   /// A "loan" is a special borrow, that can be held past the expression that
@@ -90,7 +91,7 @@ namespace spp::analyse::utils::loan_utils {
 
   /// What holds "loan", for an error: its holder's name, or where a call's borrow was made.
   SPP_EXP_FUN auto HeldAt(
-    Loan const &loan) -> Ast const*;
+    Loan const &loan) -> asts::Site;
 
   /// The variable "loan" borrows from (its place's root), or null for a placeless borrow.
   SPP_EXP_FUN auto RootOf(
@@ -123,8 +124,8 @@ namespace spp::analyse::utils::loan_utils {
   /// "into", those on "into_path": a loan held on either is held,
   /// and one held on only one of them is a maybe naming both.
   SPP_EXP_FUN auto JoinLoans(
-    LoanSet &into, LoanSet const &other, Opt<Ast&> into_path,
-    Opt<Ast&> other_path) -> void;
+    LoanSet &into, LoanSet const &other, asts::Site into_path,
+    asts::Site other_path) -> void;
 
   /// Whether two sets hold the same loans, maybes included.
   SPP_EXP_FUN auto SameLoans(

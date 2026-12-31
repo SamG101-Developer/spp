@@ -30,7 +30,6 @@ import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -60,7 +59,6 @@ use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 use_alias(spp::asts, StatementAst);
-use_alias(spp::asts, TokenAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::lex, SppTokenType);
@@ -151,9 +149,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::MayBind(
 auto spp::analyse::utils::async_utils::AsyncSpawn::Build(
   Ast const &async_op, Shared<TypeAst> const &fut_type, Unique<ExpressionAst> &&call,
   CompilerMetaData const &meta) -> Unique<PostfixExpressionAst> {
-  const auto tok = [this](const SppTokenType type) {
-    return TokenAst::NewEmpty(type, lex::TokToString(type), Pos);
-  };
+  const auto tok = [this](const SppTokenType type) { return lex::Token(type, Pos); };
 
   // "|caps ..| call", with no "{}".
   auto params = MakeUnique<FunctionParameterGroupAst>(
@@ -163,7 +159,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::Build(
   auto params_and_caps = MakeUnique<ClosureExpressionParameterAndCaptureGroupAst>(
     tok(SppTokenType::TK_VERTICAL_BAR), std::move(params), std::move(caps), tok(SppTokenType::TK_VERTICAL_BAR));
   auto closure = MakeUnique<ClosureExpressionAst>(
-    nullptr, std::move(params_and_caps), nullptr, nullptr, std::move(call));
+    nullptr, std::move(params_and_caps), nullptr, std::move(call));
   meta.Facts->MadeFrom.Set(*closure, &async_op);
 
   // "Fut[T]::spawn(closure)".
@@ -173,7 +169,8 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::Build(
   auto args = Vec<Unique<FunctionCallArgumentAst>>();
   args.emplace_back(MakeUnique<FunctionCallArgumentPositionalAst>(nullptr, nullptr, std::move(closure)));
   auto arg_group = MakeUnique<FunctionCallArgumentGroupAst>(
-    tok(SppTokenType::TK_LEFT_PARENTHESIS), std::move(args), tok(SppTokenType::TK_RIGHT_PARENTHESIS));
+    lex::Token(SppTokenType::TK_LEFT_PARENTHESIS, Pos), std::move(args),
+    lex::Token(SppTokenType::TK_RIGHT_PARENTHESIS, Pos));
   return MakeUnique<PostfixExpressionAst>(
     std::move(spawn), MakeUnique<PostfixExpressionOperatorFunctionCallAst>(nullptr, std::move(arg_group), nullptr));
 }

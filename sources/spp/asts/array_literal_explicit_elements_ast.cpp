@@ -14,7 +14,7 @@ import spp.analyse.utils.fn_values;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_resolution;
 import spp.asts.integer_literal_ast;
-import spp.asts.token_ast;
+import spp.asts.literal_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -37,20 +37,16 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 /// [CHECKED]
 spp::asts::ArrayLiteralExplicitElementsAst::ArrayLiteralExplicitElementsAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elements,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Elems(std::move(elements)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
   // Default the two tokens, where they would have been written.
   using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokL, SppTokenType::TK_LEFT_SQUARE_BRACKET, "[",
-    Elems.empty() ? 0 : Elems.front()->PosStart());
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokR, SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]",
-    Elems.empty() ? 0 : Elems.back()->PosEnd());
+  TokL = TokL.Or(SppTokenType::TK_LEFT_SQUARE_BRACKET, Elems.empty() ? 0 : Elems.front()->PosStart());
+  TokR = TokR.Or(SppTokenType::TK_RIGHT_SQUARE_BRACKET, Elems.empty() ? 0 : Elems.back()->PosEnd());
 }
 
 /// [CHECKED]
@@ -85,31 +81,31 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Equals(
 auto
 spp::asts::ArrayLiteralExplicitElementsAst::PosStart() const -> std::size_t {
   // Use the "[" token (always set: the constructor defaults it).
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 /// [CHECKED]
 auto spp::asts::ArrayLiteralExplicitElementsAst::PosEnd() const -> std::size_t {
   // Use the "]" token (always set: the constructor defaults it).
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 /// [CHECKED]
 auto spp::asts::ArrayLiteralExplicitElementsAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast, and the type analysis settled on.
   auto ast = MakeUnique<ArrayLiteralExplicitElementsAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Elems),
-    AstClone(TokR));
+    TokR);
   ast->_Type = _Type;
   return ast;
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
@@ -202,10 +198,8 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Elements() const -> Vec<Express
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::_BuildType(
   ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
-  auto size_tok = MakeUnique<TokenAst>(
-    PosStart(), lex::SppTokenType::LX_NUMBER, std::to_string(Elems.size()));
   auto size = MakeUnique<IntegerLiteralAst>(
-    nullptr, std::move(size_tok), "uz", nullptr);
+    nullptr, LiteralText(PosStart(), std::to_string(Elems.size())), "uz");
 
   auto elem_type = _ArraySlotType(sm, meta);
   if (elem_type == nullptr) { elem_type = Elems[0]->InferType(sm, meta); }

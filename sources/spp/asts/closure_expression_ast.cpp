@@ -36,7 +36,7 @@ import spp.asts.gen_expression_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
@@ -85,26 +85,23 @@ auto spp::asts::MockFnTypes() -> Map<Str, Shared<TypeAst>>& {
 
 SPP_MOD_BEGIN
 spp::asts::ClosureExpressionAst::ClosureExpressionAst(
-  decltype(Tok) &&tok,
+  const lex::Token tok,
   decltype(PcGroup) &&pc_group,
-  decltype(TokArrow) &&tok_arrow,
   decltype(ReturnType) return_type,
   decltype(Body) &&body) :
-  Tok(std::move(tok)),
+  Tok(tok),
   PcGroup(std::move(pc_group)),
-  TokArrow(std::move(tok_arrow)),
   ReturnType(std::move(return_type)),
   Body(std::move(body)) {
   using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->Tok, SppTokenType::KW_FUN, "fun", this->PcGroup != nullptr ? this->PcGroup->PosStart() : 0);
+  Tok = Tok.Or(SppTokenType::KW_FUN, PcGroup != nullptr ? PcGroup->PosStart() : 0);
 }
 
 spp::asts::ClosureExpressionAst::~ClosureExpressionAst() = default;
 
 auto spp::asts::ClosureExpressionAst::PosStart() const -> std::size_t {
   // Use the "cor" token if present, otherwise the pc group.
-  return Tok ? Tok->PosStart() : PcGroup->PosStart();
+  return Tok ? Tok.PosStart() : PcGroup->PosStart();
 }
 
 auto spp::asts::ClosureExpressionAst::PosEnd() const -> std::size_t {
@@ -115,19 +112,17 @@ auto spp::asts::ClosureExpressionAst::PosEnd() const -> std::size_t {
 auto spp::asts::ClosureExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<ClosureExpressionAst>(
-    AstClone(Tok),
+    Tok,
     AstClone(PcGroup),
-    AstClone(TokArrow),
     AstCloneShared(ReturnType),
     AstClone(Body));
 }
 
 auto spp::asts::ClosureExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (Tok->TokenType != lex::SppTokenType::KW_FUN) { SPP_STRING_APPEND(Tok).append(" "); }
+  if (Tok.Kind() != lex::SppTokenType::KW_FUN) { SPP_STRING_APPEND_RAW(Tok.Text()).append(" "); }
   SPP_STRING_APPEND(PcGroup).append(" ");
-  SPP_STRING_APPEND(TokArrow).append(TokArrow ? " " : "");
-  SPP_STRING_APPEND(ReturnType).append(ReturnType ? " " : "");
+  if (ReturnType != nullptr) { SPP_STRING_APPEND_RAW("-> ").append(ReturnType->ToString()).append(" "); }
   SPP_STRING_APPEND(Body);
   SPP_STRING_END;
 }
@@ -144,8 +139,8 @@ auto spp::asts::ClosureExpressionAst::Analyse(
   // Todo: coroutine closures need the generator state that
   //  "CoroutinePrototypeAst" sets up; until then they are refused.
   RaiseIf<SppFeatureNotYetSupportedError>(
-    Tok != nullptr and Tok->TokenType == lex::SppTokenType::KW_COR,
-    ERR_ARGS(NotYetSupportedFeature::CoroutineClosure, *this, *Tok));
+    Tok.Kind() == lex::SppTokenType::KW_COR,
+    ERR_ARGS(NotYetSupportedFeature::CoroutineClosure, *this, Tok));
 
   param_patterns::MoveIntoBody(*PcGroup->ParamGroup, Body);
   {
@@ -209,7 +204,7 @@ auto spp::asts::ClosureExpressionAst::Analyse(
     auto scope_name = ScopeBlockName::FromParts(
       "closure-inner", {}, PosStart());
     const auto _inner_guard = sm.Open(std::move(scope_name), *this);
-    meta.EnterFn(FromPtr(Tok.get()), nullptr, nullptr, *meta.EnclosingFnScope);
+    meta.EnterFn(Tok, nullptr, nullptr, *meta.EnclosingFnScope);
 
     // A declared return type is seeded here, so that a "ret"
     // in the body is checked against it and coerced into it -
@@ -240,7 +235,7 @@ auto spp::asts::ClosureExpressionAst::Analyse(
     // closure's "gen"s agree on its yield type the same way.
     auto ret_join = type_join::TypeJoin();
     const auto infers_ret = ReturnType == nullptr;
-    const auto is_cor = Tok->TokenType == lex::SppTokenType::KW_COR;
+    const auto is_cor = Tok.Kind() == lex::SppTokenType::KW_COR;
     meta.ClosureRetJoin = infers_ret ? &ret_join : nullptr;
 
     // Analyse the body of the closure.
@@ -255,16 +250,16 @@ auto spp::asts::ClosureExpressionAst::Analyse(
       meta.EnclosingFnSourceRetType = agreed.Type;
       for (auto const &value : ret_join.Values()) {
         auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(value.TypeScope)));
-        const_cast<GenExpressionAst*>(value.Site->To<GenExpressionAst>())->ResolveYield(
+        const_cast<GenExpressionAst*>(value.Site.Node->To<GenExpressionAst>())->ResolveYield(
           gen_type, value.Type, tm, meta);
       }
     }
     else if (infers_ret and not ret_join.Empty()) {
       if (not Body->Diverges(sm, meta)) {
         auto const *const block = Body->To<InnerScopeExpressionAst>();
-        auto const *const final_member = block != nullptr ? block->FinalMember() : nullptr;
+        const auto final_member = block != nullptr ? block->FinalMember() : Site();
         ret_join.Give(
-          final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(Body.get()),
+          final_member != nullptr ? final_member : Site(*Body),
           Body->InferType(sm, meta), *sm.CurrentScope, false);
       }
       const auto agreed = ret_join.Solve();
@@ -285,14 +280,14 @@ auto spp::asts::ClosureExpressionAst::Analyse(
       const auto declared = TypeRef::Of(*declared_ret, *sm.CurrentScope);
       const auto body_type = Body->InferType(sm, meta);
       auto const *const block = Body->To<InnerScopeExpressionAst>();
-      auto const *const last = block != nullptr ? block->FinalMember() : nullptr;
+      const auto last = block != nullptr ? block->FinalMember() : Site();
       RaiseIf<SppTypeMismatchError>(
         not type_predicates::IsTypeVoid(declared, *sm.CurrentScope) and not Body->Diverges(sm, meta)
         and not type_compare::Assignable(
           declared, TypeRef::Of(*body_type, *sm.CurrentScope), *sm.CurrentScope, *sm.CurrentScope),
         ERR_ARGS(
           *ReturnType, *declared_ret,
-          last != nullptr ? *static_cast<Ast const*>(last) : *static_cast<Ast const*>(Body.get()), *body_type));
+          last != nullptr ? last : Site(*Body), *body_type));
 
       // A function named as the body's value stands for the
       // overload the declared return type asks for.
@@ -303,7 +298,7 @@ auto spp::asts::ClosureExpressionAst::Analyse(
     // The return type is inferred rather than declared, so it
     // never passes through the function prototype's return type
     // borrow check.
-    if (Tok->TokenType == lex::SppTokenType::KW_FUN) {
+    if (Tok.Kind() == lex::SppTokenType::KW_FUN) {
       common_errors::RequireNotBorrowed(*ret_type, *this, "function return type", sm);
     }
   }
@@ -502,7 +497,7 @@ auto spp::asts::ClosureExpressionAst::CodeGen(
     const auto guard = llvm::IRBuilderBase::InsertPointGuard(ctx.Builder);
     const auto _fn_guard = MetaGuard(meta, true);
     codegen::BeginFnBody(ctx, *llvm_fn, PosStart());
-    meta.EnterFn(FromPtr(Tok.get()), ret_type, ret_type, *sm.CurrentScope);
+    meta.EnterFn(Tok, ret_type, ret_type, *sm.CurrentScope);
     // Not the enclosing coroutine's: a "ret" here returns from the closure,
     // rather than joining that coroutine's final block.
     meta.LlvmGenerator = nullptr;

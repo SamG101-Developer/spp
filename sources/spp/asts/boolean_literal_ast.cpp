@@ -5,7 +5,6 @@ module spp.asts.boolean_literal_ast;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -25,18 +24,16 @@ auto spp::asts::BooleanLiteralAst::FromCppVal(
   const bool val,
   const std::size_t pos) -> Unique<BooleanLiteralAst> {
   // Create the "true" or "false" token at the given position.
-  auto tok = val
-    ? MakeUnique<TokenAst>(pos, lex::SppTokenType::KW_TRUE, "true")
-    : MakeUnique<TokenAst>(pos, lex::SppTokenType::KW_FALSE, "false");
-  return MakeUnique<BooleanLiteralAst>(std::move(tok));
+  return MakeUnique<BooleanLiteralAst>(
+    lex::Token(val ? lex::SppTokenType::KW_TRUE : lex::SppTokenType::KW_FALSE, pos));
 }
 
 spp::asts::BooleanLiteralAst::BooleanLiteralAst(
-  decltype(TokBool) &&tok_bool) :
-  TokBool(std::move(tok_bool)) {
+  const lex::Token tok_bool) :
+  TokBool(tok_bool) {
   SPP_ASSERT(
-    TokBool->TokenType == lex::SppTokenType::KW_TRUE or
-    TokBool->TokenType == lex::SppTokenType::KW_FALSE);
+    TokBool.Kind() == lex::SppTokenType::KW_TRUE or
+    TokBool.Kind() == lex::SppTokenType::KW_FALSE);
 }
 
 spp::asts::BooleanLiteralAst::~BooleanLiteralAst() = default;
@@ -57,29 +54,29 @@ auto spp::asts::BooleanLiteralAst::Equals(
 
 auto spp::asts::BooleanLiteralAst::PosStart() const -> std::size_t {
   // Use the bool token.
-  return TokBool->PosStart();
+  return TokBool.PosStart();
 }
 
 auto spp::asts::BooleanLiteralAst::PosEnd() const -> std::size_t {
   // Use the bool token.
-  return TokBool->PosEnd();
+  return TokBool.PosEnd();
 }
 
 auto spp::asts::BooleanLiteralAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<BooleanLiteralAst>(
-    AstClone(TokBool));
+    TokBool);
 }
 
 auto spp::asts::BooleanLiteralAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokBool);
+  SPP_STRING_APPEND_RAW(TokBool.Text());
   SPP_STRING_END;
 }
 
 auto spp::asts::BooleanLiteralAst::CppVal() const -> bool {
   // The constructor guarantees the token is "true" or "false".
-  return TokBool->TokenType == lex::SppTokenType::KW_TRUE;
+  return TokBool.Kind() == lex::SppTokenType::KW_TRUE;
 }
 
 auto spp::asts::BooleanLiteralAst::CodeGen(

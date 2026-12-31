@@ -8,6 +8,7 @@ import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.mixins.type_inferrable_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -20,7 +21,6 @@ use(spp::asts, struct BinaryExpressionAst);
 use(spp::asts, struct CasePatternVariantAst);
 use(spp::asts, struct InnerScopeExpressionAst);
 use(spp::asts, struct PatternGuardAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TypeAst);
 
@@ -33,7 +33,7 @@ SPP_EXP_CLS struct
 
   /// The optional comparison operator, for pattern matching
   /// branches like "== 123 { ... }".
-  Unique<TokenAst> Op;
+  lex::Token Op;
 
   /// The patterns this branch matches against. There can be
   /// more than 1 for non-destructuring operations.
@@ -47,7 +47,7 @@ SPP_EXP_CLS struct
   Unique<InnerScopeExpressionAst> Body;
 
   CaseExpressionBranchAst(
-    decltype(Op) &&op,
+    lex::Token op,
     decltype(Patterns) &&patterns,
     decltype(Guard) &&guard,
     decltype(Body) &&body);
@@ -56,7 +56,7 @@ SPP_EXP_CLS struct
 
   /// An "else" branch running "body", as a lowering makes one; "op"
   /// (if not null) gives it a position of its own to be named by.
-  static auto Else(decltype(Body) &&body, decltype(Op) &&op) -> Unique<CaseExpressionBranchAst>;
+  static auto Else(decltype(Body) &&body, lex::Token op) -> Unique<CaseExpressionBranchAst>;
 
   auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;

@@ -18,7 +18,6 @@ use(spp::asts, struct IsExpressionAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct LogicalExpressionAst);
 use(spp::asts, struct PostfixExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::operator_desugaring {
@@ -71,7 +70,7 @@ namespace spp::analyse::utils::operator_desugaring {
   /// "BinaryExpressionAst" for anything else.
   SPP_EXP_FUN auto MakeOperator(
     Unique<ExpressionAst> &&lhs,
-    Unique<TokenAst> &&tok_op,
+    lex::Token tok_op,
     Unique<ExpressionAst> &&rhs)
     -> Unique<ExpressionAst>;
 
@@ -112,7 +111,7 @@ namespace spp::analyse::utils::operator_desugaring {
   /// temporary first, added to "temps". None if neither side is "..".
   SPP_EXP_FUN auto ExpandFold(
     Unique<ExpressionAst> &lhs,
-    TokenAst const &tok_op,
+    lex::Token tok_op,
     Unique<ExpressionAst> &rhs,
     Vec<Shared<LetStatementInitializedAst>> &temps,
     ScopeManager &sm,
@@ -123,14 +122,14 @@ namespace spp::analyse::utils::operator_desugaring {
   /// between them.
   SPP_EXP_CLS struct ComparisonChain {
     Vec<ExpressionAst const*> Operands;
-    Vec<TokenAst const*> Ops;
+    Vec<lex::Token> Ops;
   };
 
   /// The chain "lhs op rhs" is, written left-nested ("((a < b) < c) < d"), or
   /// none. A parenthesised comparison ("(a < b) < c") is an operand, not part
   /// of the chain.
   SPP_EXP_FUN auto ComparisonChainOf(
-    ExpressionAst const &lhs, TokenAst const &tok_op, ExpressionAst const &rhs)
+    ExpressionAst const &lhs, lex::Token tok_op, ExpressionAst const &rhs)
     -> Opt<ComparisonChain>;
 
   /// Lower a chain of comparisons ("a < b < c") into an "and" of
@@ -141,7 +140,7 @@ namespace spp::analyse::utils::operator_desugaring {
   /// is not a chain.
   SPP_EXP_FUN auto LowerComparisonChain(
     ExpressionAst const &lhs,
-    TokenAst const &tok_op,
+    lex::Token tok_op,
     ExpressionAst const &rhs,
     ScopeManager &sm,
     CompilerMetaData &meta,

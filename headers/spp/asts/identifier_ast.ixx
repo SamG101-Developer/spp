@@ -6,6 +6,7 @@ import spp.analyse.scopes.type_key;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.interner;
 import spp.utils.types;
 import llvm;
@@ -13,7 +14,6 @@ import std;
 
 use_common(IdentifierAst);
 use(spp::asts, struct GenericArgumentAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::scopes, struct TypeRef);
@@ -41,7 +41,7 @@ private:
     utils::InternedId name_id);
 
 public:
-  static auto MappedFromTok(TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst>;
+  static auto MappedFromTok(lex::Token tok, decltype(Val) val) -> Unique<IdentifierAst>;
 
   /// Span "written": a name made to stand for an expression as written
   /// ("expr_utils::HoistOnce") underlines that expression, not its own

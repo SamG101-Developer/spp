@@ -18,7 +18,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableSymbol);
-use_alias(spp::asts, Ast);
 
 namespace spp::analyse::utils::memory_state {
   /// "state" of "sym" with every owned part taken off it, settled
@@ -82,22 +81,22 @@ auto spp::analyse::utils::memory_state::ClearParts(
 
 SPP_MOD_BEGIN
 auto spp::analyse::utils::memory_state::MemoryState::InitializedBy(
-  Ast const &ast)
+  const asts::Site by)
   -> void {
   // Set the initialisation asts, and clean the "moved" ast.
   // This state has been "given" a value.
-  AstInitialization = &ast;
-  AstLastInitialization = &ast;
+  AstInitialization = by;
+  AstLastInitialization = by;
   AstMoved = nullptr;
   Given = true;
   ClearParts(*this);
 }
 
 auto spp::analyse::utils::memory_state::MemoryState::MovedBy(
-  Ast const &ast) -> void {
+  const asts::Site by) -> void {
   // Bind the move to the field, and clear the initialisation
   // ast too.
-  AstMoved = &ast;
+  AstMoved = by;
   AstInitialization = nullptr;
   ClearParts(*this);
 }
@@ -106,7 +105,7 @@ auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
   regions::PlaceAt const &part) -> void {
   // A partial move is of an attribute chain rooted at a symbol,
   // which always has a place: one without is a bug upstream.
-  if (not part.Of.has_value()) { Ice(*part.Site, "a partial move with no place"); }
+  if (not part.Of.has_value()) { Ice(part.Site, "a partial move with no place"); }
 
   // Taken on every path from here, so whatever the paths
   // before took inside it no longer matters.
@@ -118,7 +117,7 @@ auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
 
 auto spp::analyse::utils::memory_state::MemoryState::TakenApartAt(
   regions::PlaceAt const &place) -> void {
-  if (not place.Of.has_value()) { Ice(*place.Site, "a destructure took apart no place"); }
+  if (not place.Of.has_value()) { Ice(place.Site, "a destructure took apart no place"); }
   if (not HoldsPart(TakenApart, place)) { TakenApart.emplace_back(place); }
 }
 
@@ -172,10 +171,10 @@ spp::analyse::utils::memory_state::ValueBuild::~ValueBuild() {
 }
 
 spp::analyse::utils::memory_state::HeldValue::HeldValue(
-  Scope const &scope, VariableSymbol *const holder, const bool hidden, Ast const &into,
+  Scope const &scope, VariableSymbol *const holder, const bool hidden, const asts::Site into,
   VariableSymbol const *const replaces, const bool leaves) :
   Holder(holder),
-  Into(&into),
+  Into(into),
   Replaces(replaces),
   Leaves(leaves),
   _Flow(FlowOf(scope)),
@@ -192,23 +191,23 @@ spp::analyse::utils::memory_state::HeldValue::~HeldValue() {
 }
 
 auto spp::analyse::utils::memory_state::HeldValue::Of(
-  Scope const &scope, VariableSymbol *const binding, Ast const &into) -> HeldValue {
+  Scope const &scope, VariableSymbol *const binding, const asts::Site into) -> HeldValue {
   return HeldValue(scope, binding, false, into, nullptr, false);
 }
 
 auto spp::analyse::utils::memory_state::HeldValue::For(
-  Scope const &scope, VariableSymbol const *const target, const bool whole, Ast const &into) -> HeldValue {
+  Scope const &scope, VariableSymbol const *const target, const bool whole, const asts::Site into) -> HeldValue {
   return HeldValue(scope, HiddenHolder(scope, target), true, into, whole ? target : nullptr, false);
 }
 
 auto spp::analyse::utils::memory_state::HeldValue::Inside(
-  Scope const &scope, HeldValue const *const outer, Ast const &at) -> HeldValue {
+  Scope const &scope, HeldValue const *const outer, const asts::Site at) -> HeldValue {
   if (outer == nullptr) { return HeldValue(scope, nullptr, true, at, nullptr, false); }
-  return HeldValue(scope, HiddenHolder(scope, outer->Holder), true, *outer->Into, nullptr, outer->Leaves);
+  return HeldValue(scope, HiddenHolder(scope, outer->Holder), true, outer->Into, nullptr, outer->Leaves);
 }
 
 auto spp::analyse::utils::memory_state::HeldValue::Leaving(
-  Scope const &scope, Ast const &into) -> HeldValue {
+  Scope const &scope, const asts::Site into) -> HeldValue {
   return HeldValue(scope, nullptr, true, into, nullptr, true);
 }
 
@@ -279,10 +278,11 @@ auto spp::analyse::utils::memory_state::RestoreSnapshot(
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::Join(
-  MemoryState &into, MemoryState const &other, Opt<Ast&> into_path, Opt<Ast&> other_path) -> void {
+  MemoryState &into, MemoryState const &other, const asts::Site into_path,
+  const asts::Site other_path) -> void {
   // A path that already disagreed within itself (a "case"
   // nested in it) still disagrees once it meets the others.
-  const auto here = loan_utils::PathsDisagree{.First = ToPtr(into_path), .Other = ToPtr(other_path)};
+  const auto here = loan_utils::PathsDisagree{.First = into_path, .Other = other_path};
   if (not into.MaybeInit) { into.MaybeInit = other.MaybeInit; }
   for (auto const &maybe : other.MaybePartialMoves) {
     AddMaybePart(into.MaybePartialMoves, maybe.Part, maybe.Paths);
@@ -405,7 +405,7 @@ auto spp::analyse::utils::memory_state::LoansOf(
 }
 
 auto spp::analyse::utils::memory_state::JoinAll(
-  Vec<Pair<MemoryState, Ast*>> paths, VariableSymbol const &sym,
+  Vec<Pair<MemoryState, asts::Site>> paths, VariableSymbol const &sym,
   Scope const &scope) -> MemoryState {
   // Moved whole on a path, or on one of the paths an earlier join met.
   const auto moved_whole = genex::any_of(paths, [](auto const &path) {
@@ -416,7 +416,7 @@ auto spp::analyse::utils::memory_state::JoinAll(
   }
   auto joined = paths.front().first;
   for (auto const &[state, path] : paths | genex::views::drop(1)) {
-    Join(joined, state, FromPtr(paths.front().second), FromPtr(path));
+    Join(joined, state, paths.front().second, path);
   }
   return joined;
 }

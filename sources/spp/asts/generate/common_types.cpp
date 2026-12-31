@@ -4,7 +4,6 @@ import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_unary_expression_ast;
@@ -19,7 +18,7 @@ import genex;
   Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), std::move(generics));
 
 #define ADD_NAMESPACE(ns) \
-  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, Str(ns)), nullptr), std::move(type));
+  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, Str(ns))), std::move(type));
 
 #define ADD_BORROW() \
   type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorBorrowAst>(MakeUnique<ConventionRefAst>(nullptr)), std::move(type));

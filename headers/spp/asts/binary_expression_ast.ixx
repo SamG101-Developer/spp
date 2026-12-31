@@ -5,6 +5,7 @@ export module spp.asts.binary_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -13,7 +14,6 @@ use_common(BinaryExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LogicalExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -30,14 +30,14 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   Unique<ExpressionAst> Lhs;
 
   /// The binary operation token.
-  Unique<TokenAst> TokOp;
+  lex::Token TokOp;
 
   /// The right-hand-side value.
   Unique<ExpressionAst> Rhs;
 
   BinaryExpressionAst(
     decltype(Lhs) &&lhs,
-    decltype(TokOp) &&tok_op,
+    lex::Token tok_op,
     decltype(Rhs) &&rhs);
 
   ~BinaryExpressionAst() override;

@@ -5,6 +5,7 @@ export module spp.asts.is_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,7 +15,6 @@ use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct CaseExpressionAst);
 use(spp::asts, struct CasePatternVariantAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -25,14 +25,14 @@ SPP_EXP_CLS struct spp::asts::IsExpressionAst final : ExpressionAst {
   Unique<ExpressionAst> Lhs;
 
   /// The "is" operator token.
-  Unique<TokenAst> TokOp;
+  lex::Token TokOp;
 
   /// The right-hand-side pattern being tested against.
   Unique<CasePatternVariantAst> Rhs;
 
   IsExpressionAst(
     decltype(Lhs) &&lhs,
-    decltype(TokOp) &&tok_op,
+    lex::Token tok_op,
     decltype(Rhs) &&rhs);
 
   ~IsExpressionAst() override;

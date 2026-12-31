@@ -19,13 +19,11 @@ import spp.asts.let_statement_uninitialized_ast;
 import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.lex.tokens;
 import spp.utils.uid;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -37,16 +35,11 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::FunctionParameterAst::FunctionParameterAst(
   decltype(Var) &&var,
-  decltype(TokColon) &&tok_colon,
   Shared<TypeAst> type,
   const utils::OrderableTag order_tag) :
   OrderableAst(order_tag),
   Var(std::move(var)),
-  TokColon(std::move(tok_colon)),
   Type(std::move(type)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokColon, SppTokenType::TK_COLON, ":", this->Var ? this->Var->PosEnd() : 0);
   if (this->Var == nullptr) {
     const auto uid = spp::utils::Uid();
     const auto pos = this->Type.Written ? this->Type.Written->PosStart() : 0uz;
@@ -94,7 +87,7 @@ auto spp::asts::FunctionParameterAst::Analyse(
   // Create the variable for the parameter (use temp copies
   // and put them back).
   const auto ast = MakeUnique<LetStatementUninitializedAst>(
-    nullptr, std::move(Var), nullptr, var_type);
+    nullptr, std::move(Var), var_type);
   ast->DeclaresParameter = true;
   ast->Analyse(sm, meta);
   Var = std::move(ast->Var);

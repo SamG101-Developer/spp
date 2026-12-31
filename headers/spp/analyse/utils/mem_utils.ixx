@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.mem_utils;
+import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.types;
 import std;
@@ -50,7 +51,7 @@ namespace spp::analyse::utils::mem_utils {
   /// the move if it is one. "options" says what kind of use it is, and
   /// "move_ast" is what makes it.
   SPP_EXP_FUN auto ValidateSymbolMemory(
-    ExpressionAst &value_ast, Ast const &move_ast,
+    ExpressionAst &value_ast, asts::Site move_ast,
     ScopeManager &sm, CompilerMetaData &meta,
     SymbolMemoryOptions const &options = {}) -> void;
 
@@ -58,7 +59,7 @@ namespace spp::analyse::utils::mem_utils {
   /// ("memory_state::ValueBuild"): an argument, an attribute of an object, an
   /// element of a tuple or array. "by" is what moves it.
   SPP_EXP_FUN auto MoveIntoBuild(
-    ExpressionAst &value, Ast const &by, ScopeManager &sm,
+    ExpressionAst &value, asts::Site by, ScopeManager &sm,
     CompilerMetaData &meta, SymbolMemoryOptions const &options = {}) -> void;
 
   /// "place" (a place of "sym": the whole of it, or one part) taken

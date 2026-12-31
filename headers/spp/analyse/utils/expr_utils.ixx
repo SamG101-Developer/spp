@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.expr_utils;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 import sys;
@@ -93,7 +94,7 @@ namespace spp::analyse::utils::expr_utils {
   /// tuple (a template's pack, "Tup[Ts]"), which has no length to expand to, so
   /// stays a spread. E19 at "tok" for a value that is no tuple.
   SPP_EXP_FUN auto ExpandTupleSpread(
-    ExpressionAst &tuple, Ast const &tok, ScopeManager &sm,
+    ExpressionAst &tuple, asts::Site tok, ScopeManager &sm,
     CompilerMetaData &meta) -> Opt<TupleSpread>;
 
   /// Tell "member", a statement whose value nothing takes, before

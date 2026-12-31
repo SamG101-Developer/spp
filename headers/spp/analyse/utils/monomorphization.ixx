@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.monomorphization;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.packs;
+import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.functions;
 import spp.utils.ptr;
@@ -14,7 +15,6 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::asts, struct Ast);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeIdentifierAst);
@@ -82,7 +82,7 @@ namespace spp::analyse::utils::monomorphization {
   /// source position stands for.
   SPP_EXP_FUN auto RequireFnInstance(
     FunctionPrototypeAst &fn_proto, Scope const &fn_scope, TypeId args_id,
-    ScopeManager &sm, CompilerMetaData &meta, Opt<asts::Ast const&> at = Nullopt) -> FunctionPrototypeAst*;
+    ScopeManager &sm, CompilerMetaData &meta, asts::Site at = {}) -> FunctionPrototypeAst*;
 
   /// The instance of "fn_proto" for the arguments whose identity
   /// is "args_id", once required ("RequireFnInstance"): the

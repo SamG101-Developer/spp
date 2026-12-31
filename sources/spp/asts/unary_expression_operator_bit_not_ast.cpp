@@ -8,7 +8,6 @@ import spp.analyse.utils.body_facts;
 import spp.analyse.utils.operator_desugaring;
 import spp.asts.expression_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -21,31 +20,31 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 SPP_MOD_BEGIN
 spp::asts::UnaryExpressionOperatorBitNotAst::UnaryExpressionOperatorBitNotAst(
-  decltype(TokBitNot) &&tok_bit_not) :
-  TokBitNot(std::move(tok_bit_not)) {
+  const lex::Token tok_bit_not) :
+  TokBitNot(tok_bit_not) {
 }
 
 spp::asts::UnaryExpressionOperatorBitNotAst::~UnaryExpressionOperatorBitNotAst() = default;
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::PosStart() const -> std::size_t {
   // Use the "~" token.
-  return TokBitNot->PosStart();
+  return TokBitNot.PosStart();
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::PosEnd() const -> std::size_t {
   // Use the "~" token.
-  return TokBitNot->PosEnd();
+  return TokBitNot.PosEnd();
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<UnaryExpressionOperatorBitNotAst>(
-    AstClone(TokBitNot));
+    TokBitNot);
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokBitNot);
+  SPP_STRING_APPEND_RAW(TokBitNot.Text());
   SPP_STRING_END;
 }
 
@@ -54,7 +53,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::Analyse(
   // Map "~x" to "x.bit_not()", over the operand the expression has
   // analysed. The method comes from the "BitNot" operator class, so
   // a type without it is reported as the missing method.
-  auto const &method = analyse::utils::operator_desugaring::kUnMethods.at(TokBitNot->TokenType);
+  auto const &method = analyse::utils::operator_desugaring::kUnMethods.at(TokBitNot.Kind());
   meta.Facts->Lower(*this, {analyse::utils::operator_desugaring::MapToMethodCall(
     *this, *Operand(), PosStart(), method, Vec<Unique<ExpressionAst>>(), sm, meta)});
 }

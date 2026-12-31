@@ -9,6 +9,7 @@ import spp.asts.module_member_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -17,7 +18,6 @@ use_common(ClassPrototypeAst);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct ClassImplementationAst);
 use(spp::asts, struct GenericParameterGroupAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeStatementAst);
 use(spp::analyse::scopes, class Scope);
@@ -28,14 +28,14 @@ use(spp::analyse::scopes, struct TypeSymbol);
 /// the implementation ast, making the scoping rules easier.
 SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, SupMemberAst, mixins::VisibilityAst {
   SPP_GCC_VTABLE_FIX
-  SPP_AST_KEY_FUNCTIONS(ClassPrototypeAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(ClassPrototypeAst);
 
   /// The annotations applied to this class prototype.
   /// Typically, access modifiers in this context.
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "cls" keyword starting the class prototype.
-  Unique<TokenAst> TokCls;
+  lex::Token TokCls;
 
   /// Optional "!zero_type" annotation, indicating the class is
   /// guaranteed to occupy no storage. Layout only: the class
@@ -69,7 +69,7 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
 
   ClassPrototypeAst(
     decltype(Annotations) &&annotations,
-    decltype(TokCls) &&tok_cls,
+    lex::Token tok_cls,
     decltype(Name) name,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(Impl) &&impl);

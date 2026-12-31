@@ -39,7 +39,6 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.unary_expression_ast;
@@ -212,32 +211,32 @@ auto spp::asts::FunctionCallArgumentGroupAst::NewEmpty() -> Unique<FunctionCallA
 }
 
 spp::asts::FunctionCallArgumentGroupAst::FunctionCallArgumentGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Args) &&args,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Args(std::move(args)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::FunctionCallArgumentGroupAst::~FunctionCallArgumentGroupAst() = default;
 
 auto spp::asts::FunctionCallArgumentGroupAst::PosStart() const -> std::size_t {
   // Use the "(" token.
-  return TokL != nullptr ? TokL->PosStart() : Args.empty() ? 0 : Args.front()->PosStart();
+  return TokL != nullptr ? TokL.PosStart() : Args.empty() ? 0 : Args.front()->PosStart();
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::PosEnd() const -> std::size_t {
   // Use the ")" token.
-  return TokR != nullptr ? TokR->PosEnd() : Args.empty() ? 0 : Args.back()->PosEnd();
+  return TokR != nullptr ? TokR.PosEnd() : Args.empty() ? 0 : Args.back()->PosEnd();
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<FunctionCallArgumentGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Args),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::ToString() const -> Str {
@@ -317,7 +316,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::Analyse(
   for (auto &arg : Args) {
     const auto pos_arg = arg->To<FunctionCallArgumentPositionalAst>();
     auto spread = pos_arg != nullptr and pos_arg->TokUnpack != nullptr
-      ? expr_utils::ExpandTupleSpread(*arg->Val, *pos_arg->TokUnpack, sm, meta)
+      ? expr_utils::ExpandTupleSpread(*arg->Val, pos_arg->TokUnpack, sm, meta)
       : Nullopt;
     if (not spread.has_value()) {
       expanded_args.emplace_back(std::move(arg));

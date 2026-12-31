@@ -4,7 +4,6 @@ module;
 
 module spp.asts.class_implementation_ast;
 import spp.analyse.scopes.scope_manager;
-import spp.asts.token_ast;
 import spp.asts.utils.ast_utils;
 import genex;
 
@@ -24,9 +23,9 @@ spp::asts::ClassImplementationAst::~ClassImplementationAst() = default;
 auto spp::asts::ClassImplementationAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<ClassImplementationAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Members),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::ClassImplementationAst::PreProcess(

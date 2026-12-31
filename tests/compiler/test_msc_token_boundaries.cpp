@@ -1,22 +1,13 @@
 #include "test_macros.hpp"
-
-import spp.asts.module_prototype_ast;
-import spp.lex.lexer;
-import spp.parse.parser_spp;
-import spp.parse.errors.parser_error;
-import spp.utils.error_formatter;
+#include "test_print.hpp"
 
 // Where one token ends and the next begins, and what a syntax error quotes at the edges of a file: the end of it,
 // comments, line endings, and literals over several lines.
 
 namespace {
-  /// What a file holding "code" parses to, written back out, or its syntax error as plain text.
+  /// The body of the function the file "code" opens with, written back out, or its syntax error as plain text.
   auto Parsed(spp::Str const &code) -> spp::Str {
-    using spp::utils::errors::ErrorFormatter;
-    auto tokens = spp::lex::Lexer(code).Lex();
-    const auto file = spp::Shared<ErrorFormatter>(ErrorFormatter::ForFile(code, "main.spp"));
-    try { return spp::parse::ParserSpp(std::move(tokens), file).Parse()->ToString(); }
-    catch (spp::parse::errors::SppSyntaxError const &e) { return spp_test::StripAnsi(e.what()); }
+    return spp_test::PrintedBody(code);
   }
 
   /// "Parsed" of a function with "body" on its own lines.

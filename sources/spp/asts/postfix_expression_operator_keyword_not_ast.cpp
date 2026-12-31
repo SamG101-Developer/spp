@@ -11,11 +11,11 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.asts.boolean_literal_ast;
 import spp.asts.expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.lex.tokens;
 import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -26,35 +26,35 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorKeywordNotAst::PostfixExpressionOperatorKeywordNotAst(
-  decltype(TokDot) &&tok_dot,
-  decltype(TokNot) &&tok_not) :
-  TokDot(std::move(tok_dot)),
-  TokNot(std::move(tok_not)) {
+  const lex::Token tok_dot,
+  const lex::Token tok_not) :
+  TokDot(tok_dot),
+  TokNot(tok_not) {
 }
 
 spp::asts::PostfixExpressionOperatorKeywordNotAst::~PostfixExpressionOperatorKeywordNotAst() = default;
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::PosStart() const -> std::size_t {
   // Use the "." token.
-  return TokDot->PosStart();
+  return TokDot.PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::PosEnd() const -> std::size_t {
   // Use the "not" token.
-  return TokNot->PosEnd();
+  return TokNot.PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PostfixExpressionOperatorKeywordNotAst>(
-    AstClone(TokDot),
-    AstClone(TokNot));
+    TokDot,
+    TokNot);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokDot);
-  SPP_STRING_APPEND(TokNot);
+  SPP_STRING_APPEND_RAW(TokDot.Text());
+  SPP_STRING_APPEND_RAW(TokNot.Text());
   SPP_STRING_END;
 }
 

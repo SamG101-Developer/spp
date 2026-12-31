@@ -57,6 +57,10 @@ auto spp::asts::Ast::CloneShared() const -> Shared<Ast> {
   return nullptr;
 }
 
+auto spp::asts::Ast::ToString() const -> Str {
+  return "a declaration";
+}
+
 auto spp::asts::Ast::Referred() const -> Ast* {
   return nullptr;
 }

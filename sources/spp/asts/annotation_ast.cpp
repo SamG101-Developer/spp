@@ -31,7 +31,6 @@ import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.string_literal_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -107,11 +106,11 @@ auto spp::asts::_KindOf(
 SPP_MOD_BEGIN
 /// [CHECKED]
 spp::asts::AnnotationAst::AnnotationAst(
-  decltype(TokExclamationMark) &&tok_exclamation_mark,
+  const lex::Token tok_exclamation_mark,
   decltype(Name) &&name,
   decltype(GnArgGroup) &&gn_arg_group,
   decltype(FnArgGroup) &&fn_arg_group) :
-  TokExclamationMark(std::move(tok_exclamation_mark)),
+  TokExclamationMark(tok_exclamation_mark),
   Name(std::move(name)),
   GnArgGroup(std::move(gn_arg_group)),
   FnArgGroup(std::move(fn_arg_group)) {
@@ -126,7 +125,7 @@ spp::asts::AnnotationAst::~AnnotationAst() = default;
 /// [CHECKED]
 auto spp::asts::AnnotationAst::PosStart() const -> std::size_t {
   // Use the "!" token.
-  return TokExclamationMark->PosStart();
+  return TokExclamationMark.PosStart();
 }
 
 /// [CHECKED]
@@ -138,20 +137,10 @@ auto spp::asts::AnnotationAst::PosEnd() const -> std::size_t {
 /// [CHECKED]
 auto spp::asts::AnnotationAst::Clone() const -> Unique<Ast> {
   return MakeUnique<AnnotationAst>(
-    AstClone(TokExclamationMark),
+    TokExclamationMark,
     AstClone(Name),
     AstClone(GnArgGroup),
     AstClone(FnArgGroup));
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_APPEND(TokExclamationMark);
-  SPP_STRING_APPEND(Name);
-  SPP_STRING_APPEND(GnArgGroup);
-  SPP_STRING_APPEND(FnArgGroup);
-  SPP_STRING_END;
 }
 
 auto spp::asts::AnnotationAst::ApplyAllIn(

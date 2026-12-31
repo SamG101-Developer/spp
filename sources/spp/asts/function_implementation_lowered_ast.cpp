@@ -17,7 +17,6 @@ import spp.asts.float_literal_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.builtins;
@@ -117,7 +116,7 @@ auto spp::asts::FunctionImplementationLoweredAst::QueryCompTime(
   // over "U8" takes integer literals - the cast to one threw
   // "std::bad_cast". It is read as the integer it stands for.
   for (auto &arg : extracted_args) {
-    if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix != nullptr) {
+    if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix) {
       const auto byte = chr->CppVal() & 0xFFu;
       arg = IntegerLiteralAst::FromApVal(spp::utils::numbers::IntToApInt(byte, "u8"), "u8");
     }

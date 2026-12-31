@@ -50,14 +50,14 @@ auto spp::analyse::utils::borrows::CheckCallLoans(
   for (auto const &loan : call_loans) {
     spp::RaiseIf<errors::SppMemoryOverlapUsageError>(
       (exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place),
-      ERR_ARGS(*loan.Borrowed.Site, use));
+      ERR_ARGS(loan.Borrowed.Site, use));
   }
 }
 
 auto spp::analyse::utils::borrows::RaiseConflict(
   loan_utils::LoanConflict const &conflict) -> void {
-  RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(conflict.Moved, ERR_ARGS(*conflict.First, *conflict.Second));
-  Raise<errors::SppMemoryOverlapUsageError>(ERR_ARGS(*conflict.First, *conflict.Second));
+  RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(conflict.Moved, ERR_ARGS(conflict.First, conflict.Second));
+  Raise<errors::SppMemoryOverlapUsageError>(ERR_ARGS(conflict.First, conflict.Second));
 }
 
 auto spp::analyse::utils::borrows::StrictlyInside(
@@ -131,7 +131,7 @@ auto spp::analyse::utils::borrows::CheckAgainstLoans(
   for (auto &loan : loans) {
     if (loan.InCall != nullptr) { continue; }
     if (not((exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place))) { continue; }
-    ConflictWith(loan, loan_utils::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &use}, sm);
+    ConflictWith(loan, loan_utils::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = use}, sm);
   }
 }
 
@@ -148,15 +148,15 @@ auto spp::analyse::utils::borrows::RefuseReplacingCallLoans(
   for (auto const &loan : loans) {
     if (loan.InCall == nullptr or not loan.Borrowed.Of.has_value()) { continue; }
     spp::RaiseIf<errors::SppMemoryOverlapUsageError>(
-      regions::Overlap(loan.Borrowed, place) and through_owner(loan), ERR_ARGS(*loan.Borrowed.Site, use));
+      regions::Overlap(loan.Borrowed, place) and through_owner(loan), ERR_ARGS(loan.Borrowed.Site, use));
   }
 }
 
 auto spp::analyse::utils::borrows::ConflictWithLoansOn(
-  loan_utils::LoanSet &loans, VariableSymbol const &root, Ast const &use, ScopeManager const &sm) -> void {
+  loan_utils::LoanSet &loans, VariableSymbol const &root, const asts::Site use, ScopeManager const &sm) -> void {
   for (auto &loan : loans) {
     if (loan_utils::RootOf(loan) != &root) { continue; }
-    ConflictWith(loan, loan_utils::LoanConflict{.Moved = true, .First = loan_utils::HeldAt(loan), .Second = &use}, sm);
+    ConflictWith(loan, loan_utils::LoanConflict{.Moved = true, .First = loan_utils::HeldAt(loan), .Second = use}, sm);
   }
 }
 
@@ -191,7 +191,7 @@ auto spp::analyse::utils::borrows::EnforceBorrowsOutliveHolder(
     const auto root = loan_utils::RootOf(*loan);
     RaiseIf<errors::SppBorrowLifetimeIncreaseError>(
       root != nullptr and StrictlyInside(FromPtr(root->ScopeDefinedIn), FromPtr(holder.ScopeDefinedIn)),
-      ERR_ARGS(owner, *holder.Name, *loan->Borrowed.Site));
+      ERR_ARGS(owner, *holder.Name, loan->Borrowed.Site));
   }
 
   // A borrow binding given on by name that holds no loan

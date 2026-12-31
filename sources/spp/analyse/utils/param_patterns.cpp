@@ -18,7 +18,6 @@ import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
@@ -35,7 +34,6 @@ use_alias(spp::asts, InnerScopeExpressionAst);
 use_alias(spp::asts, LetStatementInitializedAst);
 use_alias(spp::asts, LocalVariableSingleIdentifierAst);
 use_alias(spp::asts, StatementAst);
-use_alias(spp::asts, TokenAst);
 
 namespace spp::analyse::utils::param_patterns {
   /// Whether a parameter of "params" is written as a pattern.
@@ -88,8 +86,8 @@ auto spp::analyse::utils::param_patterns::MoveIntoBody(
     auto members = Vec<Unique<StatementAst>>();
     members.emplace_back(std::move(body));
     body = MakeUnique<InnerScopeExpressionAst>(
-      MakeUnique<TokenAst>(start, SppTokenType::TK_LEFT_CURLY_BRACE, "{"), std::move(members),
-      MakeUnique<TokenAst>(end, SppTokenType::TK_RIGHT_CURLY_BRACE, "}"));
+      lex::Token(SppTokenType::TK_LEFT_CURLY_BRACE, start), std::move(members),
+      lex::Token(SppTokenType::TK_RIGHT_CURLY_BRACE, end));
   }
   MoveIntoBody(params, body->To<InnerScopeExpressionAst>()->Members);
 }

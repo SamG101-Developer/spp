@@ -11,10 +11,10 @@ import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import genex;
 import llvm;
@@ -29,21 +29,21 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::CasePatternVariantDestructureAst::CasePatternVariantDestructureAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Elems(std::move(elems)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::CasePatternVariantDestructureAst::~CasePatternVariantDestructureAst() = default;
 
 auto spp::asts::CasePatternVariantDestructureAst::_PatternString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 

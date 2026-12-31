@@ -4,7 +4,6 @@ module;
 module spp.asts.type_postfix_expression_operator_nested_type_ast;
 import spp.asts.ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_operator_ast;
 import spp.asts.utils.ast_utils;
@@ -17,11 +16,10 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::TypePostfixExpressionOperatorNestedTypeAst::TypePostfixExpressionOperatorNestedTypeAst(
-  decltype(TokSep) &&tok_sep,
+  const lex::Token tok_sep,
   decltype(Name) name) :
-  TokSep(std::move(tok_sep)),
+  TokSep(tok_sep.Or(lex::SppTokenType::TK_DOUBLE_COLON)),
   Name(std::move(name)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokSep, lex::SppTokenType::TK_DOUBLE_COLON, "::");
 }
 
 spp::asts::TypePostfixExpressionOperatorNestedTypeAst::~TypePostfixExpressionOperatorNestedTypeAst() = default;
@@ -40,7 +38,7 @@ auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::Equals(
 
 auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::PosStart() const -> std::size_t {
   // Use the "::" token.
-  return TokSep->PosStart();
+  return TokSep.PosStart();
 }
 
 auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::PosEnd() const -> std::size_t {
@@ -51,13 +49,13 @@ auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::PosEnd() const -> st
 auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<TypePostfixExpressionOperatorNestedTypeAst>(
-    AstClone(TokSep),
+    TokSep,
     AstCloneShared(Name));
 }
 
 auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokSep);
+  SPP_STRING_APPEND_RAW(TokSep.Text());
   SPP_STRING_APPEND(Name);
   SPP_STRING_END;
 }

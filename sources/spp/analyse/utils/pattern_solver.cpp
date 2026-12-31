@@ -39,7 +39,6 @@ import spp.asts.literal_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -794,7 +793,7 @@ auto spp::analyse::utils::pattern_solver::CoverageOf(
   for (auto const &[b, branch] : branches | genex::views::enumerate) {
     // Each pattern in the column's terms, once: as a query for
     // what it can match, and below as the row it covers.
-    const auto eq_op = branch->Op != nullptr and branch->Op->TokenType == lex::SppTokenType::TK_EQ;
+    const auto eq_op = branch->Op != nullptr and branch->Op.Kind() == lex::SppTokenType::TK_EQ;
     const auto branch_pats = nodes[b]
       | genex::views::transform([&](auto const &n) { return PatOf(n, scope, eq_op); })
       | genex::to<Vec>();

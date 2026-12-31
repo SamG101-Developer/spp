@@ -32,7 +32,6 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_statement_ast;
 import spp.asts.type_unary_expression_ast;
@@ -178,8 +177,8 @@ auto spp::asts::TypeIdentifierAst::PosEnd() const -> std::size_t {
   // of their own, or one that is not after this name.
   if (_HasSourceSpan()) { return _SpanEnd; }
   const auto name_end = _Pos + Name.length();
-  const auto tok_r = GnArgGroup->TokR.get();
-  return tok_r != nullptr and tok_r->PosStart() >= name_end ? tok_r->PosEnd() : name_end;
+  const auto tok_r = GnArgGroup->TokR;
+  return tok_r != nullptr and tok_r.PosStart() >= name_end ? tok_r.PosEnd() : name_end;
 }
 
 auto spp::asts::TypeIdentifierAst::Clone() const -> Unique<Ast> {

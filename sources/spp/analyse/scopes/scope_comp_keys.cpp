@@ -39,7 +39,6 @@ import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_keyword_not_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -69,7 +68,6 @@ use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
-use_alias(spp::asts, TokenAst);
 use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 
@@ -462,12 +460,12 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // A chain of comparisons is the "and" of its pairs, as it is
   // lowered: "a < b < c" is "a < b and b < c".
   if (auto const *const binary = expr.To<BinaryExpressionAst>(); binary != nullptr) {
-    if (const auto chain = utils::operator_desugaring::ComparisonChainOf(*binary->Lhs, *binary->TokOp, *binary->Rhs)) {
+    if (const auto chain = utils::operator_desugaring::ComparisonChainOf(*binary->Lhs, binary->TokOp, *binary->Rhs)) {
       const auto operand_ids = chain->Operands
         | genex::views::transform([&scope](auto const *operand) { return InternCompKey(RawCompKey(*operand, scope)); })
         | genex::to<Vec>();
       const auto pair = [&](const std::size_t k) {
-        return FoldOrOp(spp::lex::TokToString(chain->Ops[k]->TokenType), operand_ids[k], operand_ids[k + 1]);
+        return FoldOrOp(spp::lex::TokToString(chain->Ops[k].Kind()), operand_ids[k], operand_ids[k + 1]);
       };
       auto key = pair(chain->Ops.size() - 1);
       for (auto k = chain->Ops.size() - 1; k > 0; --k) {
@@ -558,7 +556,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
         auto value = CompAstOf(node.Kids[i]);
         if (value == nullptr) { return nullptr; }
         auto arg = MakeUnique<asts::ObjectInitializerArgumentKeywordAst>(
-          AstCloneShared(spp::get<0>(attrs[i])), nullptr, std::move(value));
+          AstCloneShared(spp::get<0>(attrs[i])), std::move(value));
         arg->AttrIndex = i;
         group->Args.emplace_back(std::move(arg));
       }
@@ -582,7 +580,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
       auto rhs = CompAstOf(node.Kids[1]);
       if (not tok.has_value() or lhs == nullptr or rhs == nullptr) { return nullptr; }
       return utils::operator_desugaring::MakeOperator(
-        std::move(lhs), MakeUnique<TokenAst>(0uz, *tok, lex::TokToString(*tok)), std::move(rhs));
+        std::move(lhs), lex::Token(*tok), std::move(rhs));
     }
 
     // The opaque expression, or a literal kept by its spelling, don't have a conversion method,

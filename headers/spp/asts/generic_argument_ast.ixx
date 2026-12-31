@@ -13,7 +13,6 @@ import std;
 use_common(GenericArgumentAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
@@ -28,10 +27,6 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   Ast, mixins::OrderableAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(GenericArgumentAst);
-
-  /// The "=" token separating a keyword argument's name from
-  /// its value. Null for a positional one.
-  Unique<TokenAst> TokAssign;
 
   /// The value of a type argument. Null for a comp argument.
   Shared<TypeAst> TypeVal;
@@ -62,7 +57,6 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
 
   GenericArgumentAst(
     Shared<TypeAst> name,
-    decltype(TokAssign) &&tok_assign,
     decltype(TypeVal) type_val,
     Shared<ExpressionAst> comp_val);
 

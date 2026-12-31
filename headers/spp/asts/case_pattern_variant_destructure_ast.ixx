@@ -4,6 +4,7 @@ module;
 export module spp.asts.case_pattern_variant_destructure_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -11,7 +12,6 @@ import std;
 use_common(CasePatternVariantDestructureAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 
 /// Base class for the destructuring case patterns (tuple, array,
 /// object). Each maps to the "let" destructure of the same shape over
@@ -20,7 +20,7 @@ use(spp::asts, struct TokenAst);
 /// ("pattern_solver::Solve"), so it always matches once reached.
 SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVariantAst {
   /// The token opening the pattern: "(" or "[".
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The patterns destructured from the subject. Each element can be
   /// a single identifier, a nested destructuring pattern, a skip, or a
@@ -28,12 +28,12 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVari
   Vec<Unique<CasePatternVariantAst>> Elems;
 
   /// The token closing the pattern: ")" or "]".
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   CasePatternVariantDestructureAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elems) &&elems,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~CasePatternVariantDestructureAst() override;
 

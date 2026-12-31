@@ -5,6 +5,7 @@ export module spp.asts.case_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -15,7 +16,6 @@ use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::body_facts, struct ResolvedCase);
 use(spp::asts, struct CaseExpressionBranchAst);
 use(spp::asts, struct InnerScopeExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// Represents conditional branching, either if-like or
@@ -26,7 +26,7 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   SPP_AST_KEY_FUNCTIONS(CaseExpressionAst);
 
   /// The "case" keyword token.
-  Unique<TokenAst> TokCase;
+  lex::Token TokCase;
 
   /// The expression being matched against the branches. For
   /// pattern matching it may not be boolean (but combined
@@ -37,7 +37,7 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
 
   /// The optional "of" keyword, indicating pattern matching
   /// against partial fragments.
-  Unique<TokenAst> TokOf;
+  lex::Token TokOf;
 
   /// The branches of the case expression. Symbols can be
   /// created inside the "case" expression scope, available to
@@ -45,15 +45,15 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   Vec<Unique<CaseExpressionBranchAst>> Branches;
 
   CaseExpressionAst(
-    decltype(TokCase) &&tok_case,
+    lex::Token tok_case,
     decltype(Cond) &&cond,
-    decltype(TokOf) &&tok_of,
+    lex::Token tok_of,
     decltype(Branches) &&branches);
 
   ~CaseExpressionAst() override;
 
   static auto NewNonPatternMatch(
-    decltype(TokCase) &&tok_case,
+    lex::Token tok_case,
     decltype(Cond) &&cond,
     Unique<InnerScopeExpressionAst> &&first,
     decltype(Branches) &&branches)

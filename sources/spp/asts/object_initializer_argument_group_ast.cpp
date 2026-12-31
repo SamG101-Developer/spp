@@ -33,7 +33,6 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -162,45 +161,40 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::NewEmpty() -> Unique<ObjectIn
 }
 
 spp::asts::ObjectInitializerArgumentGroupAst::ObjectInitializerArgumentGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Args) &&args,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l.Or(lex::SppTokenType::TK_LEFT_PARENTHESIS)),
   Args(std::move(args)),
-  TokR(std::move(tok_r)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokL, SppTokenType::TK_LEFT_PARENTHESIS, "(");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokR, SppTokenType::TK_RIGHT_PARENTHESIS, ")");
+  TokR(tok_r.Or(lex::SppTokenType::TK_RIGHT_PARENTHESIS)) {
 }
 
 spp::asts::ObjectInitializerArgumentGroupAst::~ObjectInitializerArgumentGroupAst() = default;
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::PosStart() const -> std::size_t {
   // Use the "{" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::PosEnd() const -> std::size_t {
   // Use the "}" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<ObjectInitializerArgumentGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Args),
-    AstClone(TokR));
+    TokR);
   return ast;
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Args, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
@@ -349,7 +343,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
     }
 
     // Add the compiler generated argument.
-    auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, nullptr, std::move(val));
+    auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, std::move(val));
     arg->AttrIndex = i;
     Args.emplace_back(std::move(arg));
   }

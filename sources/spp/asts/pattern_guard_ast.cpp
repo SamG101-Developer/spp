@@ -14,7 +14,6 @@ import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -29,18 +28,17 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PatternGuardAst::PatternGuardAst(
-  decltype(TokAnd) &&tok_and,
+  const lex::Token tok_and,
   decltype(Expr) &&expression) :
-  TokAnd(std::move(tok_and)),
+  TokAnd(tok_and.Or(lex::SppTokenType::KW_AND, expression ? expression->PosStart() : 0)),
   Expr(std::move(expression)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAnd, lex::SppTokenType::KW_AND, "and", Expr ? Expr->PosStart() : 0);
 }
 
 spp::asts::PatternGuardAst::~PatternGuardAst() = default;
 
 auto spp::asts::PatternGuardAst::PosStart() const -> std::size_t {
   // Use the "and" token.
-  return TokAnd->PosStart();
+  return TokAnd.PosStart();
 }
 
 auto spp::asts::PatternGuardAst::PosEnd() const -> std::size_t {
@@ -51,13 +49,13 @@ auto spp::asts::PatternGuardAst::PosEnd() const -> std::size_t {
 auto spp::asts::PatternGuardAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PatternGuardAst>(
-    AstClone(TokAnd),
+    TokAnd,
     AstClone(Expr));
 }
 
 auto spp::asts::PatternGuardAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokAnd).append(" ");
+  SPP_STRING_APPEND_RAW(TokAnd.Text()).append(" ");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }

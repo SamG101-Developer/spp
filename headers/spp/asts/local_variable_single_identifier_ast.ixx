@@ -5,6 +5,7 @@ export module spp.asts.local_variable_single_identifier_ast;
 import spp.asts.ast_kind;
 import spp.asts.local_variable_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -15,7 +16,6 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LocalVariableSingleIdentifierAliasAst);
 use(spp::asts, struct TypeAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct VariableSymbol);
 
@@ -38,7 +38,7 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
 
   /// The optional "mut" token, nullptr if not provided. Marks
   /// the variable as modifiable after its initial assignment.
-  Unique<TokenAst> TokMut;
+  lex::Token TokMut;
 
   /// The name used to refer to the variable in the local
   /// scope. It will be saved against the symbol in the current
@@ -52,7 +52,7 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
   Unique<LocalVariableSingleIdentifierAliasAst> Alias;
 
   LocalVariableSingleIdentifierAst(
-    decltype(TokMut) &&tok_mut,
+    lex::Token tok_mut,
     decltype(Name) name,
     decltype(Alias) &&alias);
 

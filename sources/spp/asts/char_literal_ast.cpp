@@ -8,7 +8,6 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
@@ -27,9 +26,9 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::CharLiteralAst::CharLiteralAst(
-  decltype(BytePrefix) &&byte_prefix,
-  decltype(Val) &&val) :
-  BytePrefix(std::move(byte_prefix)),
+  const bool byte_prefix,
+  LiteralText val) :
+  BytePrefix(byte_prefix),
   Val(std::move(val)) {
 }
 
@@ -42,12 +41,11 @@ auto spp::asts::CharLiteralAst::EqualsCharLiteral(
   // not yet checked to hold one character ("'ab'", rejected in analysis) only
   // decodes its first, so it is compared as written.
   using spp::utils::strings::IsSingleCharLiteral;
-  const auto matching_byte_prefix =
-    (BytePrefix != nullptr) == (other.BytePrefix != nullptr);
-  const auto both_single = IsSingleCharLiteral(Val->TokenData) and IsSingleCharLiteral(other.Val->TokenData);
+  const auto matching_byte_prefix = BytePrefix == other.BytePrefix;
+  const auto both_single = IsSingleCharLiteral(Val.Text) and IsSingleCharLiteral(other.Val.Text);
   const auto matching_val = both_single
     ? CppVal() == other.CppVal()
-    : Val->TokenData == other.Val->TokenData;
+    : Val.Text == other.Val.Text;
 
   return matching_byte_prefix and matching_val
     ? Ordering::equal
@@ -62,25 +60,25 @@ auto spp::asts::CharLiteralAst::Equals(
 
 auto spp::asts::CharLiteralAst::PosStart() const -> std::size_t {
   // Use the value.
-  return Val->PosStart();
+  return Val.PosStart();
 }
 
 auto spp::asts::CharLiteralAst::PosEnd() const -> std::size_t {
   // Use the value.
-  return Val->PosEnd();
+  return Val.PosEnd();
 }
 
 auto spp::asts::CharLiteralAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<CharLiteralAst>(
-    AstClone(BytePrefix),
-    AstClone(Val));
+    BytePrefix,
+    LiteralText(Val));
 }
 
 auto spp::asts::CharLiteralAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(BytePrefix);
-  SPP_STRING_APPEND(Val);
+  if (BytePrefix) { SPP_STRING_APPEND_RAW("b"); }
+  SPP_STRING_APPEND_RAW(Val.Text);
   SPP_STRING_END;
 }
 
@@ -90,12 +88,12 @@ auto spp::asts::CharLiteralAst::Analyse(
 
   // Exactly one character: an escape ("\n", or "\x0b"), or one UTF-8 scalar.
   RaiseIf<SppCharLiteralLengthError>(
-    not spp::utils::strings::IsSingleCharLiteral(Val->TokenData),
+    not spp::utils::strings::IsSingleCharLiteral(Val.Text),
     ERR_ARGS(*this));
 
   // A byte-prefixed literal ("b'...'") must decode to one byte (at most 0xFF),
   // rather than being silently truncated by code generation's mask.
-  if (BytePrefix != nullptr) {
+  if (BytePrefix) {
     const auto code_point = CppVal();
     RaiseIf<SppCharLiteralOutOfBoundsError>(
       code_point > 0xFFu,
@@ -116,7 +114,7 @@ auto spp::asts::CharLiteralAst::CodeGen(
 
   // "b'a'" lowers to a raw U8 byte; a plain "'a'" lowers to the Char aggregate
   // (a struct wrapping a U32 unicode scalar).
-  if (BytePrefix != nullptr) {
+  if (BytePrefix) {
     return llvm::ConstantInt::get(llvm_type, code_point & 0xFFu);
   }
 
@@ -133,7 +131,7 @@ auto spp::asts::CharLiteralAst::InferType(
   // prefix.
   using generate::common_types::U8;
   using generate::common_types::CharType;
-  return BytePrefix != nullptr
+  return BytePrefix
     ? U8(PosStart())
     : CharType(PosStart());
 }
@@ -141,13 +139,13 @@ auto spp::asts::CharLiteralAst::InferType(
 auto spp::asts::CharLiteralAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   using namespace generate::common_types_precompiled;
-  return TypeRef::Of(BytePrefix != nullptr ? *U8 : *CHAR, *sm.CurrentScope);
+  return TypeRef::Of(BytePrefix ? *U8 : *CHAR, *sm.CurrentScope);
 }
 
 auto spp::asts::CharLiteralAst::CppVal() const -> std::uint32_t {
   // The literal's code point (escape-resolved), which analysis bounds, code
   // generation emits and equality compares.
-  return spp::utils::strings::DecodeCharLiteral(Val->TokenData);
+  return spp::utils::strings::DecodeCharLiteral(Val.Text);
 }
 
 SPP_MOD_END

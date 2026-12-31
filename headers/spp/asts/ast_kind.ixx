@@ -135,7 +135,6 @@ SPP_EXP_CLS enum class spp::asts::AstKind : std::uint8_t {
   kUseStatementVariableAst,
   kSupPrototypeExtensionAst,
   kSupPrototypeFunctionsAst,
-  kTokenAst,
   kTypePostfixExpressionOperatorAst,
   kTypePostfixExpressionOperatorNestedTypeAst,
   kTypeUnaryExpressionOperatorAst,

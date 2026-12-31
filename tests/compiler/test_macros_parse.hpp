@@ -4,6 +4,7 @@
 // files use them. Importing them from the shared header made every semantic test build the parser as well.
 #include <spp/parse/macros.hpp>
 #include "test_macros.hpp"
+#include "test_print.hpp"
 
 import spp.parse.parser_spp;
 import spp.parse.errors.parser_error;
@@ -11,9 +12,12 @@ import spp.parse.errors.parser_error;
 #define INJECT_CODE(code, method) \
     spp::parse::ParserSpp((code)).method()
 
-#define SPP_TEST_SHOULD_PASS_SYNTACTIC(name, code) \
-    TEST(SppParser, name) {                        \
-        auto ast = INJECT_CODE(code, Parse);       \
+// It parses, and prints as it was written.
+#define SPP_TEST_SHOULD_PASS_SYNTACTIC(name, code)                  \
+    TEST(SppParser, name) {                                         \
+        for (auto const &problem : spp_test::PrintProblems(code)) { \
+            ADD_FAILURE() << problem;                               \
+        }                                                           \
     }
 
 #define SPP_TEST_SHOULD_FAIL_SYNTACTIC(name, code)                                  \

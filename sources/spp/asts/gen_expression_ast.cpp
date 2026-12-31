@@ -28,7 +28,7 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.ret_statement_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
@@ -53,32 +53,31 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::GenExpressionAst::GenExpressionAst(
-  decltype(TokGen) &&tok_gen,
+  const lex::Token tok_gen,
   decltype(Conv) &&conv,
   decltype(Expr) &&expr) :
-  TokGen(std::move(tok_gen)),
+  TokGen(tok_gen.Or(lex::SppTokenType::KW_GEN)),
   Conv(std::move(conv)),
   Expr(std::move(expr)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokGen, lex::SppTokenType::KW_GEN, "gen");
 }
 
 spp::asts::GenExpressionAst::~GenExpressionAst() = default;
 
 auto spp::asts::GenExpressionAst::PosStart() const -> std::size_t {
   // Use the "gen" token.
-  return TokGen->PosStart();
+  return TokGen.PosStart();
 }
 
 auto spp::asts::GenExpressionAst::PosEnd() const -> std::size_t {
   // Use the expression, then the convention, then the "gen" token.
   if (Expr != nullptr) { return Expr->PosEnd(); }
-  return Conv != nullptr ? Conv->PosEnd() : TokGen->PosEnd();
+  return Conv != nullptr ? Conv->PosEnd() : TokGen.PosEnd();
 }
 
 auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto g = MakeUnique<GenExpressionAst>(
-    AstClone(TokGen),
+    TokGen,
     AstClone(Conv),
     AstClone(Expr));
   return g;
@@ -86,7 +85,7 @@ auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::GenExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokGen).append(" ");
+  SPP_STRING_APPEND_RAW(TokGen.Text()).append(" ");
   SPP_STRING_APPEND(Conv);
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
@@ -105,7 +104,7 @@ auto spp::asts::GenExpressionAst::Analyse(
   const auto function_flavour = meta.EnclosingFnFlavour;
   RaiseIf<SppFunctionSubroutineContainsGenExpressionError>(
     meta.EnclosingFnKind != meta::FnKind::kCoroutine,
-    ERR_ARGS(*function_flavour, *TokGen));
+    ERR_ARGS(function_flavour, TokGen));
 
   // Analyse the expression if it exists, and determine
   // the type of the expression.
@@ -191,7 +190,7 @@ auto spp::asts::GenExpressionAst::ResolveYield(
     not direct_match,
     ERR_ARGS(
       ErrTypeAt(yield_ref, yield_at, *sm.CurrentScope), ErrTypeAt(yield_ref, yield_at, *sm.CurrentScope),
-      Expr ? *Expr->To<Ast>() : *TokGen->To<Ast>(), *expr_type));
+      Expr != nullptr ? Site(*Expr) : Site(TokGen), *expr_type));
 
   // A function named as the value stands for the overload the
   // yield type asks for.
@@ -220,7 +219,7 @@ auto spp::asts::GenExpressionAst::CheckMemory(
   // (for all conventions)
   Expr->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *Expr, *TokGen, sm, meta, mem_utils::kRead);
+    *Expr, TokGen, sm, meta, mem_utils::kRead);
 
   // A value yielded by move is moved out, whatever names it: a
   // symbol, or the symbols a tuple or object literal is built
@@ -230,7 +229,7 @@ auto spp::asts::GenExpressionAst::CheckMemory(
   auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*Expr);
   if (Conv == nullptr) {
     mem_utils::ValidateSymbolMemory(
-      *Expr, *TokGen, sm, meta, {.CheckMove = false, .CheckPartialMove = false});
+      *Expr, TokGen, sm, meta, {.CheckMove = false, .CheckPartialMove = false});
   }
 
   // A borrow of something that is not a symbol has no borrow

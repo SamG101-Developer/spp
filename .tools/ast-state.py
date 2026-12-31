@@ -27,9 +27,11 @@ CODES = {
 }
 
 # Exported from the ast headers, but no part of a node.
-NOT_NODES = re.compile(r"(meta::.*|PackElementCloneGuard|DuplicateGuard|)\.")
+NOT_NODES = re.compile(r"(meta::.*|PackElementCloneGuard|DuplicateGuard|Site|ExitRun|LiteralText|)\.")
 
-CHILD = re.compile(r"(Unique<\w+Ast>|Vec<Unique<\w+Ast>>|Shared<\w+Ast>|Vec<Shared<\w+Ast>>)$")
+CHILD = re.compile(
+    r"(lex::Token|ExitRun|LiteralText|Unique<\w+Ast>|Vec<Unique<\w+Ast>>|Shared<\w+Ast>|Vec<Shared<\w+Ast>>)$"
+)
 CLASS = re.compile(r"SPP_EXP_CLS (?:struct|class)\s+spp::asts::(\w[\w:]*)")
 MEMBER = re.compile(r"(.*?)[ *&](\w+)(\s*=.*|\{.*\})?;$")
 NOT_DATA = re.compile(r"(using|friend|return|static_assert|template|enum|struct|class|SPP_|use)\b")

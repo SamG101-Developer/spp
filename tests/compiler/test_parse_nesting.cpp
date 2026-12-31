@@ -39,7 +39,7 @@ TEST(SppParserNesting, test_nested_tuple_literals) {
   for (auto i = 1; i <= kDepth; ++i) { tuple = "(" + tuple + ", " + std::to_string(i) + ")"; }
   const auto ast = ParseTimed(InFunction("let a = " + tuple));
   ASSERT_NE(ast, nullptr);
-  EXPECT_NE(ast->ToString().find(tuple), spp::Str::npos);
+  EXPECT_NE(spp_test::PrintedBody(*ast).find(tuple), spp::Str::npos);
 }
 
 // "a[a[a[0]]]": tried as generic arguments, a slice, then an index.
@@ -54,7 +54,7 @@ TEST(SppParserNesting, test_nested_tuple_types) {
   for (auto i = 0; i < kDepth; ++i) { type = "(" + type + ", B)"; }
   const auto ast = ParseTimed(InFunction("let b: " + type + " = x"));
   ASSERT_NE(ast, nullptr);
-  const auto text = ast->ToString();
+  const auto text = spp_test::PrintedBody(*ast);
   auto levels = 0;
   for (auto at = text.find("std::tuple::Tup["); at != spp::Str::npos; at = text.find("std::tuple::Tup[", at + 1)) {
     ++levels;

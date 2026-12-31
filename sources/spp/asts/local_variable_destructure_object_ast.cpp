@@ -31,7 +31,6 @@ import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -53,34 +52,34 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::LocalVariableDestructureObjectAst::LocalVariableDestructureObjectAst(
   decltype(Type) &&type,
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  LocalVariableDestructureAst(std::move(tok_l), std::move(elems), std::move(tok_r)),
+  const lex::Token tok_r) :
+  LocalVariableDestructureAst(
+    tok_l.Or(lex::SppTokenType::TK_LEFT_PARENTHESIS), std::move(elems),
+    tok_r.Or(lex::SppTokenType::TK_RIGHT_PARENTHESIS)),
   Type(std::move(type)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_PARENTHESIS, "(");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_PARENTHESIS, ")");
 }
 
 spp::asts::LocalVariableDestructureObjectAst::~LocalVariableDestructureObjectAst() = default;
 
 auto spp::asts::LocalVariableDestructureObjectAst::PosStart() const -> std::size_t {
   // Use the "(" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::LocalVariableDestructureObjectAst::PosEnd() const -> std::size_t {
   // Use the ")" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::LocalVariableDestructureObjectAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto c = MakeUnique<LocalVariableDestructureObjectAst>(
     AstCloneShared(Type),
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Elems),
-    AstClone(TokR));
+    TokR);
   c->_FromCasePattern = _FromCasePattern;
   return c;
 }

@@ -5,42 +5,38 @@ export module spp.asts.postfix_expression_operator_slice_ast;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorSliceAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorSliceAst final : PostfixExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorSliceAst);
 
   /// The "[" token that starts the slice expression.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The optional "mut" token, making the slice mutable.
-  Unique<TokenAst> TokMut;
+  lex::Token TokMut;
 
   /// The lower bound expression used for the slice.
   Unique<ExpressionAst> ExprLBound;
-
-  /// The "to" keyword, separating the bounds of the slice.
-  Unique<TokenAst> TokTo;
 
   /// The upper bound expression used for the slice.
   Unique<ExpressionAst> ExprRBound;
 
   /// The "]" token that ends the slice expression.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   PostfixExpressionOperatorSliceAst(
-    decltype(TokL) &&tok_l,
-    decltype(TokMut) &&tok_mut,
+    lex::Token tok_l,
+    lex::Token tok_mut,
     decltype(ExprLBound) &&expr_l_bound,
-    decltype(TokTo) &&tok_to,
     decltype(ExprRBound) &&expr_r_bound,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~PostfixExpressionOperatorSliceAst() override;
 

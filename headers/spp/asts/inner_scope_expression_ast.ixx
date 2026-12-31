@@ -6,13 +6,14 @@ import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.inner_scope_ast;
 import spp.asts.primary_expression_ast;
+import spp.asts.site;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(InnerScopeExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -22,20 +23,20 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
   SPP_AST_KEY_FUNCTIONS(InnerScopeExpressionAst);
 
   /// The "{" token that starts the inner scope.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The statements in the inner scope.
   Vec<Unique<StatementAst>> Members;
 
   /// The "}" token that ends the inner scope.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   static auto NewEmpty() -> Unique<InnerScopeExpressionAst>;
 
   InnerScopeExpressionAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Members) &&members,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~InnerScopeExpressionAst() override;
 
@@ -66,7 +67,7 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
   /// A block diverges when its last statement does.
   SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
-  SPP_ATTR_NODISCARD auto FinalMember() const -> Ast*;
+  SPP_ATTR_NODISCARD auto FinalMember() const -> Site;
 
 private:
   /// Declare what the condition leading into this block binds where it is true

@@ -3,13 +3,13 @@ module;
 
 export module spp.asts.loop_expression_ast;
 import spp.asts.primary_expression_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(LoopExpressionAst);
 use(spp::asts, struct LoopElseStatementAst);
 use(spp::asts, struct InnerScopeExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
@@ -17,7 +17,7 @@ use(spp::analyse::scopes, struct TypeRef);
 SPP_EXP_CLS struct spp::asts::LoopExpressionAst : PrimaryExpressionAst {
   SPP_GCC_VTABLE_FIX
   /// The "loop" token starting the loop expression.
-  Unique<TokenAst> TokLoop;
+  lex::Token TokLoop;
 
   /// The body of the loop, executed for each iteration.
   Unique<InnerScopeExpressionAst> Body;
@@ -28,7 +28,7 @@ SPP_EXP_CLS struct spp::asts::LoopExpressionAst : PrimaryExpressionAst {
   Unique<LoopElseStatementAst> ElseBlock;
 
   LoopExpressionAst(
-    decltype(TokLoop) &&tok_loop,
+    lex::Token tok_loop,
     decltype(Body) &&body,
     decltype(ElseBlock) &&else_block);
 

@@ -56,10 +56,12 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// and wraps as the type it is asked for.
   SPP_ATTR_NODISCARD virtual auto CloneShared() const -> Shared<Ast>;
 
-  /// Convert an ast into a string, for debugging purposes or writing translated
-  /// asts out to a file. Not critically needed, and a macro suite is available
-  /// to help.
-  SPP_ATTR_NODISCARD virtual auto ToString() const -> Str = 0;
+  /// The source this ast is, written out again: it parses back to the same ast
+  /// ("test_ast_to_string.cpp"). An error quotes it, a symbol is named by it,
+  /// and a comp value with no other key is known by it ("RecordedOpaque"), so
+  /// it leaves nothing out. A top-level declaration is never printed whole, so
+  /// only says that it is one.
+  SPP_ATTR_NODISCARD virtual auto ToString() const -> Str;
 
   /// An overridable hashing mechanism, implemented over the identifier and type
   /// identifier asts.

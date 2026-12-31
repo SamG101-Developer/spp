@@ -5,12 +5,12 @@ export module spp.asts.boolean_literal_ast;
 import spp.asts.ast_kind;
 import spp.asts.literal_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(BooleanLiteralAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -21,7 +21,7 @@ SPP_EXP_CLS struct spp::asts::BooleanLiteralAst final : LiteralAst {
   SPP_AST_KEY_FUNCTIONS(BooleanLiteralAst);
 
   /// The true/false token for the bool literal.
-  Unique<TokenAst> TokBool;
+  lex::Token TokBool;
 
   /// Static named constructor to build a "true" or "false"
   /// literal from a C++ bool, at the given position.
@@ -30,7 +30,7 @@ SPP_EXP_CLS struct spp::asts::BooleanLiteralAst final : LiteralAst {
     std::size_t pos = 0) -> Unique<BooleanLiteralAst>;
 
   explicit BooleanLiteralAst(
-    decltype(TokBool) &&tok_bool);
+    lex::Token tok_bool);
 
   ~BooleanLiteralAst() override;
 

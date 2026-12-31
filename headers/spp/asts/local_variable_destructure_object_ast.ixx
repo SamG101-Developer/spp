@@ -6,13 +6,13 @@ import spp.asts.ast_kind;
 import spp.asts.local_variable_ast;
 import spp.asts.local_variable_destructure_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(LocalVariableDestructureObjectAst);
 use(spp::asts, struct CasePatternVariantDestructureObjectAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// An object destructure: "let Point(x, y) = p". From a "case" pattern,
@@ -27,9 +27,9 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureObjectAst final : LocalVar
 
   LocalVariableDestructureObjectAst(
     decltype(Type) &&type,
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elems) &&elems,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~LocalVariableDestructureObjectAst() override;
 

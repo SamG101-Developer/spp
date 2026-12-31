@@ -2,13 +2,13 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.utils.ice;
+import spp.asts.site;
 import spp.utils.error_formatter;
 import spp.utils.types;
 import std;
 
 use(spp, struct InternalCompilerError);
 use(spp::analyse::scopes, class Scope);
-use(spp::asts, struct Ast);
 
 /// An internal compiler error: the compiler reached a state its own code says cannot happen. It is a bug in the
 /// compiler, not in the program being compiled, so it is no "SemanticError": nothing that recovers from a user's error
@@ -43,11 +43,11 @@ namespace spp {
   /// An internal compiler error at "at" in the program: quoted from its own scope's source when it has one ("Ast::
   /// GetAstScope"), else written out ("ToString") with no position.
   SPP_EXP_FUN SPP_ATTR_COLD SPP_ATTR_NORETURN auto Ice(
-    asts::Ast const &at, StrView message, std::source_location raised_at = std::source_location::current()) -> void;
+    asts::Site at, StrView message, std::source_location raised_at = std::source_location::current()) -> void;
 
   /// An internal compiler error at "at", quoted from the source of "scope"'s module: for an ast with no scope of its
   /// own (most expressions), read where the scope that holds it is.
   SPP_EXP_FUN SPP_ATTR_COLD SPP_ATTR_NORETURN auto Ice(
-    asts::Ast const &at, analyse::scopes::Scope const &scope, StrView message,
+    asts::Site at, analyse::scopes::Scope const &scope, StrView message,
     std::source_location raised_at = std::source_location::current()) -> void;
 }

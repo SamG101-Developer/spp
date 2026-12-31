@@ -24,6 +24,7 @@
 - [Ice for impossible states](ice-for-impossible-states.md) — spp::Ice, not SemanticError/unreachable; SPP_ASSERT live in release
 - [ERR_ARGS holds references](err-args-hold-references.md) — fresh ASTs inline in ERR_ARGS dangle; hold in a local
 - [Errors quote each AST from its own file](error-scope-per-block.md) — N8.7: positions name their file; Raise takes no scopes
+- [Errors point at a Site](errors-point-at-a-site.md) — asts::Site (node or token) for "where", in errors, moves, loans, joins; Ast const& only for what is read as a node
 - [Error block at the user's code](error-block-at-the-users-code.md) — AddErr on the use to fix, declarations as context; harness checks; give the written AST, never FqName()
 - [CompValue](comp-value.md) — a cmp value, array size or comp argument: Written stays, Get() is what it comes to
 - [DeclaredType](declared-type.md) — a declaration's type: read Written, In, IdIn or Get; never analyse Written; Analyse, not Get()->Analyse

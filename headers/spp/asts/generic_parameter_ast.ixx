@@ -9,6 +9,7 @@ import spp.asts.mixins.orderable_ast;
 import spp.asts.utils.declared_type;
 import spp.asts.utils.orderable;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -19,7 +20,6 @@ use(spp::analyse::scopes, struct CompConstraintAtom);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericParameterTypeConstraintsAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// A generic parameter on a class, function, superimposition
@@ -33,11 +33,11 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   SPP_AST_KEY_FUNCTIONS(GenericParameterAst);
 
   /// The "cmp" token of a comp parameter. Null for a type one.
-  Unique<TokenAst> TokCmp;
+  lex::Token TokCmp;
 
   /// The ".." token of a variadic parameter, which can accept
   /// multiple values. Null otherwise.
-  Unique<TokenAst> TokEllipsis;
+  lex::Token TokEllipsis;
 
   /// The name of the generic parameter, used to refer to it
   /// inside the generic type.
@@ -47,10 +47,6 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// func[T: Copy]()", "Copy" constrains "T". Null for a comp
   /// parameter.
   Unique<GenericParameterTypeConstraintsAst> TypeConstraints;
-
-  /// The ":" token separating a comp parameter's name from its
-  /// type. Null for a type parameter.
-  Unique<TokenAst> TokColon;
 
   /// The type of a comp parameter, such as "I32" or "F64", as
   /// the type must be known at compile time. Null for a type
@@ -68,10 +64,6 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   };
   mutable CompTypeRead CompTypeReadCache;
 
-  /// The "and" token separating a comp parameter's type from
-  /// its constraint. Null when it has none.
-  Unique<TokenAst> TokAnd;
-
   /// The constraint of a comp parameter, a Bool comp-time
   /// expression over its group's parameters: "n > 0_uz" in
   /// "cmp n: USize and n > 0_uz". Everything after the first
@@ -79,10 +71,6 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// for a type parameter. Stays as written (a copy is analysed):
   /// its atoms are parts of it, so copies of the parameter share it.
   Shared<ExpressionAst> CompConstraint;
-
-  /// The "=" token separating an optional parameter from its
-  /// default. Null otherwise.
-  Unique<TokenAst> TokAssign;
 
   /// The default of an optional type parameter, used if the
   /// argument is not provided.
@@ -99,15 +87,12 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   bool IsInherited = false;
 
   GenericParameterAst(
-    decltype(TokCmp) &&tok_cmp,
-    decltype(TokEllipsis) &&tok_ellipsis,
+    lex::Token tok_cmp,
+    lex::Token tok_ellipsis,
     decltype(Name) name,
     decltype(TypeConstraints) &&constraints,
-    decltype(TokColon) &&tok_colon,
     Shared<TypeAst> comp_type,
-    decltype(TokAnd) &&tok_and,
     decltype(CompConstraint) comp_constraint,
-    decltype(TokAssign) &&tok_assign,
     decltype(TypeDefault) type_default,
     decltype(CompDefault) comp_default);
 

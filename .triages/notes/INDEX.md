@@ -58,6 +58,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Test group bugs](build/spp-test-group-filter-bugs.md) — novel !test group segfaults; --group filter misbehaves
 - [s++ test writing idioms](build/spp-test-writing-idioms.md) — destructure-only patterns, literal-only unary minus; benchmark idioms (Arr type, closures, black_box, formatted println)
 - [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps byte offsets; snippets in raw strings, heredocs, sh quotes
+- [Printers are round-trip tested](build/printers-are-round-trip-tested.md) — ToString must parse back with the same tokens; snippets in test_parse.cpp and the std check it
 - [Parser error differential](build/parser-error-differential.md) — gtests check only that a syntax error throws; diff two binaries' errors over mutated gtest snippets
 - [Stale module objects](build/cmake-stale-module-objects.md) — a changed .cpp may not rebuild; touch it; a deleted .ixx needs a reconfigure; ninja dyndep assertion fix
 - [Split macro headers](build/split-macro-headers.md) — macros.hpp edit = 11 min rebuild; use narrow headers
@@ -78,8 +79,8 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (23)
 - [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (56)
 - [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (18)
-- [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (40)
-- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (54)
-- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (43)
-- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (53)
+- [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (42)
+- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (55)
+- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (44)
+- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (52)
 - [Std and sibling repos](repos/INDEX.md) — SPP-STL and sppc: what lives where, prelude, link-time library checks (8)

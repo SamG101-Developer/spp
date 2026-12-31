@@ -5,31 +5,40 @@ export module spp.asts.loop_control_flow_statement_ast;
 import spp.asts.ast_kind;
 import spp.asts.statement_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(LoopControlFlowStatementAst);
+use(spp::asts, struct ExitRun);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
+
+/// The "exit"s of one statement, on one line: how many loops it
+/// leaves, and where they start and end.
+SPP_EXP_CLS struct spp::asts::ExitRun {
+  lex::Token First;
+  lex::Token Last;
+  std::size_t Count = 0;
+};
 
 SPP_EXP_CLS struct spp::asts::LoopControlFlowStatementAst final : StatementAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(LoopControlFlowStatementAst);
 
-  /// The "exit" tokens, allowing a statement to exit an
-  /// arbitrary number of loops. If there are none, the "skip"
-  /// token will be present; the parser ensures this.
-  Vec<Unique<TokenAst>> TokSeqExit;
+  /// The "exit"s, allowing a statement to exit an arbitrary
+  /// number of loops. If there are none, the "skip" token will be
+  /// present; the parser ensures this.
+  ExitRun Exits;
 
   /// The optional "skip" token, to skip the loop iteration.
   /// Usable with or without "exit" tokens; "exit exit skip"
   /// exits the innermost 2 loops, then skips the iteration of
   /// the 3rd. A "skip" and a value are mutually exclusive, and
   /// the parser prevents both from being present.
-  Unique<TokenAst> TokSkip;
+  lex::Token TokSkip;
 
   /// The expression returned to the loop's assignment
   /// variable. For "let x = loop { ... }", "x" can be assigned
@@ -37,8 +46,8 @@ SPP_EXP_CLS struct spp::asts::LoopControlFlowStatementAst final : StatementAst {
   Unique<ExpressionAst> Expr;
 
   LoopControlFlowStatementAst(
-    decltype(TokSeqExit) &&tok_seq_exit,
-    decltype(TokSkip) &&tok_skip,
+    ExitRun exits,
+    lex::Token tok_skip,
     decltype(Expr) &&expr);
 
   ~LoopControlFlowStatementAst() override;

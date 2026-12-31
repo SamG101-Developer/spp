@@ -4,6 +4,7 @@ module;
 export module spp.asts.local_variable_destructure_ast;
 import spp.asts.local_variable_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -11,7 +12,6 @@ import std;
 use_common(LocalVariableDestructureAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
-use(spp::asts, struct TokenAst);
 
 /// Base class for the destructuring "let" patterns (tuple, array,
 /// object). Each is lowered in analysis into one "let" per element
@@ -19,19 +19,19 @@ use(spp::asts, struct TokenAst);
 /// a place; every later stage walks those "let"s.
 SPP_EXP_CLS struct spp::asts::LocalVariableDestructureAst : LocalVariableAst {
   /// The token opening the pattern: "(" or "[".
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The patterns destructured from the value. Each element can be
   /// a single identifier, a nested destructure, a skip, or a literal.
   Vec<Unique<LocalVariableAst>> Elems;
 
   /// The token closing the pattern: ")" or "]".
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   LocalVariableDestructureAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elems) &&elems,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~LocalVariableDestructureAst() override;
 

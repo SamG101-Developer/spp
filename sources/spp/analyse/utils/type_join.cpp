@@ -19,7 +19,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::asts, Ast);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
@@ -35,9 +34,9 @@ auto spp::analyse::utils::type_join::AgreedType::GivesValue(
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::Give(
-  Ast const &site, Shared<TypeAst> type, Scope const &type_scope, const bool diverges)
+  const asts::Site site, Shared<TypeAst> type, Scope const &type_scope, const bool diverges)
   -> void {
-  _Values.push_back({.Site = &site, .Type = std::move(type), .TypeScope = &type_scope, .Diverges = diverges});
+  _Values.push_back({.Site = site, .Type = std::move(type), .TypeScope = &type_scope, .Diverges = diverges});
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::Solve() const
@@ -57,7 +56,7 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
   }
   if (valued.empty()) { valued = _Values; }
   if (valued.empty()) { return AgreedType(); }
-  auto const *const first_site = valued.front().Site;
+  const auto first_site = valued.front().Site;
 
   // The target, when every value fits it; otherwise the widest
   // variant among the values; otherwise the first value with a type
@@ -102,7 +101,7 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
   for (auto const &v : valued) {
     if (v.Site == agreed.Site and v.Type == agreed.Type) { continue; }
     if (type_compare::Assignable(ref_of(agreed), ref_of(v), *agreed.TypeScope, *v.TypeScope)) { continue; }
-    Raise<SppTypeMismatchError>(ERR_ARGS(*agreed.Site, *agreed.Type, *v.Site, *v.Type));
+    Raise<SppTypeMismatchError>(ERR_ARGS(agreed.Site, *agreed.Type, v.Site, *v.Type));
   }
   return settle();
 }

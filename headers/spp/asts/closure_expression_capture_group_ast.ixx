@@ -5,6 +5,7 @@ export module spp.asts.closure_expression_capture_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -12,7 +13,6 @@ import std;
 use_common(ClosureExpressionCaptureGroupAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct ClosureExpressionCaptureAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::ClosureExpressionCaptureGroupAst final : Ast {
   SPP_AST_KEY_FUNCTIONS(ClosureExpressionCaptureGroupAst);
@@ -20,7 +20,7 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionCaptureGroupAst final : Ast {
   /// The "caps" token that starts the capture group, showing the
   /// closure has moved on from parameter definitions and is now
   /// capturing variables from the outer scope.
-  Unique<TokenAst> TokCaps;
+  lex::Token TokCaps;
 
   /// The variables captured from the outer scope, which can be
   /// used within the closure's body.
@@ -29,7 +29,7 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionCaptureGroupAst final : Ast {
   static auto NewEmpty() -> Unique<ClosureExpressionCaptureGroupAst>;
 
   explicit ClosureExpressionCaptureGroupAst(
-    decltype(TokCaps) &&tok_caps,
+    lex::Token tok_caps,
     decltype(Captures) &&captures);
 
   ~ClosureExpressionCaptureGroupAst() override;

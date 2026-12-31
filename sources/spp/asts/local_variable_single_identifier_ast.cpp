@@ -16,7 +16,6 @@ import spp.analyse.utils.regions;
 import spp.asts.convention_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -25,6 +24,7 @@ import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_type;
+import spp.lex.tokens;
 import spp.utils.ice;
 import genex;
 
@@ -40,10 +40,10 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LocalVariableSingleIdentifierAst::LocalVariableSingleIdentifierAst(
-  decltype(TokMut) &&tok_mut,
+  const lex::Token tok_mut,
   decltype(Name) name,
   decltype(Alias) &&alias) :
-  TokMut(std::move(tok_mut)),
+  TokMut(tok_mut),
   Name(std::move(name)),
   Alias(std::move(alias)) {
 }
@@ -52,7 +52,7 @@ spp::asts::LocalVariableSingleIdentifierAst::~LocalVariableSingleIdentifierAst()
 
 auto spp::asts::LocalVariableSingleIdentifierAst::PosStart() const -> std::size_t {
   // Use the "mut" token or name.
-  return TokMut ? TokMut->PosStart() : Name->PosStart();
+  return TokMut ? TokMut.PosStart() : Name->PosStart();
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::PosEnd() const -> std::size_t {
@@ -63,7 +63,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::PosEnd() const -> std::size_t 
 auto spp::asts::LocalVariableSingleIdentifierAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto l = MakeUnique<LocalVariableSingleIdentifierAst>(
-    AstClone(TokMut),
+    TokMut,
     AstCloneShared(Name),
     AstClone(Alias));
   l->Conv = AstClone(Conv);
@@ -74,7 +74,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::LocalVariableSingleIdentifierAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
+  SPP_STRING_APPEND_RAW(TokMut.Text()).append(TokMut ? " " : "");
   SPP_STRING_APPEND(Name).append(Alias ? " " : "");
   SPP_STRING_APPEND(Alias);
   SPP_STRING_END;
@@ -116,8 +116,8 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Analyse(
   }
 
   // Set the initialization AST (for errors).
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = Name.get();
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = Name.get();
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = *Name;
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = *Name;
 
   if (val != nullptr) {
     // Set borrow asts based on the value's type's convention.
@@ -137,7 +137,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Analyse(
 
   else {
     // Mark an uninitialized variable as "moved"
-    memory_state::StateOf(*sm.CurrentScope, *sym).AstMoved = this;
+    memory_state::StateOf(*sm.CurrentScope, *sym).AstMoved = *this;
   }
 
   // Add the symbol to the current scope, and record it as

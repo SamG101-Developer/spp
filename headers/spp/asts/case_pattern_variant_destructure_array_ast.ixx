@@ -6,6 +6,7 @@ import spp.asts.ast_kind;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.case_pattern_variant_destructure_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -18,9 +19,9 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureArrayAst final : Case
   SPP_AST_KEY_FUNCTIONS(CasePatternVariantDestructureArrayAst);
 
   CasePatternVariantDestructureArrayAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elems) &&elems,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~CasePatternVariantDestructureArrayAst() override;
 

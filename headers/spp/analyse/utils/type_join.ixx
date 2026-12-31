@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.type_join;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
@@ -11,7 +12,6 @@ use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::utils::type_join, class TypeJoin);
 use(spp::analyse::utils::type_join, struct AgreedType);
 use(spp::analyse::utils::type_join, struct JoinedValue);
-use(spp::asts, struct Ast);
 use(spp::asts, struct TypeAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
@@ -21,7 +21,7 @@ namespace spp::analyse::utils::type_join {
   /// in, and whether the path it is on leaves before the join (a
   /// branch that returns), which makes it no value at all.
   SPP_EXP_CLS struct JoinedValue {
-    Ast const *Site = nullptr;
+    asts::Site Site;
     Shared<TypeAst> Type;
     Scope const *TypeScope = nullptr;
     bool Diverges = false;
@@ -36,7 +36,7 @@ namespace spp::analyse::utils::type_join {
     /// Where the first value that reaches the join is written (the
     /// first of all, when none does), for an error about the whole:
     /// the type may be what it is assigned to, which has no value.
-    Ast const *FirstSite = nullptr;
+    asts::Site FirstSite;
 
     /// Every value diverges.
     bool Diverges = false;
@@ -67,7 +67,7 @@ public:
 
   /// Give the join a value, in the order the values are written.
   auto Give(
-    Ast const &site, Shared<TypeAst> type, Scope const &type_scope, bool diverges)
+    asts::Site site, Shared<TypeAst> type, Scope const &type_scope, bool diverges)
     -> void;
 
   /// The type the values agree on. A type mismatch is raised for

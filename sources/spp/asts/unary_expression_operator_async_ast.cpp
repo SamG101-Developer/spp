@@ -24,7 +24,6 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
@@ -42,31 +41,31 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::UnaryExpressionOperatorAsyncAst::UnaryExpressionOperatorAsyncAst(
-  decltype(TokAsync) &&tok_async) :
-  TokAsync(std::move(tok_async)) {
+  const lex::Token tok_async) :
+  TokAsync(tok_async) {
 }
 
 spp::asts::UnaryExpressionOperatorAsyncAst::~UnaryExpressionOperatorAsyncAst() = default;
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::PosStart() const -> std::size_t {
   // Use the "async" token.
-  return TokAsync->PosStart();
+  return TokAsync.PosStart();
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::PosEnd() const -> std::size_t {
   // Use the "async" token.
-  return TokAsync->PosEnd();
+  return TokAsync.PosEnd();
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<UnaryExpressionOperatorAsyncAst>(
-    AstClone(TokAsync));
+    TokAsync);
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokAsync).append(" ");
+  SPP_STRING_APPEND_RAW(TokAsync.Text()).append(" ");
   SPP_STRING_END;
 }
 
@@ -83,14 +82,14 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Analyse(
   if (not IsFuncCall(*inner_call)) {
     inner_call->Analyse(sm, meta);
     common_errors::RequirePrimary(*inner_call, sm);
-    Raise<SppAsyncTargetNotFunctionCallError>(ERR_ARGS(*TokAsync, *inner_call));
+    Raise<SppAsyncTargetNotFunctionCallError>(ERR_ARGS(TokAsync, *inner_call));
   }
 
   // "async f(a, b())" becomes "{ let $b = b(); Fut[T]::spawn(|caps a, $b| f(a, $b)) }".
   // What can be captured before the call is typed is, which leaves a
   // call over names, places and plain literals.
   auto &call = *inner_call->As<PostfixExpressionAst>();
-  auto spawn = async_utils::AsyncSpawn(TokAsync->PosStart());
+  auto spawn = async_utils::AsyncSpawn(TokAsync.PosStart());
   spawn.BindTemporaryCallee(call, *sm.CurrentScope);
   for (auto const &arg : call.Op->As<PostfixExpressionOperatorFunctionCallAst>()->FnArgGroup->Args) {
     spawn.CaptureArg(*arg, *sm.CurrentScope);
@@ -104,12 +103,9 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Analyse(
   // The locals and the spawn are one scope, whose value is the
   // future. Its members are analysed here, not by the block, as the
   // spawn is made from what the locals are.
-  const auto tok = [&spawn](const lex::SppTokenType type) {
-    return TokenAst::NewEmpty(type, lex::TokToString(type), spawn.Pos);
-  };
   auto block = MakeUnique<InnerScopeExpressionAst>(
-    tok(lex::SppTokenType::TK_LEFT_CURLY_BRACE), Vec<Unique<StatementAst>>(),
-    tok(lex::SppTokenType::TK_RIGHT_CURLY_BRACE));
+    lex::Token(lex::SppTokenType::TK_LEFT_CURLY_BRACE, spawn.Pos), Vec<Unique<StatementAst>>(),
+    lex::Token(lex::SppTokenType::TK_RIGHT_CURLY_BRACE, spawn.Pos));
   {
     const auto _scope_guard = sm.Open(ScopeBlockName::FromParts("async-block", {}, spawn.Pos), *block);
     sm.CurrentScope->IsOperandScope = true;

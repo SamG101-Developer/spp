@@ -5,6 +5,7 @@ export module spp.asts.function_parameter_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -16,26 +17,25 @@ use(spp::asts, struct FunctionParameterOptionalAst);
 use(spp::asts, struct FunctionParameterRequiredAst);
 use(spp::asts, struct FunctionParameterSelfAst);
 use(spp::asts, struct FunctionParameterVariadicAst);
-use(spp::asts, struct TokenAst);
 
 /// A group of function parameters in a function prototype.
 SPP_EXP_CLS struct spp::asts::FunctionParameterGroupAst final : Ast {
   SPP_AST_KEY_FUNCTIONS(FunctionParameterGroupAst);
 
   /// The "(" token that opens the parameter group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The parameters in the group. This can contain self,
   /// required, optional and variadic parameters.
   Vec<Unique<FunctionParameterAst>> Params;
 
   /// The ")" token that closes the parameter group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   FunctionParameterGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Params) &&params,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~FunctionParameterGroupAst() override;
 

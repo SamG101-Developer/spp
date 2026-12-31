@@ -5,6 +5,7 @@ export module spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,7 +15,6 @@ use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct FunctionParameterAst);
 use(spp::asts, struct FunctionParameterGroupAst);
 use(spp::asts, struct ClosureExpressionCaptureGroupAst);
-use(spp::asts, struct TokenAst);
 
 namespace spp::asts {
   SPP_EXP_CLS
@@ -25,7 +25,7 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
   SPP_AST_KEY_FUNCTIONS(ClosureExpressionParameterAndCaptureGroupAst);
 
   /// The "|" token that starts the parameter and capture group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The parameters passed to the closure when it is called.
   Unique<ClosureExpressionParameterGroupAst> ParamGroup;
@@ -35,13 +35,13 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
   Unique<ClosureExpressionCaptureGroupAst> CaptureGroup;
 
   /// The "|" token that ends the parameter and capture group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   ClosureExpressionParameterAndCaptureGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(ParamGroup) &&param_group,
     decltype(CaptureGroup) &&capture_group,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~ClosureExpressionParameterAndCaptureGroupAst() override;
 

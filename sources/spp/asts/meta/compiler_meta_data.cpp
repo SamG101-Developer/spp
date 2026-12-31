@@ -6,7 +6,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.lex.tokens;
 
@@ -49,9 +48,9 @@ auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {
 }
 
 auto spp::asts::meta::CompilerMetaData::EnterFn(
-  Opt<TokenAst&> flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope &scope) -> void {
-  EnclosingFnFlavour = ToPtr(flavour);
-  EnclosingFnKind = flavour.has_value() and flavour->TokenType == lex::SppTokenType::KW_COR
+  const lex::Token flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope &scope) -> void {
+  EnclosingFnFlavour = flavour;
+  EnclosingFnKind = flavour.Kind() == lex::SppTokenType::KW_COR
     ? FnKind::kCoroutine
     : FnKind::kSubroutine;
   EnclosingFnRetType = std::move(ret_type);

@@ -2,14 +2,12 @@ module;
 #include <spp/macros.hpp>
 
 module spp.utils.error_formatter;
-import spp.asts.ast;
 import spp.utils.strings;
 import colex;
 import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::asts, Ast);
 
 namespace spp::utils::errors {
   /// The positions below this are no file's. Code the compiler
@@ -105,16 +103,14 @@ auto spp::utils::errors::ErrorFormatter::Owning(
 }
 
 auto spp::utils::errors::ErrorFormatter::Owning(
-  Opt<Ast const&> ast) -> ErrorFormatter* {
-  // Map into the error formatter "owning" by the ast's
-  // start position.
-  return ast.has_value() ? Owning(ast->PosStart()) : nullptr;
+  const asts::Site at) -> ErrorFormatter* {
+  return at != nullptr ? Owning(at.PosStart()) : nullptr;
 }
 
 auto spp::utils::errors::ErrorFormatter::WithoutSource(
-  Ast const &ast, Str const &tag_message) -> Str {
+  const asts::Site at, Str const &tag_message) -> Str {
   using namespace std::string_literals;
-  return (colex::fg_bright_white & colex::st_bold) + "In generated code: "s + ast.ToString() + " <- "s + tag_message
+  return (colex::fg_bright_white & colex::st_bold) + "In generated code: "s + at.ToString() + " <- "s + tag_message
     + "\n"s;
 }
 
@@ -260,9 +256,9 @@ auto spp::utils::errors::ErrorFormatter::_RenderQuote(
 }
 
 auto spp::utils::errors::ErrorFormatter::ErrorAst(
-  Ast const &ast, Str &&message, Str &&tag_message) -> Str {
+  const asts::Site at, Str &&message, Str &&tag_message) -> Str {
   return ErrorRawPos(
-    ast.PosStart(), ast.PosEnd() - ast.PosStart(),
+    at.PosStart(), at.PosEnd() - at.PosStart(),
     std::move(message), std::move(tag_message));
 }
 
@@ -294,12 +290,10 @@ auto spp::utils::errors::ErrorFormatter::SpanOfRawPos(
 }
 
 auto spp::utils::errors::ErrorFormatter::SpanOfAst(
-  Opt<asts::Ast const&> ast) const
+  const asts::Site at) const
   -> SourceSpan {
-  if (not ast.has_value()) { return SourceSpan{.File = _FilePath}; }
-  // Forwards into the raw pos overload using the start and ast
-  // size.
-  return SpanOfRawPos(ast->PosStart(), ast->Size());
+  if (at == nullptr) { return SourceSpan{.File = _FilePath}; }
+  return SpanOfRawPos(at.PosStart(), at.PosEnd() - at.PosStart());
 }
 
 auto spp::utils::errors::ErrorFormatter::SpanAcross(

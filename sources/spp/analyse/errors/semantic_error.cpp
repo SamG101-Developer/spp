@@ -48,7 +48,7 @@ import spp.asts.module_prototype_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -122,6 +122,9 @@ namespace spp::analyse::errors {
   /// the rhs to test for an mapped function call. Allows for the
   /// highlighting of the correct tokens in the error.
   static auto UnwrapFunctionCallAst(Ast const &ast) -> Ast const*;
+
+  /// "UnwrapFunctionCallAst" for a site; a token is as it is.
+  static auto UnwrapSite(asts::Site at) -> asts::Site;
 
   /// The text for every @c NotYetSupportedFeature. A function
   /// static so the colour constants are initialised first.
@@ -279,6 +282,10 @@ auto spp::analyse::errors::UnwrapFunctionCallAst(Ast const &ast) -> Ast const* {
   return &ast;
 }
 
+auto spp::analyse::errors::UnwrapSite(const asts::Site at) -> asts::Site {
+  return at.Node != nullptr ? asts::Site(*UnwrapFunctionCallAst(*at.Node)) : at;
+}
+
 /// [CHECKED]
 auto spp::analyse::errors::NotYetSupportedTexts() -> Map<NotYetSupportedFeature, NotYetSupportedText> const& {
   static const auto texts = Map<NotYetSupportedFeature, NotYetSupportedText>{
@@ -308,14 +315,14 @@ auto spp::analyse::errors::NotYetSupportedTexts() -> Map<NotYetSupportedFeature,
 
 SPP_MOD_BEGIN
 auto spp::analyse::errors::ErrorInformation::Capture() -> bool {
-  Formatter = spp::utils::errors::ErrorFormatter::Owning(FromPtr(Ast));
+  Formatter = spp::utils::errors::ErrorFormatter::Owning(At);
   if (Formatter == nullptr) {
-    Quoted = spp::utils::errors::ErrorFormatter::WithoutSource(*Ast, Tag);
+    Quoted = spp::utils::errors::ErrorFormatter::WithoutSource(At, Tag);
     return false;
   }
-  Start = Ast->PosStart();
-  Size = Ast->PosEnd() - Ast->PosStart();
-  Span = Formatter->SpanOfAst(FromPtr(Ast));
+  Start = At.PosStart();
+  Size = At.PosEnd() - Start;
+  Span = Formatter->SpanOfAst(At);
   return true;
 }
 
@@ -336,7 +343,7 @@ auto spp::analyse::errors::SemanticError::AddHeader(
   const std::size_t err_code, Str &&msg) -> void {
   // Add a header to the error.
   ErrorInfo.push_back({
-    .Ast = static_cast<Ast const*>(nullptr),
+    .At = nullptr,
     .Kind = ErrorInformationKind::HEADER,
     .Tag = std::move(msg),
     .Msg = "E" + std::to_string(err_code)
@@ -344,10 +351,10 @@ auto spp::analyse::errors::SemanticError::AddHeader(
 }
 
 auto spp::analyse::errors::SemanticError::AddErr(
-  Ast const &ast, Str &&tag) -> void {
+  const asts::Site at, Str &&tag) -> void {
   // Add an error information entry for the given AST and tag.
   ErrorInfo.push_back({
-    .Ast = UnwrapFunctionCallAst(ast),
+    .At = UnwrapSite(at),
     .Kind = ErrorInformationKind::ERROR,
     .Tag = std::move(tag),
     .Msg = ""_str
@@ -355,11 +362,11 @@ auto spp::analyse::errors::SemanticError::AddErr(
 }
 
 auto spp::analyse::errors::SemanticError::AddErrExact(
-  Ast const &ast, Str &&tag) -> void {
+  const asts::Site at, Str &&tag) -> void {
   // Add an error information entry for the given AST and tag,
   // without narrowing a call to its argument group.
   ErrorInfo.push_back({
-    .Ast = &ast,
+    .At = at,
     .Kind = ErrorInformationKind::ERROR,
     .Tag = std::move(tag),
     .Msg = ""_str
@@ -367,10 +374,10 @@ auto spp::analyse::errors::SemanticError::AddErrExact(
 }
 
 auto spp::analyse::errors::SemanticError::AddCtxForErr(
-  Ast const &ast, Str &&tag) -> void {
+  const asts::Site at, Str &&tag) -> void {
   // Add a context information entry for the given AST and tag.
   ErrorInfo.push_back({
-    .Ast = UnwrapFunctionCallAst(ast),
+    .At = UnwrapSite(at),
     .Kind = ErrorInformationKind::CONTEXT,
     .Tag = std::move(tag),
     .Msg = ""_str
@@ -382,7 +389,7 @@ auto spp::analyse::errors::SemanticError::AddFooter(
   // Add a footer to the error with the given note and help
   // message.
   ErrorInfo.push_back({
-    .Ast = static_cast<Ast const*>(nullptr),
+    .At = nullptr,
     .Kind = ErrorInformationKind::FOOTER,
     .Tag = std::move(note),
     .Msg = std::move(help)
@@ -440,7 +447,7 @@ auto spp::analyse::errors::SemanticError::AddWrapped(
   Str &&msg) -> void {
   // Add a wrapped error information entry.
   ErrorInfo.push_back({
-    .Ast = static_cast<Ast const*>(nullptr),
+    .At = nullptr,
     .Kind = ErrorInformationKind::WRAPPED,
     .Tag = std::move(msg),
     .Msg = ""_str
@@ -457,7 +464,7 @@ spp::analyse::errors::SppInvalidPrimaryExpressionError::SppInvalidPrimaryExpress
 }
 
 spp::analyse::errors::SppTypeMismatchError::SppTypeMismatchError(
-  Ast const &lhs, Ast const &lhs_ty, Ast const &rhs, Ast const &rhs_ty) {
+  const asts::Site lhs, Ast const &lhs_ty, const asts::Site rhs, Ast const &rhs_ty) {
   AddHeader(1, "Type Mismatch Error");
   AddCtxForErr(lhs, "Expected type " + INLINE_INFO(TypeForMessage(lhs_ty)));
   AddErr(rhs, "Found type " + INLINE_INFO(TypeForMessage(rhs_ty)));
@@ -514,7 +521,7 @@ spp::analyse::errors::SppCompTimeConstantError::SppCompTimeConstantError(
 }
 
 spp::analyse::errors::SppInvalidMutationError::SppInvalidMutationError(
-  Ast const &sym, Ast const &mutator, Ast const &initialization_location, const StrView extra) {
+  Ast const &sym, const asts::Site mutator, const asts::Site initialization_location, const StrView extra) {
   AddHeader(4, "Invalid Mutation Error");
   AddCtxForErr(sym, "Symbol immutably defined here");
   AddCtxForErr(initialization_location, "Initialized here");
@@ -525,7 +532,7 @@ spp::analyse::errors::SppInvalidMutationError::SppInvalidMutationError(
 }
 
 spp::analyse::errors::SppUninitializedMemoryUseError::SppUninitializedMemoryUseError(
-  Ast const &ast, Ast const &init_location, Ast const &move_location) {
+  Ast const &ast, const asts::Site init_location, const asts::Site move_location) {
   AddHeader(5, "Uninitialized Memory Use Error");
   AddCtxForErr(init_location, "Memory initialized here");
   AddCtxForErr(move_location, "Memory moved/uninitialized here");
@@ -536,7 +543,7 @@ spp::analyse::errors::SppUninitializedMemoryUseError::SppUninitializedMemoryUseE
 }
 
 spp::analyse::errors::SppPartiallyInitializedMemoryUseError::SppPartiallyInitializedMemoryUseError(
-  Ast const &ast, Ast const &, Ast const &partial_move_location) {
+  Ast const &ast, asts::Site, const asts::Site partial_move_location) {
   AddHeader(6, "Partially Initialized Memory Use Error");
   AddCtxForErr(partial_move_location, "Partial memory move here");
   AddErr(ast, "Expression using partially initialized memory here");
@@ -556,7 +563,7 @@ spp::analyse::errors::SppMoveFromBorrowedMemoryError::SppMoveFromBorrowedMemoryE
 }
 
 spp::analyse::errors::SppInconsistentlyInitializedMemoryUseError::SppInconsistentlyInitializedMemoryUseError(
-  Ast const &ast, Ast const &branch_1, Ast const &branch_2, const StrView what) {
+  Ast const &ast, const asts::Site branch_1, const asts::Site branch_2, const StrView what) {
   AddHeader(8, "Inconsistently Initialized Memory Use Error");
   AddCtxForErr(branch_1, "In this branch, the memory is " + INLINE_INFO(what));
   AddCtxForErr(branch_2, "In this branch, the memory is not " + INLINE_INFO(what));
@@ -567,7 +574,7 @@ spp::analyse::errors::SppInconsistentlyInitializedMemoryUseError::SppInconsisten
 }
 
 spp::analyse::errors::SppInconsistentlyEscapingBorrows::SppInconsistentlyEscapingBorrows(
-  Ast const &ast, Ast const &branch_1, Ast const &branch_2) {
+  Ast const &ast, const asts::Site branch_1, const asts::Site branch_2) {
   AddHeader(9, "SPP Inconsistently Escaping Borrows");
   AddCtxForErr(ast, "Expression using inconsistently escape-borrowed memory defined here");
   AddCtxForErr(branch_1, "In this branch, the memory escapingly borrowed");
@@ -578,7 +585,7 @@ spp::analyse::errors::SppInconsistentlyEscapingBorrows::SppInconsistentlyEscapin
 }
 
 spp::analyse::errors::SppMemberAccessNonIndexableError::SppMemberAccessNonIndexableError(
-  Ast const &lhs, Ast const &lhs_type, Ast const &access_op) {
+  Ast const &lhs, Ast const &lhs_type, const asts::Site access_op) {
   AddHeader(10, "Member Access Non-Indexable Error");
   AddCtxForErr(lhs, "Type inferred as " + INLINE_INFO(TypeForMessage(lhs_type)));
   AddErr(access_op, "Member access operator introduced here");
@@ -588,7 +595,7 @@ spp::analyse::errors::SppMemberAccessNonIndexableError::SppMemberAccessNonIndexa
 }
 
 spp::analyse::errors::SppMemberAccessOutOfBoundsError::SppMemberAccessOutOfBoundsError(
-  Ast const &lhs, Ast const &, const std::size_t n, Ast const &access_op) {
+  Ast const &lhs, Ast const &, const std::size_t n, const asts::Site access_op) {
   AddHeader(11, "Member Access Out Of Bounds Error");
   AddCtxForErr(lhs, "Type has " + INLINE_NOTE(std::to_string(n)) + " elements");
   AddErr(access_op, "Member access operator introduced here");
@@ -707,7 +714,7 @@ spp::analyse::errors::SppOrderInvalidError::SppOrderInvalidError(
 }
 
 spp::analyse::errors::SppExpansionOfNonTupleError::SppExpansionOfNonTupleError(
-  Ast const &unpack, Ast const &ast, Ast const &type) {
+  const asts::Site unpack, Ast const &ast, Ast const &type) {
   AddHeader(19, "Expansion Of Non-Tuple Error");
   AddCtxForErr(ast, "Expression defined here with type " + INLINE_INFO(TypeForMessage(type)));
   AddErr(unpack, "Unpack operator defined here");
@@ -717,7 +724,7 @@ spp::analyse::errors::SppExpansionOfNonTupleError::SppExpansionOfNonTupleError(
 }
 
 spp::analyse::errors::SppMemoryOverlapUsageError::SppMemoryOverlapUsageError(
-  Ast const &ast, Ast const &overlap_ast) {
+  const asts::Site ast, const asts::Site overlap_ast) {
   AddHeader(20, "Memory Overlap Usage Error");
   AddCtxForErr(ast, "Memory region used here");
   AddErr(overlap_ast, "Overlapping memory region used here");
@@ -757,7 +764,7 @@ spp::analyse::errors::SppFunctionPrototypeConflictError::SppFunctionPrototypeCon
 }
 
 spp::analyse::errors::SppFunctionSubroutineContainsGenExpressionError::SppFunctionSubroutineContainsGenExpressionError(
-  Ast const &fun_tag, Ast const &gen_expr) {
+  const asts::Site fun_tag, const asts::Site gen_expr) {
   AddHeader(24, "Function Subroutine Contains Generator Expression Error");
   AddCtxForErr(fun_tag, "Subroutine defined here");
   AddErr(gen_expr, "Coroutine value generation introduced here");
@@ -768,7 +775,7 @@ spp::analyse::errors::SppFunctionSubroutineContainsGenExpressionError::SppFuncti
 }
 
 spp::analyse::errors::SppYieldedTypeMismatchError::SppYieldedTypeMismatchError(
-  Ast const &lhs, Ast const &lhs_ty, Ast const &rhs, Ast const &rhs_ty) {
+  Ast const &lhs, Ast const &lhs_ty, const asts::Site rhs, Ast const &rhs_ty) {
   AddHeader(25, "Yielded Type Mismatch Error");
   AddCtxForErr(lhs, "Yielded type inferred as " + INLINE_INFO(TypeForMessage(lhs_ty)));
   AddErr(rhs, "Expected type inferred as " + INLINE_INFO(TypeForMessage(rhs_ty)));
@@ -890,7 +897,7 @@ spp::analyse::errors::SppVariableObjectDestructureWithBoundRestPatternError::Spp
 }
 
 spp::analyse::errors::SppPartialMoveOfDestructibleValueError::SppPartialMoveOfDestructibleValueError(
-  Ast const &exit_point, Ast const &move, Ast const &destructor, const StrView type_name) {
+  const asts::Site exit_point, const asts::Site move, Ast const &destructor, const StrView type_name) {
   AddHeader(106, "Partial Move Of Destructible Value Error");
   AddCtxForErr(destructor, "" + INLINE_INFO(type_name) + " is destroyed here");
   AddCtxForErr(move, "Part taken out of it here");
@@ -948,7 +955,7 @@ spp::analyse::errors::SppExpressionAmbiguousGeneratorError::SppExpressionAmbiguo
 }
 
 spp::analyse::errors::SppLoopTooManyControlFlowStatementsError::SppLoopTooManyControlFlowStatementsError(
-  Ast const &tok_loop, Ast const &stmt, const std::size_t num_controls, const std::size_t loop_depth) {
+  const asts::Site tok_loop, Ast const &stmt, const std::size_t num_controls, const std::size_t loop_depth) {
   AddHeader(40, "Loop Too Many Control Flow Statements Error");
   if (loop_depth == 0) {
     AddErr(stmt, "Control flow statement defined here, outside of any loop");
@@ -1146,7 +1153,7 @@ spp::analyse::errors::SppFunctionCallOverloadAmbiguousError::SppFunctionCallOver
 }
 
 spp::analyse::errors::SppMemberAccessStaticOperatorExpectedError::SppMemberAccessStaticOperatorExpectedError(
-  Ast const &lhs, Ast const &access, const StrView what) {
+  Ast const &lhs, const asts::Site access, const StrView what) {
   AddHeader(53, "Member Access Static Operator Expected Error");
   AddCtxForErr(lhs, "" + INLINE_INFO(what) + " identifier introduced here");
   AddErr(access, "Runtime member access operator " + INLINE_INFO(".") + " introduced here");
@@ -1156,7 +1163,7 @@ spp::analyse::errors::SppMemberAccessStaticOperatorExpectedError::SppMemberAcces
 }
 
 spp::analyse::errors::SppMemberAccessRuntimeOperatorExpectedError::SppMemberAccessRuntimeOperatorExpectedError(
-  Ast const &lhs, Ast const &access, const StrView what) {
+  Ast const &lhs, const asts::Site access, const StrView what) {
   AddHeader(54, "Member Access Runtime Operator Expected Error");
   AddCtxForErr(lhs, "" + INLINE_INFO(what) + " identifier introduced here");
   AddErr(access, "Static member access operator " + INLINE_INFO("::") + " introduced here");
@@ -1187,7 +1194,7 @@ spp::analyse::errors::SppAmbiguousMemberAccessError::SppAmbiguousMemberAccessErr
 }
 
 spp::analyse::errors::SppCoroutineContainsReturnStatementError::SppCoroutineContainsReturnStatementError(
-  Ast const &fun_tag, Ast const &ret_stmt) {
+  const asts::Site fun_tag, const asts::Site ret_stmt) {
   AddHeader(57, "Function Coroutine Contains Return Statement Error");
   AddCtxForErr(fun_tag, "Coroutine introduced here");
   AddErr(ret_stmt, "Return expression introduced here");
@@ -1197,7 +1204,7 @@ spp::analyse::errors::SppCoroutineContainsReturnStatementError::SppCoroutineCont
 }
 
 spp::analyse::errors::SppFunctionSubroutineMissingReturnStatementError::SppFunctionSubroutineMissingReturnStatementError(
-  Ast const &final_member, Ast const &return_type_definition, Ast const &return_type) {
+  const asts::Site final_member, Ast const &return_type_definition, Ast const &return_type) {
   AddHeader(58, "Function Subroutine Missing Return Statement Error");
   AddCtxForErr(return_type_definition, "Return type introduced as " + INLINE_INFO(TypeForMessage(return_type)));
   AddErr(final_member, "Final member here");
@@ -1353,7 +1360,7 @@ spp::analyse::errors::SppSuperimpositionExtensionCmpStatementInvalidError::SppSu
 }
 
 spp::analyse::errors::SppAsyncTargetNotFunctionCallError::SppAsyncTargetNotFunctionCallError(
-  Ast const &async_op, Ast const &rhs) {
+  const asts::Site async_op, Ast const &rhs) {
   AddHeader(68, "Async Target Not Function Call Error");
   AddCtxForErr(async_op, "Async operator defined here");
   AddErr(rhs, "Target expression defined here");
@@ -1363,7 +1370,7 @@ spp::analyse::errors::SppAsyncTargetNotFunctionCallError::SppAsyncTargetNotFunct
 }
 
 spp::analyse::errors::SppAwaitTargetNotFutureError::SppAwaitTargetNotFutureError(
-  Ast const &await_op, Ast const &lhs, Ast const &type) {
+  const asts::Site await_op, Ast const &lhs, Ast const &type) {
   AddHeader(107, "Await Target Not Future Error");
   AddCtxForErr(await_op, "Await operator defined here");
   AddErr(lhs, "Expression inferred as " + INLINE_INFO(TypeForMessage(type)) + " defined here");
@@ -1383,7 +1390,7 @@ spp::analyse::errors::SppInvalidDefaultValueError::SppInvalidDefaultValueError(
 }
 
 spp::analyse::errors::SppDereferenceNonBorrowedTypeError::SppDereferenceNonBorrowedTypeError(
-  Ast const &tok_deref, Ast const &expr, Ast const &type) {
+  const asts::Site tok_deref, Ast const &expr, Ast const &type) {
   AddHeader(69, "Dereference Non-Borrowed Type Error");
   AddCtxForErr(tok_deref, "Dereference operator introduced here");
   AddErr(expr, "Expression inferred as " + INLINE_INFO(TypeForMessage(type)) + " defined here");
@@ -1467,7 +1474,7 @@ spp::analyse::errors::SppMissingMainFunctionError::SppMissingMainFunctionError()
 }
 
 spp::analyse::errors::SppBorrowLifetimeIncreaseError::SppBorrowLifetimeIncreaseError(
-  Ast const &extension_ast, Ast const &lhs_init_definition, Ast const &rhs_borrow_definition) {
+  Ast const &extension_ast, Ast const &lhs_init_definition, const asts::Site rhs_borrow_definition) {
   AddHeader(76, "Borrow Lifetime Increase Error");
   AddCtxForErr(lhs_init_definition, "Left-hand side initialized here");
   AddCtxForErr(rhs_borrow_definition, "Right-hand side borrow here");
@@ -1656,7 +1663,7 @@ spp::analyse::errors::SppFunctionOverloadVisibilityMismatchError::SppFunctionOve
 }
 
 spp::analyse::errors::SppMovingEscapingBorrowedMemoryError::SppMovingEscapingBorrowedMemoryError(
-  Ast const &container, Ast const &where_moved) {
+  const asts::Site container, const asts::Site where_moved) {
   AddHeader(85, "Moving Escaping Borrow Memory Error");
   AddCtxForErr(container, "Escaping borrow contained by this symbol");
   AddErr(where_moved, "Attempted to move underlying value here");
@@ -1666,7 +1673,7 @@ spp::analyse::errors::SppMovingEscapingBorrowedMemoryError::SppMovingEscapingBor
 }
 
 spp::analyse::errors::SppMovingCompTimeConstantMemoryError::SppMovingCompTimeConstantMemoryError(
-  Ast const &ast, Ast const &move_location) {
+  Ast const &ast, const asts::Site move_location) {
   AddHeader(86, "Moving Compile-Time Constant Memory Error");
   AddCtxForErr(ast, "Compile-time constant defined here");
   AddErr(move_location, "Attempted to move compile-time constant here");
@@ -1759,7 +1766,7 @@ spp::analyse::errors::SppCaseBranchUnreachableError::SppCaseBranchUnreachableErr
 }
 
 spp::analyse::errors::SppLoopMissingElseError::SppLoopMissingElseError(
-  Ast const &loop, Ast const &exit_value) {
+  Ast const &loop, const asts::Site exit_value) {
   AddHeader(117, "Loop Missing Else Error");
   AddCtxForErr(exit_value, "Loop value given here");
   AddErr(loop, "Loop with no else block introduced here");
@@ -1771,7 +1778,7 @@ spp::analyse::errors::SppLoopMissingElseError::SppLoopMissingElseError(
 }
 
 spp::analyse::errors::SppLoopUnusedValueError::SppLoopUnusedValueError(
-  Ast const &loop, Ast const &exit_value) {
+  Ast const &loop, const asts::Site exit_value) {
   AddHeader(142, "Loop Unused Value Error");
   AddCtxForErr(loop, "Nothing takes this loop's value");
   AddErr(exit_value, "Loop value given here");
@@ -1815,7 +1822,7 @@ spp::analyse::errors::SppDiscardedValueError::SppDiscardedValueError(
 }
 
 spp::analyse::errors::SppFeatureNotYetSupportedError::SppFeatureNotYetSupportedError(
-  const NotYetSupportedFeature feature, Ast const &context, Ast const &site) {
+  const NotYetSupportedFeature feature, Ast const &context, const asts::Site site) {
   auto const &text = NotYetSupportedTexts().at(feature);
   AddHeader(100, "Feature Not Yet Supported Error");
   AddCtxForErr(context, Str(text.Ctx));
@@ -1824,7 +1831,7 @@ spp::analyse::errors::SppFeatureNotYetSupportedError::SppFeatureNotYetSupportedE
 }
 
 spp::analyse::errors::SppGenOnceFinishesWithoutYieldingError::SppGenOnceFinishesWithoutYieldingError(
-  Ast const &ret_stmt) {
+  const asts::Site ret_stmt) {
   AddHeader(104, "GenOnce Finishes Without Yielding Error");
   AddErr(ret_stmt, "Finishes the coroutine here, on a path that has not yielded");
   AddFooter(

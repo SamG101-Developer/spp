@@ -23,7 +23,6 @@ import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -50,24 +49,20 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::CoroutinePrototypeAst::CoroutinePrototypeAst(
   decltype(Annotations) &&annotations,
-  decltype(TokCmp) &&tok_cmp,
-  decltype(TokFun) &&tok_fun,
+  const lex::Token tok_cmp,
+  const lex::Token tok_fun,
   decltype(Name) name,
   decltype(GnParamGroup) &&generic_param_group,
   decltype(FnParamGroup) &&param_group,
-  decltype(TokArrow) &&tok_arrow,
   Shared<TypeAst> return_type,
   decltype(Impl) &&impl) :
   FunctionPrototypeAst(
-    std::move(annotations), std::move(tok_cmp), std::move(tok_fun), std::move(name),
-    std::move(generic_param_group), std::move(param_group), std::move(tok_arrow),
+    std::move(annotations), tok_cmp, tok_fun.Or(lex::SppTokenType::KW_COR), std::move(name),
+    std::move(generic_param_group), std::move(param_group),
     std::move(return_type), std::move(impl)),
   _IsOnce(false),
   _YieldType(nullptr),
   _SendRef(nullptr) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokFun, SppTokenType::KW_COR, "cor");
 }
 
 spp::asts::CoroutinePrototypeAst::~CoroutinePrototypeAst() = default;
@@ -76,11 +71,10 @@ auto spp::asts::CoroutinePrototypeAst::CloneSignature() const -> Unique<Function
   auto ast = MakeUnique<CoroutinePrototypeAst>(
     decltype(Annotations)(),
     nullptr, // "cmp cor" is not syntactically allowed.
-    AstClone(TokFun),
+    TokFun,
     AstClone(Name),
     AstClone(GnParamGroup),
     AstClone(FnParamGroup),
-    AstClone(TokArrow),
     ReturnType.Written,
     nullptr);
   _CloneStateInto(*ast);
@@ -110,7 +104,7 @@ auto spp::asts::CoroutinePrototypeAst::_AfterBody(
     meta.EnclosingFnKind = meta::FnKind::kOnce;
     const auto can_finish = not Impl->Diverges(sm, meta);
     meta.EnclosingFnKind = meta::FnKind::kCoroutine;
-    RaiseIf<SppGenOnceFinishesWithoutYieldingError>(can_finish, ERR_ARGS(*Impl->FinalMember()));
+    RaiseIf<SppGenOnceFinishesWithoutYieldingError>(can_finish, ERR_ARGS(Impl->FinalMember()));
   }
 }
 

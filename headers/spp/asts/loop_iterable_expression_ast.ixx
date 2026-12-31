@@ -5,6 +5,7 @@ export module spp.asts.loop_iterable_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.loop_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -15,7 +16,6 @@ use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct LocalVariableAst);
 use(spp::asts, struct LoopConditionalExpressionAst);
 use(spp::asts, struct InnerScopeExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -26,19 +26,14 @@ SPP_EXP_CLS struct spp::asts::LoopIterableExpressionAst final : LoopExpressionAs
   /// iterable as the loop iterates.
   Unique<LocalVariableAst> Var;
 
-  /// The "in" keyword, separating the variable from the
-  /// iterable being iterated over.
-  Unique<TokenAst> TokIn;
-
   /// The iterable expression to iterate over. This can be any
   /// expression evaluating to a generator type, typically the
   /// ".iter_xxx" family of methods.
   Unique<ExpressionAst> Iterable;
 
   LoopIterableExpressionAst(
-    decltype(TokLoop) &&tok_loop,
+    lex::Token tok_loop,
     decltype(Var) &&var,
-    decltype(TokIn) &&tok_in,
     decltype(Iterable) &&iterable,
     decltype(Body) &&body,
     decltype(ElseBlock) &&else_block);

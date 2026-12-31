@@ -36,7 +36,6 @@ import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_deref_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -62,25 +61,23 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::CaseExpressionAst::CaseExpressionAst(
-  decltype(TokCase) &&tok_case,
+  const lex::Token tok_case,
   decltype(Cond) &&cond,
-  decltype(TokOf) &&tok_of,
+  const lex::Token tok_of,
   decltype(Branches) &&branches) :
-  TokCase(std::move(tok_case)),
+  TokCase(tok_case),
   Cond(std::move(cond)),
-  TokOf(std::move(tok_of)),
+  TokOf(tok_of),
   Branches(std::move(branches)) {
   using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokCase, SppTokenType::KW_CASE, "case", this->Cond ? this->Cond->PosStart() : 0);
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokOf, SppTokenType::KW_OF, "of", this->Cond ? this->Cond->PosEnd() : 0);
+  TokCase = TokCase.Or(SppTokenType::KW_CASE, Cond ? Cond->PosStart() : 0);
+  TokOf = TokOf.Or(SppTokenType::KW_OF, Cond ? Cond->PosEnd() : 0);
 }
 
 spp::asts::CaseExpressionAst::~CaseExpressionAst() = default;
 
 auto spp::asts::CaseExpressionAst::NewNonPatternMatch(
-  decltype(TokCase) &&tok_case, decltype(Cond) &&cond, Unique<InnerScopeExpressionAst> &&first,
+  const lex::Token tok_case, decltype(Cond) &&cond, Unique<InnerScopeExpressionAst> &&first,
   decltype(Branches) &&branches) -> Unique<CaseExpressionAst> {
   // A condition that is one "is" ("case x is P { .. }") is the
   // pattern matching "case x of { is P { .. } }", so the pattern
@@ -92,54 +89,66 @@ auto spp::asts::CaseExpressionAst::NewNonPatternMatch(
     branches.insert(
       branches.begin(),
       MakeUnique<CaseExpressionBranchAst>(
-        std::move(is_expr->TokOp), std::move(is_patterns), nullptr, std::move(first)));
+        is_expr->TokOp, std::move(is_patterns), nullptr, std::move(first)));
     return MakeUnique<CaseExpressionAst>(
-      std::move(tok_case), std::move(is_expr->Lhs), nullptr, std::move(branches));
+      tok_case, std::move(is_expr->Lhs), nullptr, std::move(branches));
   }
 
   // Convert consecutive if/else-if/else branches into case
   // pattern matching.
   auto patterns = Vec<Unique<CasePatternVariantAst>>(1);
   patterns[0] = MakeUnique<CasePatternVariantExpressionAst>(
-    BooleanLiteralAst::FromCppVal(true, tok_case->PosStart()));
+    BooleanLiteralAst::FromCppVal(true, tok_case.PosStart()));
   auto first_branch = MakeUnique<CaseExpressionBranchAst>(
     nullptr, std::move(patterns), nullptr, std::move(first));
   branches.insert(branches.begin(), std::move(first_branch));
 
   // Return the final, newly created, case expression AST.
   auto out = MakeUnique<CaseExpressionAst>(
-    std::move(tok_case), std::move(cond), nullptr, std::move(branches));
+    tok_case, std::move(cond), nullptr, std::move(branches));
   return out;
 }
 
 auto spp::asts::CaseExpressionAst::PosStart() const -> std::size_t {
   // Use the "case" token.
-  return TokCase->PosStart();
+  return TokCase.PosStart();
 }
 
 auto spp::asts::CaseExpressionAst::PosEnd() const -> std::size_t {
   // Use the "of" token if one is written, which is after the
   // condition: the one the constructor adds is at its end.
   const auto cond_end = Cond->PosEnd();
-  return TokOf->PosStart() > cond_end ? TokOf->PosEnd() : cond_end;
+  return TokOf.PosStart() > cond_end ? TokOf.PosEnd() : cond_end;
 }
 
 auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<CaseExpressionAst>(
-    AstClone(TokCase),
+    TokCase,
     AstClone(Cond),
-    AstClone(TokOf),
+    TokOf,
     AstCloneVec(Branches));
 }
 
 auto spp::asts::CaseExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokCase).append(" ");
+  SPP_STRING_APPEND_RAW(TokCase.Text()).append(" ");
   SPP_STRING_APPEND(Cond).append(" ");
-  SPP_STRING_APPEND(TokOf).append(TokOf ? " {\n" : "");
+
+  // "case x { .. }" was given its "of", and a first branch that
+  // compares with "true" and has no operator, which no branch
+  // of an "of" can be written as.
+  if (not Branches.empty() and Branches.front()->Op == nullptr
+    and Branches.front()->Patterns.front()->To<CasePatternVariantExpressionAst>() != nullptr) {
+    SPP_STRING_APPEND(Branches.front()->Body);
+    for (auto const &branch : Branches | genex::views::drop(1)) {
+      SPP_STRING_APPEND_RAW("\n").append(branch->ToString());
+    }
+    return raw_string;
+  }
+  SPP_STRING_APPEND_RAW(TokOf.Text()).append(" {\n");
   SPP_STRING_EXTEND(Branches, "\n");
-  SPP_STRING_APPEND_RAW(TokOf ? "\n}" : "");
+  SPP_STRING_APPEND_RAW("\n}");
   SPP_STRING_END;
 }
 

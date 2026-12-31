@@ -4,6 +4,7 @@ module;
 export module spp.asts.object_initializer_argument_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
@@ -11,7 +12,6 @@ use_common(ObjectInitializerArgumentGroupAst);
 use(spp::asts, struct ObjectInitializerArgumentAst);
 use(spp::asts, struct ObjectInitializerArgumentKeywordAst);
 use(spp::asts, struct ObjectInitializerArgumentShorthandAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// A group of shorthand or keyword arguments in an object
@@ -22,14 +22,14 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   SPP_AST_KEY_FUNCTIONS(ObjectInitializerArgumentGroupAst);
 
   /// The "(" token opening the argument group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The arguments in the group, which can be both shorthand
   /// and keyword arguments.
   Vec<Unique<ObjectInitializerArgumentAst>> Args;
 
   /// The ")" token closing the argument group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   /// The type being initialised, generics and all: given by the
   /// object initializer, as written for "AnalyseArgs", and as
@@ -43,9 +43,9 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   static auto NewEmpty() -> Unique<ObjectInitializerArgumentGroupAst>;
 
   ObjectInitializerArgumentGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Args) &&args,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~ObjectInitializerArgumentGroupAst() override;
 

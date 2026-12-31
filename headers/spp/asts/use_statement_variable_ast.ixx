@@ -6,6 +6,7 @@ import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,21 +15,20 @@ use_common(UseStatementVariableAst);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct CmpStatementAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 /// Reduces a fully qualified variable into the current scope,
 /// making the symbol accessible without its namespace.
 /// Internal symbol mapping for variables or namespaces is
 /// used.
 SPP_EXP_CLS struct spp::asts::UseStatementVariableAst final : StatementAst, ModuleMemberAst {
-  SPP_AST_KEY_FUNCTIONS(UseStatementVariableAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(UseStatementVariableAst);
 
   /// The annotations applied to this use statement; typically
   /// access modifiers.
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "use" token that starts this statement.
-  Unique<TokenAst> TokUse;
+  lex::Token TokUse;
 
   /// The old (fully qualified) variable being reduced: for
   /// "use std::annotations::public", this is
@@ -37,7 +37,7 @@ SPP_EXP_CLS struct spp::asts::UseStatementVariableAst final : StatementAst, Modu
 
   UseStatementVariableAst(
     decltype(Annotations) &&annotations,
-    decltype(TokUse) &&tok_use,
+    lex::Token tok_use,
     decltype(OldVar) old_var);
 
   ~UseStatementVariableAst() override;

@@ -14,7 +14,6 @@ import spp.analyse.utils.order_utils;
 import spp.analyse.utils.type_resolution;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -44,32 +43,32 @@ auto spp::asts::GenericParameterGroupAst::NewEmptyShared() -> Shared<GenericPara
 }
 
 spp::asts::GenericParameterGroupAst::GenericParameterGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Params) &&params,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Params(std::move(params)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::GenericParameterGroupAst::~GenericParameterGroupAst() = default;
 
 auto spp::asts::GenericParameterGroupAst::PosStart() const -> std::size_t {
   // Use the "[" token.
-  return TokL != nullptr ? TokL->PosStart() : Params.empty() ? 0 : Params.front()->PosStart();
+  return TokL != nullptr ? TokL.PosStart() : Params.empty() ? 0 : Params.front()->PosStart();
 }
 
 auto spp::asts::GenericParameterGroupAst::PosEnd() const -> std::size_t {
   // Use the "]" token.
-  return TokR != nullptr ? TokR->PosEnd() : Params.empty() ? 0 : Params.back()->PosEnd();
+  return TokR != nullptr ? TokR.PosEnd() : Params.empty() ? 0 : Params.back()->PosEnd();
 }
 
 auto spp::asts::GenericParameterGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<GenericParameterGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Params),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::GenericParameterGroupAst::ToString() const -> Str {
@@ -128,8 +127,7 @@ auto spp::asts::GenericParameterGroupAst::OptionalToRequired() const -> Unique<G
     if (p->IsOptional()) {
       auto required = MakeUnique<GenericParameterAst>(
         nullptr, nullptr, AstClone(p->Name), AstClone(p->TypeConstraints),
-        nullptr, p->CompType.Written, nullptr, AstClone(p->CompConstraint),
-        nullptr, nullptr, nullptr);
+        p->CompType.Written, AstClone(p->CompConstraint), nullptr, nullptr);
       required->ShareParamId(*p);
       new_params.emplace_back(std::move(required));
     }

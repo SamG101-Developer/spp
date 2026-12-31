@@ -1,7 +1,7 @@
 ---
 name: comp-key-structural-parts
 description: A comp value without a structural CompKey part is Opaque, keyed by its spelling plus what that names; substituted by reading its recorded ast, and a closed call is its value from analysis on, an object its type and every attribute
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 `RawCompKey` (`sources/spp/analyse/scopes/scope_comp_keys.cpp`) gives a comp value a structural key only for the shapes it knows:
@@ -34,7 +34,11 @@ An `Opaque` key:
   (`OpaqueNodes`), and a clone keys as the identity it was read back from, evaluated where it was written
   (`ReadBackKey`). Looked up again in a block of `std` a type was carried into, its functions are not there (E26,
   open-bugs #104);
-- never binds a pattern's parameter, and doesn't normalise the literals in its spelling.
+- never binds a pattern's parameter, and doesn't normalise the literals in its spelling. The second is a bug, not a rule
+  (the maintainer's decision, 2026-12-31): `f(k, 1_u32)` and `f(k, 0x1_u32)` are one value and should key as one.
+- does not say which function a relative `x::h(..)` names (the walk skips the left of a `::`), nor see inside a `type`
+  statement (no case in `PartWalk::Parts`), so one written in two modules' signatures is one key, silently (found
+  2026-12-31, open).
 
 A literal with no numeric value (a char or string, or a float its type cannot hold) is `Part::Literal`: a value, by its
 spelling, so a constant holding one keys as it (`Own::aa` is `'p'`). As `Opaque` it stayed a constant of its class, whose

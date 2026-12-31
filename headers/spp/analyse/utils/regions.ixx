@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.regions;
+import spp.asts.site;
 import spp.utils.interner;
 import spp.utils.types;
 import std;
@@ -43,11 +44,11 @@ namespace spp::analyse::utils::regions {
   /// moves list on a symbols memory state for example, to store the partial
   /// move itself, and where that partial move was taken.
   SPP_EXP_CLS struct PlaceAt {
-    Ast const *Site = nullptr;
+    asts::Site Site;
     Opt<Place> Of;
 
     PlaceAt();
-    PlaceAt(Ast const &site, Opt<Place> of);
+    PlaceAt(asts::Site site, Opt<Place> of);
     PlaceAt(PlaceAt const &);
     PlaceAt(PlaceAt &&) noexcept;
     auto operator=(PlaceAt const &) -> PlaceAt&;

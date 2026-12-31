@@ -1,12 +1,12 @@
 ---
 name: spp-test-harness-stale-std
 description: "tests/test_outputs/vcs is pulled once per run by SppBootstrap.Fixture (since 2026-10-18); a run without the fixture compiles whatever is checked out"
-updated: 2026-11-18
+updated: 2026-12-31
 ---
 
 **Since 2026-10-18 (codegen-test-plan P2): `SppBootstrap.Fixture` pulls.** It calls `EnsureTempProject(true)`
 (`tests/compiler/test_boot.cpp`), which runs `HandleVcs` on an existing `vcs/` - and `HandleVcs` pulls an existing
-checkout. `run-unit-tests.sh` and CI's `gtest.sh` run the fixture first, so a run is refreshed once at its start. Every
+checkout. `tests/compiler/run.sh` and CI's `gtest.sh` run the fixture first, so a run is refreshed once at its start. Every
 other test process calls `EnsureTempProject()`, which clones only an empty `vcs/` - one pull per test process would be
 ~2000 pulls. **So a hand-run `spp_tests --gtest_filter=X` without the fixture compiles whatever is checked out**; run
 `--gtest_filter=SppBootstrap.Fixture` first, or include it in the filter.
@@ -18,7 +18,7 @@ and a project-level `ffi/sppc` copy from the old layout): every compile fails fi
 reports "nothing was thrown". Lost an investigation to it 2026-11-18. The fixture test still passes there, as it
 pulls that stale fixture's own std.
 
-A failed pull fails the fixture test; `run-unit-tests.sh` warns and continues on the existing checkout (stops only
+A failed pull fails the fixture test; `tests/compiler/run.sh` warns and continues on the existing checkout (stops only
 when `vcs/` is empty). A hand-edited `tests/test_outputs/vcs/std` can make the pull fail - The maintainer accepted that.
 
 **Stubs are read from `vcs/<dep>/ffi` directly** (`FfiFolders`, `sources/spp/compiler/ffi.cpp`); the fixture's own

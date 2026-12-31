@@ -4,7 +4,6 @@ module;
 module spp.asts.use_statement_ast;
 import spp.asts.annotation_ast;
 import spp.asts.generic_parameter_group_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -19,10 +18,10 @@ use_alias(spp::asts::meta, CompilerMetaData);
 SPP_MOD_BEGIN
 spp::asts::UseStatementAst::UseStatementAst(
   decltype(Annotations) &&annotations,
-  decltype(TokUse) &&tok_use,
+  const lex::Token tok_use,
   decltype(OldType) old_type) :
   Annotations(std::move(annotations)),
-  TokUse(std::move(tok_use)),
+  TokUse(tok_use),
   OldType(std::move(old_type)),
   _Conversion(nullptr) {
 }
@@ -31,7 +30,7 @@ spp::asts::UseStatementAst::~UseStatementAst() = default;
 
 auto spp::asts::UseStatementAst::PosStart() const -> std::size_t {
   // Use the "use" token.
-  return TokUse->PosStart();
+  return TokUse.PosStart();
 }
 
 auto spp::asts::UseStatementAst::PosEnd() const -> std::size_t {
@@ -43,20 +42,11 @@ auto spp::asts::UseStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<UseStatementAst>(
     AstCloneVec(Annotations),
-    AstClone(TokUse),
+    TokUse,
     AstCloneShared(OldType));
   ast->_Ctx = _Ctx;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
-}
-
-auto spp::asts::UseStatementAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokUse).append(" ");
-  SPP_STRING_APPEND(OldType);
-  SPP_STRING_END;
 }
 
 auto spp::asts::UseStatementAst::HeldAnnotations() -> Vec<Unique<AnnotationAst>>& {
@@ -77,7 +67,7 @@ auto spp::asts::UseStatementAst::DeclareNames(
     OldType->LastTypePart()->WithoutGns());
 
   _Conversion = MakeUnique<TypeStatementAst>(
-    std::move(Annotations), nullptr, new_type, nullptr, nullptr, AstCloneShared(OldType));
+    std::move(Annotations), nullptr, new_type, nullptr, AstCloneShared(OldType));
   _Conversion->MarkFromUseStatement();
   _Conversion->DeclareNames(sm, meta);
 }

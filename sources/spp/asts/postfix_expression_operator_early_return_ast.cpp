@@ -31,7 +31,6 @@ import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.ret_statement_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -48,30 +47,30 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorEarlyReturnAst::PostfixExpressionOperatorEarlyReturnAst(
-  decltype(TokQst) &&tok_qst) :
-  TokQst(std::move(tok_qst)) {
+  const lex::Token tok_qst) :
+  TokQst(tok_qst) {
 }
 
 spp::asts::PostfixExpressionOperatorEarlyReturnAst::~PostfixExpressionOperatorEarlyReturnAst() = default;
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::PosStart() const -> std::size_t {
   // Use the "?" token.
-  return TokQst->PosStart();
+  return TokQst.PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::PosEnd() const -> std::size_t {
   // Use the "?" token.
-  return TokQst->PosEnd();
+  return TokQst.PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Clone() const -> Unique<Ast> {
   return MakeUnique<PostfixExpressionOperatorEarlyReturnAst>(
-    AstClone(TokQst));
+    TokQst);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokQst);
+  SPP_STRING_APPEND_RAW(TokQst.Text());
   SPP_STRING_END;
 }
 
@@ -152,9 +151,9 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Analyse(
 
   // Build the `case` expression with the value "branch" as the
   // main case body, and attach the else branch.
-  auto case_tok = MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_CASE, "case");
+  const auto case_tok = lex::Token(lex::SppTokenType::KW_CASE, PosStart());
   auto case_expr = CaseExpressionAst::NewNonPatternMatch(
-    std::move(case_tok), std::move(is_value_cond), std::move(output_body), std::move(branches));
+    case_tok, std::move(is_value_cond), std::move(output_body), std::move(branches));
 
   // Wrap the two into one scope, so the temporary does not leak
   // into the surrounding one and the whole lowering has a single

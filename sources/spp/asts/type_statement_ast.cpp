@@ -28,7 +28,6 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -51,22 +50,18 @@ use_alias(spp::asts::meta, MetaGuard);
 SPP_MOD_BEGIN
 spp::asts::TypeStatementAst::TypeStatementAst(
   decltype(Annotations) &&annotations,
-  decltype(TokType) &&tok_type,
+  const lex::Token tok_type,
   decltype(NewType) new_type,
   decltype(GnParamGroup) &&generic_param_group,
-  decltype(TokAssign) &&tok_assign,
   Shared<TypeAst> old_type) :
   Annotations(std::move(annotations)),
-  TokType(std::move(tok_type)),
+  TokType(tok_type.Or(lex::SppTokenType::KW_TYPE)),
   NewType(std::move(new_type)),
   GnParamGroup(std::move(generic_param_group)),
-  TokAssign(std::move(tok_assign)),
   OldType(std::move(old_type)),
   _FromUseStatement(false),
   _AliasSymbol(nullptr) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokType, lex::SppTokenType::KW_TYPE, "type");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAssign, lex::SppTokenType::TK_ASSIGN, "=");
 }
 
 spp::asts::TypeStatementAst::~TypeStatementAst() {
@@ -74,7 +69,7 @@ spp::asts::TypeStatementAst::~TypeStatementAst() {
 
 auto spp::asts::TypeStatementAst::PosStart() const -> std::size_t {
   // Use the "type" token.
-  return TokType->PosStart();
+  return TokType.PosStart();
 }
 
 auto spp::asts::TypeStatementAst::PosEnd() const -> std::size_t {
@@ -86,10 +81,9 @@ auto spp::asts::TypeStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<TypeStatementAst>(
     AstCloneVec(Annotations),
-    AstClone(TokType),
+    TokType,
     NewType,
     AstClone(GnParamGroup),
-    AstClone(TokAssign),
     OldType.Written);
   ast->OldType = OldType.Clone();
   ast->_Ctx = _Ctx;
@@ -101,12 +95,10 @@ auto spp::asts::TypeStatementAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::TypeStatementAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokType).append(" ");
+  SPP_STRING_APPEND_RAW(TokType.Text()).append(" ");
   SPP_STRING_APPEND(NewType);
   SPP_STRING_APPEND(GnParamGroup).append(" ");
-  SPP_STRING_APPEND(TokAssign).append(" ");
+  SPP_STRING_APPEND_RAW("= ");
   SPP_STRING_APPEND(OldType.Written);
   SPP_STRING_END;
 }

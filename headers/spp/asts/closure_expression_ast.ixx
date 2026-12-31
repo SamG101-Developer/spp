@@ -5,6 +5,7 @@ export module spp.asts.closure_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -12,7 +13,6 @@ import std;
 use_common(ClosureExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ClosureExpressionParameterAndCaptureGroupAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst {
@@ -20,15 +20,11 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   /// The optional "cor" keyword, which turns the closure into a
   /// coroutine closure. Otherwise, it defaults to "fun".
-  Unique<TokenAst> Tok;
+  lex::Token Tok;
 
   /// The parameter and capture group of the closure: its
   /// parameters, and any variables captured from outer scopes.
   Unique<ClosureExpressionParameterAndCaptureGroupAst> PcGroup;
-
-  /// The optional "->" token, present exactly when a return
-  /// type is declared.
-  Unique<TokenAst> TokArrow;
 
   /// The declared return type, or nullptr to infer it from the
   /// body. Declaring one lets a closure hand back a variant
@@ -47,9 +43,8 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   Unique<ExpressionAst> Body;
 
   ClosureExpressionAst(
-    decltype(Tok) &&tok,
+    lex::Token tok,
     decltype(PcGroup) &&pc_group,
-    decltype(TokArrow) &&tok_arrow,
     decltype(ReturnType) return_type,
     decltype(Body) &&body);
 

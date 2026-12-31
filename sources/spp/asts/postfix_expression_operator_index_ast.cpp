@@ -23,7 +23,6 @@ import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -39,41 +38,41 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorIndexAst::PostfixExpressionOperatorIndexAst(
-  Unique<TokenAst> &&tok_l,
-  Unique<TokenAst> &&tok_mut,
+  const lex::Token tok_l,
+  const lex::Token tok_mut,
   Unique<ExpressionAst> &&expr,
-  Unique<TokenAst> &&tok_r) :
-  TokL(std::move(tok_l)),
-  TokMut(std::move(tok_mut)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
+  TokMut(tok_mut),
   Expr(std::move(expr)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::PostfixExpressionOperatorIndexAst::~PostfixExpressionOperatorIndexAst() = default;
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::PosStart() const -> std::size_t {
   // Use the "[" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::PosEnd() const -> std::size_t {
   // Use the "]" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PostfixExpressionOperatorIndexAst>(
-    AstClone(TokL),
-    AstClone(TokMut),
+    TokL,
+    TokMut,
     AstClone(Expr),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND_RAW("[");
-  SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
+  SPP_STRING_APPEND_RAW(TokMut.Text()).append(TokMut ? " " : "");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_APPEND_RAW("]");
   SPP_STRING_END;

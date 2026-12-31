@@ -21,7 +21,7 @@ import spp.asts.ast;
 import spp.asts.expression_ast;
 import spp.asts.loop_conditional_expression_ast;
 import spp.asts.loop_expression_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -41,11 +41,11 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LoopControlFlowStatementAst::LoopControlFlowStatementAst(
-  decltype(TokSeqExit) &&tok_seq_exit,
-  decltype(TokSkip) &&tok_skip,
+  const ExitRun exits,
+  const lex::Token tok_skip,
   decltype(Expr) &&expr) :
-  TokSeqExit(std::move(tok_seq_exit)),
-  TokSkip(std::move(tok_skip)),
+  Exits(exits),
+  TokSkip(tok_skip),
   Expr(std::move(expr)) {
 }
 
@@ -53,35 +53,35 @@ spp::asts::LoopControlFlowStatementAst::~LoopControlFlowStatementAst() = default
 
 auto spp::asts::LoopControlFlowStatementAst::PosStart() const -> std::size_t {
   // Use the first "exit" or "skip".
-  return TokSeqExit.empty() ? TokSkip->PosStart() : TokSeqExit.front()->PosStart();
+  return Exits.Count == 0 ? TokSkip.PosStart() : Exits.First.PosStart();
 }
 
 auto spp::asts::LoopControlFlowStatementAst::PosEnd() const -> std::size_t {
   // Use expression or "skip" or last "exit".
-  return Expr ? Expr->PosEnd() : TokSkip ? TokSkip->PosEnd() : TokSeqExit.back()->PosEnd();
+  return Expr ? Expr->PosEnd() : TokSkip ? TokSkip.PosEnd() : Exits.Last.PosEnd();
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto p = MakeUnique<LoopControlFlowStatementAst>(
-    AstCloneVec(TokSeqExit),
-    AstClone(TokSkip),
+    Exits,
+    TokSkip,
     AstClone(Expr));
   return p;
 }
 
 auto spp::asts::LoopControlFlowStatementAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_EXTEND(TokSeqExit, " ");
+  for (auto i = 0uz; i < Exits.Count; ++i) { SPP_STRING_APPEND_RAW(i == 0 ? "exit" : " exit"); }
   SPP_STRING_APPEND_RAW(" ");
-  SPP_STRING_APPEND(TokSkip);
+  SPP_STRING_APPEND_RAW(TokSkip.Text());
   SPP_STRING_APPEND_RAW(" ");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }
 
 auto spp::asts::LoopControlFlowStatementAst::_Jumps() const -> std::size_t {
-  return TokSeqExit.size() + (TokSkip != nullptr ? 1 : 0);
+  return Exits.Count + (TokSkip != nullptr ? 1 : 0);
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Analyse(
@@ -100,7 +100,7 @@ auto spp::asts::LoopControlFlowStatementAst::Analyse(
   RaiseIf<SppLoopTooManyControlFlowStatementsError>(
     num_controls > loops.size(),
     ERR_ARGS(
-      not loops.empty() ? static_cast<Ast const&>(*loops.back().first->TokLoop) : *this,
+      not loops.empty() ? Site(loops.back().first->TokLoop) : Site(*this),
       *this, num_controls, loops.size()));
 
   // Save and compare the loop's "exiting" type against
@@ -172,14 +172,12 @@ auto spp::asts::LoopControlFlowStatementAst::CheckMemory(
     meta.Value = loop_value != nullptr ? &held : nullptr;
     Expr->CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
-      *Expr, *TokSeqExit.back(), sm, meta);
+      *Expr, Exits.Last, sm, meta);
     mem_utils::PassLoans(*Expr, sm, meta);
   }
 
   // Where the jump is: its "skip", or its last "exit".
-  auto const *const at = TokSkip != nullptr
-    ? static_cast<Ast const*>(TokSkip.get())
-    : static_cast<Ast const*>(TokSeqExit.back().get());
+  const auto at = TokSkip != nullptr ? Site(TokSkip) : Site(Exits.Last);
 
   // A "skip" starts another iteration of the loop it continues
   // (the innermost, or with "exit"s before it, the one after the
@@ -197,7 +195,7 @@ auto spp::asts::LoopControlFlowStatementAst::CheckMemory(
   // checks never see it.
   auto drops = body_facts::JumpDrops();
   drops.Owned = drop_utils::OwnedUpToLoop(
-    *at, TokSeqExit.size(), TokSkip != nullptr, sm, meta, drops.AfterJump);
+    at, Exits.Count, TokSkip != nullptr, sm, meta, drops.AfterJump);
   meta.Facts->Jumps.Set(*this, std::move(drops));
 }
 

@@ -25,7 +25,6 @@ import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_ast;
 import spp.asts.local_variable_destructure_object_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -52,13 +51,13 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::CasePatternVariantDestructureObjectAst::CasePatternVariantDestructureObjectAst(
   decltype(Type) type,
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  CasePatternVariantDestructureAst(std::move(tok_l), std::move(elems), std::move(tok_r)),
+  const lex::Token tok_r) :
+  CasePatternVariantDestructureAst(
+    tok_l.Or(lex::SppTokenType::TK_LEFT_PARENTHESIS), std::move(elems),
+    tok_r.Or(lex::SppTokenType::TK_RIGHT_PARENTHESIS)),
   Type(std::move(type)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_PARENTHESIS, "(");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_PARENTHESIS, ")");
 }
 
 spp::asts::CasePatternVariantDestructureObjectAst::~CasePatternVariantDestructureObjectAst() = default;
@@ -79,16 +78,16 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::PosStart() const -> std:
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::PosEnd() const -> std::size_t {
   // Use the ")" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<CasePatternVariantDestructureObjectAst>(
     AstClone(Type),
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Elems),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::ToString() const -> Str {
@@ -219,7 +218,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::ConvToVar(
   CompilerMetaData &meta) -> Unique<LocalVariableAst> {
   // The "let" destructure of the same shape, tagged as from a case pattern.
   auto var = MakeUnique<LocalVariableDestructureObjectAst>(
-    AstCloneShared(Type), AstClone(TokL), _ElemsToVars(meta), AstClone(TokR));
+    AstCloneShared(Type), TokL, _ElemsToVars(meta), TokR);
   var->MarkFromCasePattern();
   return var;
 }

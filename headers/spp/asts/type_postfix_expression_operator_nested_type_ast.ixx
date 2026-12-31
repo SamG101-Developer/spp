@@ -3,8 +3,8 @@ module;
 
 export module spp.asts.type_postfix_expression_operator_nested_type_ast;
 import spp.asts.ast_kind;
-import spp.asts.token_ast;
 import spp.asts.type_postfix_expression_operator_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
@@ -17,14 +17,14 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionOperatorNestedTypeAst final :
   SPP_AST_KEY_FUNCTIONS(TypePostfixExpressionOperatorNestedTypeAst);
 
   /// The "::" namespace operator token.
-  Unique<TokenAst> TokSep;
+  lex::Token TokSep;
 
   /// The nested type identifier being accessed within the
   /// outer type.
   Shared<TypeIdentifierAst> Name;
 
   TypePostfixExpressionOperatorNestedTypeAst(
-    decltype(TokSep) &&tok_sep,
+    lex::Token tok_sep,
     decltype(Name) name);
 
   ~TypePostfixExpressionOperatorNestedTypeAst() override;

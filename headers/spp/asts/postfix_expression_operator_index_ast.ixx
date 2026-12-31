@@ -5,6 +5,7 @@ export module spp.asts.postfix_expression_operator_index_ast;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,7 +15,6 @@ use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -22,22 +22,22 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorIndexAst final : PostfixE
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorIndexAst);
 
   /// The "[" token that starts the index expression.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The optional "mut" token, making the index mutable.
-  Unique<TokenAst> TokMut;
+  lex::Token TokMut;
 
   /// The expression used to index into the lhs expression.
   Unique<ExpressionAst> Expr;
 
   /// The "]" token that ends the index expression.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   PostfixExpressionOperatorIndexAst(
-    decltype(TokL) &&tok_l,
-    decltype(TokMut) &&tok_mut,
+    lex::Token tok_l,
+    lex::Token tok_mut,
     decltype(Expr) &&expr,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~PostfixExpressionOperatorIndexAst() override;
 

@@ -11,12 +11,12 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_compare;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_type;
+import spp.lex.tokens;
 import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -27,31 +27,31 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorDerefAst::PostfixExpressionOperatorDerefAst(
-  decltype(TokDeref) &&tok_deref) :
-  TokDeref(std::move(tok_deref)) {
+  const lex::Token tok_deref) :
+  TokDeref(tok_deref) {
 }
 
 spp::asts::PostfixExpressionOperatorDerefAst::~PostfixExpressionOperatorDerefAst() = default;
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::PosStart() const -> std::size_t {
   // Use the "@" token.
-  return TokDeref->PosStart();
+  return TokDeref.PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::PosEnd() const -> std::size_t {
   // Use the "@" token.
-  return TokDeref->PosEnd();
+  return TokDeref.PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PostfixExpressionOperatorDerefAst>(
-    AstClone(TokDeref));
+    TokDeref);
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokDeref);
+  SPP_STRING_APPEND_RAW(TokDeref.Text());
   SPP_STRING_END;
 }
 
@@ -75,7 +75,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Analyse(
   // type.
   RaiseIf<SppDereferenceNonBorrowedTypeError>(
     lhs_type->GetConvention() == nullptr,
-    ERR_ARGS(*TokDeref, *lhs, *lhs_type));
+    ERR_ARGS(TokDeref, *lhs, *lhs_type));
 
   // Check the right-hand-side expression is a "Copy" type.
   // Todo: Add to unit tests.

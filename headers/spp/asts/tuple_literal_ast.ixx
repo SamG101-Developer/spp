@@ -5,13 +5,13 @@ export module spp.asts.tuple_literal_ast;
 import spp.asts.ast_kind;
 import spp.asts.elements_literal_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(TupleLiteralAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// The tuple literal represents a fixed number of elements of possibly different
@@ -22,18 +22,18 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
   SPP_AST_KEY_FUNCTIONS(TupleLiteralAst);
 
   /// The "(" token that starts the tuple literal.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The elements of the tuple literal.
   Vec<Unique<ExpressionAst>> Elems;
 
   /// The ")" token that ends the tuple literal.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   TupleLiteralAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elems) &&elements,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~TupleLiteralAst() override;
 

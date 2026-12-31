@@ -12,12 +12,12 @@ import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
 import spp.asts.function_parameter_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_type;
+import spp.lex.tokens;
 import spp.utils.ptr;
 import genex;
 
@@ -63,14 +63,14 @@ auto spp::asts::ArgsAsCaptures(
 
 SPP_MOD_BEGIN
 spp::asts::ClosureExpressionParameterAndCaptureGroupAst::ClosureExpressionParameterAndCaptureGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(ParamGroup) &&param_group,
   decltype(CaptureGroup) &&capture_group,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   ParamGroup(std::move(param_group)),
   CaptureGroup(std::move(capture_group)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->CaptureGroup)
 }
 
@@ -78,32 +78,32 @@ spp::asts::ClosureExpressionParameterAndCaptureGroupAst::~ClosureExpressionParam
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::PosStart() const -> std::size_t {
   // Use the opening "|" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::PosEnd() const -> std::size_t {
   // Use the closing "|" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<ClosureExpressionParameterAndCaptureGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstClone(ParamGroup),
     AstClone(CaptureGroup),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_APPEND(ParamGroup);
   if (not ParamGroup->Params.empty() and CaptureGroup != nullptr and not CaptureGroup->Captures.empty()) {
     SPP_STRING_APPEND_RAW(" ");
   }
   SPP_STRING_APPEND(CaptureGroup);
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 

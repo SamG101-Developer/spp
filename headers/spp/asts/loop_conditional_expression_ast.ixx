@@ -6,6 +6,7 @@ import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.loop_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -23,7 +24,7 @@ SPP_EXP_CLS struct spp::asts::LoopConditionalExpressionAst final : LoopExpressio
   Unique<ExpressionAst> Cond;
 
   LoopConditionalExpressionAst(
-    decltype(TokLoop) &&tok_loop,
+    lex::Token tok_loop,
     decltype(Cond) &&cond,
     decltype(Body) &&body,
     decltype(ElseBlock) &&else_block);

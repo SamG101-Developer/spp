@@ -18,7 +18,6 @@ import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.cmp_statement_ast;
 import spp.asts.generic_argument_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -76,7 +75,7 @@ auto spp::asts::IdentifierAst::TakeSpanOf(Ast const &written) -> void {
 }
 
 auto spp::asts::IdentifierAst::MappedFromTok(
-  TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst> {
+  const lex::Token tok, decltype(Val) val) -> Unique<IdentifierAst> {
   // The token's length, as the name can be another ("add" for a
   // "+").
   auto id = MakeUnique<IdentifierAst>(tok.PosStart(), std::move(val));

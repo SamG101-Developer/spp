@@ -24,7 +24,6 @@ import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
@@ -41,10 +40,10 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorKeywordAwaitAst::PostfixExpressionOperatorKeywordAwaitAst(
-  decltype(TokDot) &&tok_dot,
-  decltype(TokAwait) &&tok_await) :
-  TokDot(std::move(tok_dot)),
-  TokAwait(std::move(tok_await)) {
+  const lex::Token tok_dot,
+  const lex::Token tok_await) :
+  TokDot(tok_dot),
+  TokAwait(tok_await) {
 }
 
 spp::asts::PostfixExpressionOperatorKeywordAwaitAst::~PostfixExpressionOperatorKeywordAwaitAst() = default;
@@ -52,22 +51,22 @@ spp::asts::PostfixExpressionOperatorKeywordAwaitAst::~PostfixExpressionOperatorK
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::PosStart() const -> std::size_t {
   // Use the "." token.
   return TokDot != nullptr
-    ? TokDot->PosStart()
+    ? TokDot.PosStart()
     : 0uz;
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::PosEnd() const -> std::size_t {
   // Use the "await" token.
   return TokAwait != nullptr
-    ? TokAwait->PosEnd()
+    ? TokAwait.PosEnd()
     : 0uz;
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PostfixExpressionOperatorKeywordAwaitAst>(
-    AstClone(TokDot),
-    AstClone(TokAwait));
+    TokDot,
+    TokAwait);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ToString() const -> Str {
@@ -90,7 +89,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Analyse(
   if (lhs_ref.KindSymbol() == nullptr
     or not lhs_ref.IsA(*FUT, *sm.CurrentScope)) {
     const auto lhs_type = Lhs()->InferType(sm, meta);
-    Raise<SppAwaitTargetNotFutureError>(ERR_ARGS(*TokAwait, *Lhs(), *lhs_type));
+    Raise<SppAwaitTargetNotFutureError>(ERR_ARGS(TokAwait, *Lhs(), *lhs_type));
   }
 
   // Map to the private "await_" method, so the wait

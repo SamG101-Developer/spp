@@ -6,6 +6,7 @@ import spp.analyse.utils.member_lookup;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -13,7 +14,6 @@ import std;
 use_common(PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 use_alias(spp::analyse::utils::member_lookup, ResolvedMember);
@@ -22,14 +22,14 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorStaticMemberAccessAst);
 
   /// The "::" token that indicates a static member access.
-  Unique<TokenAst> TokDblColon;
+  lex::Token TokDblColon;
 
   /// The identifier of the member being accessed, ie the name
   /// of the member in the class.
   Shared<IdentifierAst> Name;
 
   explicit PostfixExpressionOperatorStaticMemberAccessAst(
-    decltype(TokDblColon) &&tok_dbl_colon,
+    lex::Token tok_dbl_colon,
     decltype(Name) &&name);
 
   ~PostfixExpressionOperatorStaticMemberAccessAst() override;

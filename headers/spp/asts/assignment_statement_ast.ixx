@@ -7,13 +7,13 @@ import spp.analyse.utils.memory_state;
 import spp.asts.ast_kind;
 import spp.asts.statement_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(AssignmentStatementAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 /// An assignment statement allows for one or more values to be assigned inline.
 /// Compound assignment expressions are binary expressions; assignment is
@@ -26,14 +26,14 @@ SPP_EXP_CLS struct spp::asts::AssignmentStatementAst final : StatementAst {
   Vec<Unique<ExpressionAst>> Lhs;
 
   /// The "=" token.
-  Unique<TokenAst> TokAssign;
+  lex::Token TokAssign;
 
   /// The values on the right-hand-side.
   Vec<Unique<ExpressionAst>> Rhs;
 
   AssignmentStatementAst(
     decltype(Lhs) &&lhs,
-    decltype(TokAssign) &&tok_assign,
+    lex::Token tok_assign,
     decltype(Rhs) &&rhs);
 
   ~AssignmentStatementAst() override;

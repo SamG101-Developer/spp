@@ -16,7 +16,6 @@ import spp.asts.convention_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -71,12 +70,10 @@ SPP_MOD_BEGIN
 spp::asts::ClassAttributeAst::ClassAttributeAst(
   decltype(Annotations) &&annotations,
   decltype(Name) &&name,
-  decltype(TokColon) &&tok_colon,
   Shared<TypeAst> type,
   decltype(DefaultVal) &&default_val) :
   Annotations(std::move(annotations)),
   Name(std::move(name)),
-  TokColon(std::move(tok_colon)),
   Type(std::move(type)),
   DefaultVal(std::move(default_val)) {
 }
@@ -98,23 +95,10 @@ auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<ClassAttributeAst>(
     decltype(Annotations)(),
     AstClone(Name),
-    AstClone(TokColon),
     Type.Written,
     AstClone(DefaultVal));
   ast->Type = Type.Clone();
   return ast;
-}
-
-auto spp::asts::ClassAttributeAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(Name);
-  SPP_STRING_APPEND(TokColon).append(" ");
-  SPP_STRING_APPEND(Type.Written);
-  if (DefaultVal != nullptr) { SPP_STRING_APPEND_RAW(" = "); }
-  SPP_STRING_APPEND(DefaultVal);
-  SPP_STRING_END;
 }
 
 auto spp::asts::ClassAttributeAst::PreProcess(

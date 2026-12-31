@@ -21,7 +21,6 @@ import spp.asts.local_variable_destructure_attribute_binding_ast;
 import spp.asts.local_variable_destructure_skip_multiple_arguments_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -69,28 +68,21 @@ auto spp::asts::CollectBoundNames(LocalVariableAst const &var, spp::Vec<Identifi
 
 SPP_MOD_BEGIN
 spp::asts::LetStatementInitializedAst::LetStatementInitializedAst(
-  decltype(TokLet) &&tok_let,
+  const lex::Token tok_let,
   decltype(Var) &&var,
   decltype(Type) type,
-  decltype(TokAssign) &&tok_assign,
   decltype(Val) &&val) :
-  TokLet(std::move(tok_let)),
+  TokLet(tok_let.Or(lex::SppTokenType::KW_LET)),
   Var(std::move(var)),
   Type(std::move(type)),
-  TokAssign(std::move(tok_assign)),
   Val(std::move(val)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokLet, SppTokenType::KW_LET, "let");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokAssign, SppTokenType::TK_ASSIGN, "=");
 }
 
 spp::asts::LetStatementInitializedAst::~LetStatementInitializedAst() = default;
 
 auto spp::asts::LetStatementInitializedAst::PosStart() const -> std::size_t {
   // Use the "let" token.
-  return TokLet->PosStart();
+  return TokLet.PosStart();
 }
 
 auto spp::asts::LetStatementInitializedAst::PosEnd() const -> std::size_t {
@@ -101,20 +93,19 @@ auto spp::asts::LetStatementInitializedAst::PosEnd() const -> std::size_t {
 auto spp::asts::LetStatementInitializedAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<LetStatementInitializedAst>(
-    AstClone(TokLet),
+    TokLet,
     AstClone(Var),
     AstClone(Type),
-    AstClone(TokAssign),
     AstClone(Val));
 }
 
 auto spp::asts::LetStatementInitializedAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokLet).append(" ");
+  SPP_STRING_APPEND_RAW(TokLet.Text()).append(" ");
   SPP_STRING_APPEND(Var);
   if (Type != nullptr) { SPP_STRING_APPEND_RAW(": "); }
   SPP_STRING_APPEND(Type).append(" ");
-  SPP_STRING_APPEND(TokAssign).append(" ");
+  SPP_STRING_APPEND_RAW("= ");
   SPP_STRING_APPEND(Val);
   SPP_STRING_END;
 }

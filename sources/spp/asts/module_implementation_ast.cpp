@@ -67,12 +67,6 @@ auto spp::asts::ModuleImplementationAst::PosEnd() const -> std::size_t {
   return Members.empty() ? 0 : Members.back()->PosEnd();
 }
 
-auto spp::asts::ModuleImplementationAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Members, "\n");
-  SPP_STRING_END;
-}
-
 auto spp::asts::ModuleImplementationAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Shift to members (copy because function pre-processing

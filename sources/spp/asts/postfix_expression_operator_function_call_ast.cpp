@@ -71,7 +71,6 @@ import spp.asts.statement_ast;
 import spp.asts.subroutine_prototype_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -191,8 +190,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
   auto open = false;
   auto calls = _FoldCalls(args, *callee, sm, meta, whole, open);
   const auto tuple = MakeShared<TupleLiteralAst>(
-    TokenAst::NewEmpty(lex::SppTokenType::TK_LEFT_PARENTHESIS, "(", PosStart()), std::move(calls),
-    TokenAst::NewEmpty(lex::SppTokenType::TK_RIGHT_PARENTHESIS, ")", PosEnd()));
+    lex::Token(lex::SppTokenType::TK_LEFT_PARENTHESIS, PosStart()), std::move(calls),
+    lex::Token(lex::SppTokenType::TK_RIGHT_PARENTHESIS, PosEnd()));
   auto &resolved = meta.Facts->Calls.Edit(*this);
   meta.Facts->Lower(*this, {tuple, std::move(temps), std::move(whole)});
   tuple->Analyse(sm, meta);
@@ -407,12 +406,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
   // Check that if we are in a cmp context, that the overload
   // is also cmp.
   RaiseIf<SppInvalidCompTimeOperationError>(
-    meta.EnclosingFnCmp != nullptr and resolved.Proto->TokCmp == nullptr,
+    meta.EnclosingFnCmp and resolved.Proto->TokCmp == nullptr,
     ERR_ARGS(*this));
 
   // Special case for GenOnce called as a coroutine => auto
   // move into the "Yield" type.
-  if (resolved.Proto->TokFun->TokenType == lex::SppTokenType::KW_COR) {
+  if (resolved.Proto->TokFun.Kind() == lex::SppTokenType::KW_COR) {
     // This needs to be any type that EXTENDS GenOnce, not
     // just GenOnce itself.
     auto const &proto_ret_type = resolved.Proto->ReturnType.Get();
@@ -452,7 +451,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
     ? meta.FrameHome
     : sm.CurrentScope->TemporaryHome();
   const auto res = MakeShared<PostfixExpressionAst>(
-    AstClone(name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr));
+    AstClone(name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr));
   meta.Facts->Lower(*this, {res, {let}});
   const auto _meta_guard = MetaGuard(meta);
   meta.ClearAssignmentTarget();

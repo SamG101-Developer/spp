@@ -70,16 +70,20 @@
     return spp::asts::AstKind::k##cls;                                           \
   }
 
-// Those of an ast that is never copied ("Ast::Clone").
+// Those of a declaration that is never copied ("Ast::Clone") or printed.
 #define SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(cls)                     \
   SPP_ATTR_NODISCARD auto PosStart() const -> std::size_t override; \
   SPP_ATTR_NODISCARD auto PosEnd() const -> std::size_t override;   \
-  SPP_ATTR_NODISCARD auto ToString() const -> Str override;         \
   SPP_AST_KIND(cls)
 
-#define SPP_AST_KEY_FUNCTIONS(cls)                               \
+// Those of a declaration that is never printed ("Ast::ToString").
+#define SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(cls)                 \
   SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override; \
   SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(cls)
+
+#define SPP_AST_KEY_FUNCTIONS(cls)                          \
+  SPP_ATTR_NODISCARD auto ToString() const -> Str override; \
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(cls)
 
 #define SPP_AST_KEY_FUNCTIONS_DEFAULT_IMPL              \
   auto PosStart() const -> std::size_t override { return 0uz; }  \

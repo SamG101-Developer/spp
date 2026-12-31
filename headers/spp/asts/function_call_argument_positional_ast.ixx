@@ -4,11 +4,11 @@ module;
 export module spp.asts.function_call_argument_positional_ast;
 import spp.asts.ast_kind;
 import spp.asts.function_call_argument_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(FunctionCallArgumentPositionalAst);
-use(spp::asts, struct TokenAst);
 
 /// A positional argument in a function call, which forces the
 /// argument to be matched by index rather than by keyword. It
@@ -18,11 +18,11 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentPositionalAst : FunctionCallAr
 
   /// The ".." unpacking token, showing the argument is a tuple
   /// being unpacked into the resulting arguments.
-  Unique<TokenAst> TokUnpack;
+  lex::Token TokUnpack;
 
   FunctionCallArgumentPositionalAst(
     decltype(Conv) &&conv,
-    decltype(TokUnpack) &&tok_unpack,
+    lex::Token tok_unpack,
     decltype(Val) &&val);
 
   ~FunctionCallArgumentPositionalAst() override;

@@ -12,6 +12,7 @@ import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.comp_value;
 import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -24,7 +25,6 @@ use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct UseStatementVariableAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// A compile time definition statement at either the module or
@@ -33,7 +33,7 @@ use(spp::asts, struct TypeAst);
 SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   StatementAst, ModuleMemberAst, SupMemberAst, mixins::VisibilityAst {
   SPP_GCC_VTABLE_FIX
-  SPP_AST_KEY_FUNCTIONS(CmpStatementAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(CmpStatementAst);
 
   // Todo: Generate a local one in analysis, as "TypeStatementAst" does, and add local insertions into testing?
 
@@ -43,23 +43,17 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
 
   /// The "cmp" token, showing a compile time definition is
   /// being made.
-  Unique<TokenAst> TokCmp;
+  lex::Token TokCmp;
 
   /// The name used to refer to the compile time definition,
   /// which must be unique within the scope.
   Shared<IdentifierAst> Name;
-
-  /// The ":" token separating the name from the type.
-  Unique<TokenAst> TokColon;
 
   /// The type the compile time definition holds. It must be
   /// specified rather than inferred, because the type must be
   /// known at a stage that completes before type-inference can
   /// be considered.
   utils::DeclaredType Type;
-
-  /// The "=" token separating the type from the value.
-  Unique<TokenAst> TokAssign;
 
   /// The value, evaluated at compile time, so it must be
   /// constant. It can be any expression valid in a compile time
@@ -70,11 +64,9 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
 
   CmpStatementAst(
     decltype(Annotations) &&annotations,
-    decltype(TokCmp) &&tok_cmp,
+    lex::Token tok_cmp,
     decltype(Name) name,
-    decltype(TokColon) &&tok_colon,
     Shared<TypeAst> type,
-    decltype(TokAssign) &&tok_assign,
     Shared<ExpressionAst> value);
 
   ~CmpStatementAst() override;

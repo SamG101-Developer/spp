@@ -13,7 +13,6 @@ import std;
 use_common(LogicalExpressionAst);
 use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
@@ -29,7 +28,7 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
   Unique<ExpressionAst> Lhs;
 
   /// The "and" or "or" token.
-  Unique<TokenAst> TokOp;
+  lex::Token TokOp;
 
   /// The right-hand-side value.
   Unique<ExpressionAst> Rhs;
@@ -53,7 +52,7 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
 
   LogicalExpressionAst(
     decltype(Lhs) &&lhs,
-    decltype(TokOp) &&tok_op,
+    lex::Token tok_op,
     decltype(Rhs) &&rhs);
 
   ~LogicalExpressionAst() override;

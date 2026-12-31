@@ -2,10 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.utils.error_formatter;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
-use(spp::asts, struct Ast);
 use(spp::utils::errors, class ErrorFormatter);
 use(spp::utils::errors, struct SourceSpan);
 use(spp::utils::errors, struct LineCol);
@@ -65,14 +65,14 @@ public:
   SPP_ATTR_NODISCARD static auto Owning(
     std::size_t position) -> ErrorFormatter*;
 
-  /// "Owning" the ast's start position.
+  /// "Owning" the site's start position.
   SPP_ATTR_NODISCARD static auto Owning(
-    Opt<Ast const&> ast) -> ErrorFormatter*;
+    asts::Site at) -> ErrorFormatter*;
 
-  /// An ast no file holds, quoted with no formatter: what it says,
+  /// A site no file holds, quoted with no formatter: what it says,
   /// written out, as there is no line to show.
   SPP_ATTR_NODISCARD static auto WithoutSource(
-    Ast const &ast, Str const &tag_message) -> Str;
+    asts::Site at, Str const &tag_message) -> Str;
 
   /// The position an ast at byte "offset" of this file has: what
   /// the parser stamps.
@@ -112,10 +112,9 @@ public:
     std::size_t ast_start_pos, std::size_t ast_size,
     Str &&tag_message) -> Str;
 
-  /// Given an entire ast, use the ast properties to
-  /// determine what to highlight, and throw the error.
+  /// "ErrorRawPos" over all of a site.
   SPP_ATTR_COLD auto ErrorAst(
-    Ast const &ast, Str &&message, Str &&tag_message) -> Str;
+    asts::Site at, Str &&message, Str &&tag_message) -> Str;
 
   /// The span an ast covers, for a consumer that wants the
   /// position itself rather than a quote of the line: the json
@@ -129,9 +128,9 @@ public:
   /// locating it.
   SPP_ATTR_NODISCARD auto FilePath() const -> Str const&;
 
-  /// "SpanOfRawPos" over an ast's own start and end.
+  /// "SpanOfRawPos" over a site's own start and end.
   SPP_ATTR_NODISCARD auto SpanOfAst(
-    Opt<Ast const&> ast) const -> SourceSpan;
+    asts::Site at) const -> SourceSpan;
 
   /// The whole of what lies between two positions, across as many lines as it takes. The spans above stop at the end
   /// of the line they start on, because a quoted error shows one line; a region an editor asks "is the caret in this"

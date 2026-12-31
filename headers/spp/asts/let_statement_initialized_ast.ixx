@@ -5,6 +5,7 @@ export module spp.asts.let_statement_initialized_ast;
 import spp.asts.ast_kind;
 import spp.asts.let_statement_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -13,7 +14,6 @@ use_common(LetStatementInitializedAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::LetStatementInitializedAst final : LetStatementAst {
@@ -21,7 +21,7 @@ SPP_EXP_CLS struct spp::asts::LetStatementInitializedAst final : LetStatementAst
   SPP_AST_KEY_FUNCTIONS(LetStatementInitializedAst);
 
   /// The "let" token that starts this statement.
-  Unique<TokenAst> TokLet;
+  lex::Token TokLet;
 
   /// The variable being declared, naming the symbols that
   /// will be created in the scope the "let" is defined in.
@@ -32,18 +32,14 @@ SPP_EXP_CLS struct spp::asts::LetStatementInitializedAst final : LetStatementAst
   /// types to be used with values of an inner type.
   Shared<TypeAst> Type;
 
-  /// The "=" token that precedes the initial value.
-  Unique<TokenAst> TokAssign;
-
   /// The value that is evaluated and assigned to the
   /// variable.
   Unique<ExpressionAst> Val;
 
   LetStatementInitializedAst(
-    decltype(TokLet) &&tok_let,
+    lex::Token tok_let,
     decltype(Var) &&var,
     decltype(Type) type,
-    decltype(TokAssign) &&tok_assign,
     decltype(Val) &&val);
 
   ~LetStatementInitializedAst() override;

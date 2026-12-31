@@ -33,12 +33,6 @@ auto spp::asts::ModulePrototypeAst::PosEnd() const -> std::size_t {
   return Impl->PosEnd();
 }
 
-auto spp::asts::ModulePrototypeAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_APPEND(Impl);
-  SPP_STRING_END;
-}
-
 auto spp::asts::ModulePrototypeAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Shift to implementation.

@@ -28,7 +28,6 @@ import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_ast;
@@ -91,9 +90,9 @@ auto spp::asts::AbstractOverloadOf(TypeRef const &mock) -> FunctionPrototypeAst 
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::PostfixExpressionOperatorStaticMemberAccessAst(
-  decltype(TokDblColon) &&tok_dbl_colon,
+  const lex::Token tok_dbl_colon,
   decltype(Name) &&name) :
-  TokDblColon(std::move(tok_dbl_colon)),
+  TokDblColon(tok_dbl_colon),
   Name(std::move(name)) {
 }
 
@@ -112,7 +111,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::PosEnd() const -
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
-    AstClone(TokDblColon),
+    TokDblColon,
     AstClone(Name));
 }
 
@@ -177,7 +176,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
   // declaration is the one meant.
   RaiseIf<SppMemberAccessRuntimeOperatorExpectedError>(
     not member_lookup::MemberReachableBy(*member, MemberAccessForm::Static),
-    ERR_ARGS(*Name, *TokDblColon, "attribute"));
+    ERR_ARGS(*Name, TokDblColon, "attribute"));
   if (auto *const declared = member_lookup::CheckClosestMember(
     member_lookup::ClosestMembers(*owner->LinkedScope, *Name, MemberAccessForm::Static), *Name, sm, meta);
     declared != nullptr) {
@@ -194,7 +193,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
   auto const *const ns_scope = IsNsPath(*Lhs()) ? sm.CurrentScope->FindNsScope(*Lhs()) : nullptr;
   RaiseIf<SppMemberAccessRuntimeOperatorExpectedError>(
     ns_scope == nullptr,
-    ERR_ARGS(*Lhs(), *TokDblColon, IsNsPath(*Lhs()) ? "variable" : "expression"));
+    ERR_ARGS(*Lhs(), TokDblColon, IsNsPath(*Lhs()) ? "variable" : "expression"));
 
   // A constant or a namespace of the namespace's own: "ns::x"
   // reaches nothing its parents declare, so neither does a

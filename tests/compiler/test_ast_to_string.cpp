@@ -1,4 +1,5 @@
 #include "test_macros.hpp"
+#include "test_print.hpp"
 
 import spp.asts._all;
 import spp.parse.parser_spp;
@@ -58,11 +59,6 @@ TEST(AstToString, test_closure_parameters_and_captures) {
   ExpectRoundTrip("cor |a: S32| a", kExpr, "cor |a: S32|");
 }
 
-// A default value lost its " = ".
-TEST(AstToString, test_class_attribute_default) {
-  ExpectRoundTrip("x: S32 = 5", &spp::parse::ParserSpp::ParseClassAttribute, "x: S32 = 5");
-}
-
 // A one-element tuple lost its trailing comma, printing as a parenthesised expression.
 TEST(AstToString, test_one_element_tuple) {
   ExpectRoundTrip("(1,)", kExpr, "(1,)");
@@ -72,4 +68,40 @@ TEST(AstToString, test_one_element_tuple) {
 // The convention came after the unpack.
 TEST(AstToString, test_positional_argument_convention_then_unpack) {
   ExpectRoundTrip("f(&..xs)", kExpr, "(&..xs)");
+}
+
+// The "of" and "true" it was given, to be a pattern match, were printed.
+TEST(AstToString, test_a_case_with_no_of) {
+  ExpectRoundTrip("case a { f() } else { g() }", &spp::parse::ParserSpp::ParseStatement, "case a {");
+}
+
+// What the checks below take for the same source, and that they see a part left out.
+TEST(AstToString, test_the_tokens_compared) {
+  using spp_test::TokensOf;
+  EXPECT_EQ(TokensOf("let x = a + b * c"), TokensOf("let x = (a + (b * c))"));
+  EXPECT_EQ(TokensOf("f(a, b,)"), TokensOf("f(a, b)"));
+  EXPECT_EQ(
+    TokensOf("case x is P(a) { 1 } else case y { 2 }"),
+    TokensOf("case x of { is P(a) { 1 } else { case y { 2 } } }"));
+  for (auto const &[one, other] : spp::Vec<spp::Pair<spp::Str, spp::Str>>{
+         {"let mut x = 1", "let x = 1"}, {"exit exit", "exit"}, {"P(val as x)", "P(val)"}, {"&mut a", "&a"},
+         {"f((a, b))", "f(a, b)"}, {"f()", "f"}, {"(a,)", "(a, b)"}, {"{ a }", "a"}, {"a ..", "a"}}) {
+    EXPECT_NE(TokensOf(one), TokensOf(other)) << one << " | " << other;
+  }
+}
+
+// Every part of the std that prints. The snippets of "test_parse.cpp" are checked the same way, one by one.
+TEST(AstToString, test_the_std_prints_as_it_is_written) {
+  EnsureTempProject();
+  auto files = 0;
+  for (auto const &entry : std::filesystem::recursive_directory_iterator("../../tests/test_outputs/vcs/std/src")) {
+    if (entry.path().extension() != ".spp") { continue; }
+    auto in = std::ifstream(entry.path(), std::ios::binary);
+    const auto code = spp::Str(std::istreambuf_iterator(in), {});
+    for (auto const &problem : spp_test::PrintProblems(code)) {
+      ADD_FAILURE() << entry.path().string() << " " << problem;
+    }
+    ++files;
+  }
+  EXPECT_GT(files, 50);
 }

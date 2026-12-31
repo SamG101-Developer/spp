@@ -5,27 +5,27 @@ export module spp.asts.pattern_guard_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(PatternGuardAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::PatternGuardAst final : Ast {
   SPP_AST_KEY_FUNCTIONS(PatternGuardAst);
 
   /// The "and" keyword token, introducing the pattern guard
   /// after a pattern.
-  Unique<TokenAst> TokAnd;
+  lex::Token TokAnd;
 
   /// The guard expression, evaluated to determine if the
   /// pattern matches. Must be a boolean expression.
   Unique<ExpressionAst> Expr;
 
   PatternGuardAst(
-    decltype(TokAnd) &&tok_and,
+    lex::Token tok_and,
     decltype(Expr) &&expression);
 
   ~PatternGuardAst() override;

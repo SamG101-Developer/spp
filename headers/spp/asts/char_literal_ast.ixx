@@ -11,7 +11,6 @@ import std;
 
 use_common(CharLiteralAst);
 use(spp::asts, struct TypeAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
 
 /// The char literal represents a 'a' literal, or a b'a' byte literal. This maps
@@ -21,16 +20,16 @@ SPP_EXP_CLS struct spp::asts::CharLiteralAst final : LiteralAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(CharLiteralAst);
 
-  /// The optional "b" prefix, converting the char into a U8
+  /// Whether there is a "b" prefix, converting the char into a U8
   /// byte type.
-  Unique<TokenAst> BytePrefix;
+  bool BytePrefix;
 
   /// The actual char represented by the literal.
-  Unique<TokenAst> Val;
+  LiteralText Val;
 
   explicit CharLiteralAst(
-    decltype(BytePrefix) &&byte_prefix,
-    decltype(Val) &&val);
+    bool byte_prefix,
+    LiteralText val);
 
   ~CharLiteralAst() override;
 

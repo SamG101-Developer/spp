@@ -5,6 +5,7 @@ export module spp.asts.gen_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -12,7 +13,6 @@ import std;
 use_common(GenExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ConventionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// Represents a value being yielded out of a coroutine. A
@@ -23,7 +23,7 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
 
   /// The "gen" token, marking the point where the coroutine
   /// suspends its execution and yields a value.
-  Unique<TokenAst> TokGen;
+  lex::Token TokGen;
 
   /// An optional convention applied to the yielded value,
   /// such as making it an iterator.
@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
   Unique<ExpressionAst> Expr;
 
   GenExpressionAst(
-    decltype(TokGen) &&tok_gen,
+    lex::Token tok_gen,
     decltype(Conv) &&conv,
     decltype(Expr) &&expr);
 

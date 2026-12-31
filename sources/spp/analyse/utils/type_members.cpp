@@ -34,7 +34,6 @@ import spp.asts.integer_literal_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -244,8 +243,7 @@ auto spp::analyse::utils::type_members::SupMemberAsMethod(
   -> FunctionPrototypeAst const* {
   if (const auto fn = member.To<FunctionPrototypeAst>(); fn != nullptr) { return fn; }
   if (const auto ext = member.To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
-    const auto final_member = ext->Impl->FinalMember();
-    return final_member != nullptr ? final_member->To<FunctionPrototypeAst>() : nullptr;
+    return asts::AstAs<FunctionPrototypeAst>(ext->Impl->FinalMember().Node);
   }
   return nullptr;
 }

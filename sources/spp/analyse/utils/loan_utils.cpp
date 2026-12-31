@@ -47,7 +47,7 @@ auto spp::analyse::utils::loan_utils::BorrowKeyOf(
   regions::PlaceAt const &borrow) -> BorrowKey {
   return borrow.Of.has_value()
     ? BorrowKey(*borrow.Of)
-    : BorrowKey(borrow.Site->ToString());
+    : BorrowKey(borrow.Site.ToString());
 }
 
 auto spp::analyse::utils::loan_utils::KeyOf(
@@ -104,8 +104,8 @@ auto spp::analyse::utils::loan_utils::ReleaseCallLoans(
 }
 
 auto spp::analyse::utils::loan_utils::HeldAt(
-  Loan const &loan) -> Ast const* {
-  return loan.Holder != nullptr ? static_cast<Ast const*>(loan.Holder->Name.get()) : loan.Borrowed.Site;
+  Loan const &loan) -> asts::Site {
+  return loan.Holder != nullptr ? asts::Site(*loan.Holder->Name) : loan.Borrowed.Site;
 }
 
 auto spp::analyse::utils::loan_utils::RootOf(
@@ -144,11 +144,11 @@ auto spp::analyse::utils::loan_utils::TransferLoans(
 
 /// [CHECKED]
 auto spp::analyse::utils::loan_utils::JoinLoans(
-  LoanSet &into, LoanSet const &other, Opt<Ast&> into_path,
-  Opt<Ast&> other_path) -> void {
+  LoanSet &into, LoanSet const &other, const asts::Site into_path,
+  const asts::Site other_path) -> void {
   // A loan held on either path is held after them; one held on
   // only one of them is held maybe.
-  const auto here = PathsDisagree{.First = ToPtr(into_path), .Other = ToPtr(other_path)};
+  const auto here = PathsDisagree{.First = into_path, .Other = other_path};
 
   // Iterate each loan for "into", and check for state agreement
   // (joined result), or a disagreement.

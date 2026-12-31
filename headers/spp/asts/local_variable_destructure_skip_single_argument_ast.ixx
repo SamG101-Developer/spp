@@ -4,12 +4,12 @@ module;
 export module spp.asts.local_variable_destructure_skip_single_argument_ast;
 import spp.asts.ast_kind;
 import spp.asts.local_variable_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(LocalVariableDestructureSkipSingleArgumentAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::LocalVariableDestructureSkipSingleArgumentAst final : LocalVariableAst {
   SPP_AST_KEY_FUNCTIONS(LocalVariableDestructureSkipSingleArgumentAst);
@@ -18,10 +18,10 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureSkipSingleArgumentAst fina
   /// being skipped, often seen in array and tuple
   /// destructuring. Invalid in object destructuring, as that
   /// is purely keyword based, not positional.
-  Unique<TokenAst> TokUnderscore;
+  lex::Token TokUnderscore;
 
   explicit LocalVariableDestructureSkipSingleArgumentAst(
-    decltype(TokUnderscore) &&tok_underscore);
+    lex::Token tok_underscore);
 
   ~LocalVariableDestructureSkipSingleArgumentAst() override;
 

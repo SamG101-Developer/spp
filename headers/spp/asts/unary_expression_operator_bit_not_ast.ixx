@@ -5,23 +5,23 @@ export module spp.asts.unary_expression_operator_bit_not_ast;
 import spp.asts.ast_kind;
 import spp.asts.unary_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(UnaryExpressionOperatorBitNotAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorBitNotAst final : UnaryExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(UnaryExpressionOperatorBitNotAst);
 
   /// The "~" token, complementing the bits of the operand.
-  Unique<TokenAst> TokBitNot;
+  lex::Token TokBitNot;
 
   explicit UnaryExpressionOperatorBitNotAst(
-    decltype(TokBitNot) &&tok_bit_not);
+    lex::Token tok_bit_not);
 
   ~UnaryExpressionOperatorBitNotAst() override;
 

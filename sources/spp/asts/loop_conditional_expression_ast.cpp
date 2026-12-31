@@ -28,7 +28,7 @@ import spp.asts.logical_expression_ast;
 import spp.asts.loop_control_flow_statement_ast;
 import spp.asts.loop_else_statement_ast;
 import spp.asts.loop_iterable_expression_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -52,11 +52,11 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LoopConditionalExpressionAst::LoopConditionalExpressionAst(
-  decltype(TokLoop) &&tok_loop,
+  const lex::Token tok_loop,
   decltype(Cond) &&cond,
   decltype(Body) &&body,
   decltype(ElseBlock) &&else_block) :
-  LoopExpressionAst(std::move(tok_loop), std::move(body), std::move(else_block)),
+  LoopExpressionAst(tok_loop, std::move(body), std::move(else_block)),
   Cond(std::move(cond)) {
 }
 
@@ -64,7 +64,7 @@ spp::asts::LoopConditionalExpressionAst::~LoopConditionalExpressionAst() = defau
 
 auto spp::asts::LoopConditionalExpressionAst::PosStart() const -> std::size_t {
   // Use the "loop" token.
-  return TokLoop->PosStart();
+  return TokLoop.PosStart();
 }
 
 auto spp::asts::LoopConditionalExpressionAst::PosEnd() const -> std::size_t {
@@ -75,7 +75,7 @@ auto spp::asts::LoopConditionalExpressionAst::PosEnd() const -> std::size_t {
 auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<LoopConditionalExpressionAst>(
-    AstClone(TokLoop),
+    TokLoop,
     AstClone(Cond),
     AstClone(Body),
     AstClone(ElseBlock));
@@ -83,7 +83,7 @@ auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::LoopConditionalExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokLoop).append(" ");
+  SPP_STRING_APPEND_RAW(TokLoop.Text()).append(" ");
   SPP_STRING_APPEND(Cond).append(" ");
   SPP_STRING_APPEND(Body).append("\n");
   SPP_STRING_APPEND(ElseBlock);
@@ -137,9 +137,9 @@ auto spp::asts::LoopConditionalExpressionAst::Analyse(
   if (ElseBlock != nullptr) {
     ElseBlock->Analyse(sm, meta);
     if (not join.Empty()) {
-      auto const *const final_member = ElseBlock->Body->FinalMember();
+      const auto final_member = ElseBlock->Body->FinalMember();
       join.Give(
-        final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(ElseBlock.get()),
+        final_member != nullptr ? final_member : Site(*ElseBlock),
         ElseBlock->InferType(sm, meta), *sm.CurrentScope, ElseBlock->Diverges(sm, meta));
     }
   }
@@ -154,7 +154,7 @@ auto spp::asts::LoopConditionalExpressionAst::Analyse(
   const auto gives_value = agreed.GivesValue(*sm.CurrentScope);
   RaiseIf<SppLoopUnusedValueError>(
     meta.Facts->Discarded.Has(*this) and gives_value,
-    ERR_ARGS(written, *agreed.FirstSite));
+    ERR_ARGS(written, agreed.FirstSite));
 
   // A condition other than "true" can end the loop without an
   // "exit", and then the "else" is its value: one with a value from
@@ -162,7 +162,7 @@ auto spp::asts::LoopConditionalExpressionAst::Analyse(
   // "Void", which its "else" must be too.
   if (_CondIsTrue()) { return; }
   if (ElseBlock == nullptr) {
-    RaiseIf<SppLoopMissingElseError>(gives_value, ERR_ARGS(written, *agreed.FirstSite));
+    RaiseIf<SppLoopMissingElseError>(gives_value, ERR_ARGS(written, agreed.FirstSite));
   }
   else if (agreed.Type == nullptr) {
     const auto void_type = generate::common_types_precompiled::VoidAt(PosStart());
@@ -171,7 +171,7 @@ auto spp::asts::LoopConditionalExpressionAst::Analyse(
       not type_compare::Assignable(
         TypeRef::Of(*void_type, *sm.CurrentScope), TypeRef::Of(*else_type, *sm.CurrentScope),
         *sm.CurrentScope, *sm.CurrentScope),
-      ERR_ARGS(*this, *void_type, *ElseBlock->Body->FinalMember(), *else_type));
+      ERR_ARGS(*this, *void_type, ElseBlock->Body->FinalMember(), *else_type));
   }
 }
 
@@ -188,7 +188,7 @@ auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
   // earlier pass may have left a state for it.
   drop_utils::ForgetIterationBindings(*sm.CurrentScope);
 
-  mem_utils::ValidateSymbolMemory(*Cond, *TokLoop, sm, meta);
+  mem_utils::ValidateSymbolMemory(*Cond, TokLoop, sm, meta);
 
   // What lives outside the loop, the symbols its head is over and
   // whose states are joined after it: those visible at it, and every
@@ -235,10 +235,10 @@ auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
     const auto iteration = drop_utils::TemporaryRegion(*sm.CurrentScope);
     LogicalExpressionAst::MarkCondition(*Cond, meta);
     Cond->CheckMemory(sm, meta);
-    held_at_cond_end = iteration.Held(*TokLoop, sm, meta, LogicalExpressionAst::HeldWhenTrue(*Cond, meta));
+    held_at_cond_end = iteration.Held(TokLoop, sm, meta, LogicalExpressionAst::HeldWhenTrue(*Cond, meta));
     Body->CheckMemory(sm, meta);
     if (not body_diverges) {
-      auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*Body);
+      const auto end = Body->TokR != nullptr ? Site(Body->TokR) : Site(*Body);
       drops.CondTemporaries = iteration.End(end, sm, meta);
     }
   };
@@ -256,9 +256,9 @@ auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
   // leaves by "exit" or "ret", or is "!") and each "skip".
   const auto ways_back = [&] {
     auto out = Vec<drop_utils::JoinPath>();
-    if (not body_diverges) { out.push_back({nullptr, Body.get(), Body.get()}); }
+    if (not body_diverges) { out.push_back({nullptr, *Body, *Body}); }
     for (auto const &skip : flow.Loops[frame_at].Skips) {
-      out.push_back({&skip.State, const_cast<Ast*>(skip.At), skip.At});
+      out.push_back({&skip.State, skip.At, skip.At});
     }
     return out;
   };
@@ -298,13 +298,13 @@ auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
       auto next = back.value_or(entry);
       for (auto i = 0uz; i < next.size(); ++i) {
         auto *const sym = next[i].first;
-        auto states = Vec<Pair<MemoryState, Ast*>>();
-        states.emplace_back(next[i].second, back.has_value() ? edges[0].At : TokLoop.get());
+        auto states = Vec<Pair<MemoryState, Site>>();
+        states.emplace_back(next[i].second, back.has_value() ? edges[0].At : Site(TokLoop));
         for (auto const &edge : edges) { states.emplace_back(drop_utils::StateOnPath(edge, *sym, *sm.CurrentScope), edge.At); }
         next[i].second = memory_state::JoinAll(std::move(states), *sym, *sm.CurrentScope);
       }
       auto next_loans = drop_utils::JoinedPathLoans(
-        edges, *sm.CurrentScope, FromPtr(back.has_value() ? &back_loans : nullptr), FromPtr(edges[0].At));
+        edges, *sm.CurrentScope, FromPtr(back.has_value() ? &back_loans : nullptr), edges[0].At);
 
       auto const &prior = back.has_value() ? *back : entry;
       auto const &prior_loans = back.has_value() ? back_loans : entry_snapshot.Loans;
@@ -332,7 +332,7 @@ auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
   // The head's join: what the entry, the body's end and each "skip"
   // hold that another way in does not is dropped on that way.
   if (back.has_value()) {
-    auto head_paths = Vec<drop_utils::JoinPath>{{&entry_snapshot, TokLoop.get(), TokLoop.get()}};
+    auto head_paths = Vec<drop_utils::JoinPath>{{&entry_snapshot, TokLoop, TokLoop}};
     head_paths.append_range(ways_back());
     auto head_drops = drop_utils::JoinPaths(
       outer_syms, head_paths, drop_utils::OwnersAround(*sm.CurrentScope, meta), sm, meta);
@@ -355,13 +355,13 @@ auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
   if (cond_can_end) {
     for (auto i = 0uz; i < entry.size(); ++i) {
       auto *const sym = entry[i].first;
-      auto states = Vec<Pair<MemoryState, Ast*>>();
-      states.emplace_back(entry[i].second, TokLoop.get());
-      if (back.has_value()) { states.emplace_back((*back)[i].second, Body.get()); }
+      auto states = Vec<Pair<MemoryState, Site>>();
+      states.emplace_back(entry[i].second, TokLoop);
+      if (back.has_value()) { states.emplace_back((*back)[i].second, *Body); }
       memory_state::StateOf(*sm.CurrentScope, *sym) = memory_state::JoinAll(std::move(states), *sym, *sm.CurrentScope);
     }
     auto loans = entry_snapshot.Loans;
-    if (back.has_value()) { loan_utils::JoinLoans(loans, back_loans, *TokLoop, *Body); }
+    if (back.has_value()) { loan_utils::JoinLoans(loans, back_loans, TokLoop, *Body); }
     memory_state::LoansOf(*sm.CurrentScope) = std::move(loans);
   }
 
@@ -369,7 +369,7 @@ auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
   // path where it ended the loop.
   if (cond_can_end) {
     for (auto *const sym : LogicalExpressionAst::HeldWhenTrue(*Cond, meta)) {
-      memory_state::StateOf(*sm.CurrentScope, *sym).MovedBy(*TokLoop);
+      memory_state::StateOf(*sm.CurrentScope, *sym).MovedBy(TokLoop);
     }
   }
 
@@ -402,11 +402,11 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   // dropped on each path still holding it, at its end.
   auto paths = Vec<drop_utils::JoinPath>();
   if (cond_can_end) {
-    auto *const through = ElseBlock != nullptr ? static_cast<Ast*>(ElseBlock.get()) : TokLoop.get();
+    const auto through = ElseBlock != nullptr ? Site(*ElseBlock) : Site(TokLoop);
     paths.push_back({nullptr, through, through});
   }
   for (auto const &exit_edge : exits) {
-    paths.push_back({&exit_edge.State, const_cast<Ast*>(exit_edge.At), exit_edge.At});
+    paths.push_back({&exit_edge.State, exit_edge.At, exit_edge.At});
   }
 
   // A loop nothing leaves ("loop true { }") has no state after it.
@@ -429,7 +429,7 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
       drop_utils::DropOnEveryPath(*ends_with_loop, *owner->second, paths, path_drops, sm, meta);
       for (auto &drops : path_drops) { drop_utils::SortNewestFirst(drops); }
     }
-    memory_state::StateOf(*sm.CurrentScope, *ends_with_loop).MovedBy(*TokLoop);
+    memory_state::StateOf(*sm.CurrentScope, *ends_with_loop).MovedBy(TokLoop);
     loan_utils::ReleaseLoans(memory_state::LoansOf(*sm.CurrentScope), *ends_with_loop);
   }
 

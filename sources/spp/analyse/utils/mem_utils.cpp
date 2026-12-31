@@ -93,7 +93,7 @@ namespace spp::analyse::utils::mem_utils {
   /// what the use names: "sym" itself, or a view of it, whose being
   /// a borrow is what says one is passed on.
   static auto RaiseIfBadEscapingBorrow(
-    VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, Ast const &move_ast,
+    VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, asts::Site move_ast,
     bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm,
     CompilerMetaData const &meta) -> void;
 
@@ -110,7 +110,7 @@ namespace spp::analyse::utils::mem_utils {
 
 /// [CHECKED]
 auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
-  VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, Ast const &move_ast,
+  VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, const asts::Site move_ast,
   const bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm,
   CompilerMetaData const &meta) -> void {
   if (not options.CheckMove) { return; }
@@ -149,7 +149,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   // A view ("b" narrowed inside "case b of { is &mut S32(..) }") is its owner here, so its owner's loans are the ones
   // passed on. The binding itself is what is passed on.
   const auto passes_on = options.MarkMoves and value_ast.To<IdentifierAst>() != nullptr;
-  if (passes_on and is_borrow and move_ast.To<FunctionCallArgumentAst>() == nullptr) {
+  if (passes_on and is_borrow and asts::AstAs<FunctionCallArgumentAst>(move_ast.Node) == nullptr) {
     for (auto &loan : loans) {
       if (loan.Holder == &sym) { loan.Escaped = true; }
     }
@@ -167,7 +167,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
   auto const &state = memory_state::StateOf(scope, sym);
   if (const auto maybe = state.MaybeInit; maybe.has_value()) {
     Raise<errors::SppInconsistentlyInitializedMemoryUseError>(
-      ERR_ARGS(usage, *maybe->First, *maybe->Other, "initialized"));
+      ERR_ARGS(usage, maybe->First, maybe->Other, "initialized"));
   }
 
   // A check of the value's presence alone (the object a member is read off) leaves its parts to the read itself.
@@ -177,7 +177,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
       const auto reaches = not used.has_value()
         or regions::Relate(*used, *part.Of) != regions::MemRegionRelation::Disjoint;
       RaiseIf<errors::SppInconsistentlyInitializedMemoryUseError>(
-        reaches, ERR_ARGS(usage, *paths.First, *paths.Other, "partially moved"));
+        reaches, ERR_ARGS(usage, paths.First, paths.Other, "partially moved"));
     }
   }
 
@@ -185,7 +185,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
   for (auto const &loan : memory_state::LoansOf(scope)) {
     const auto involved = loan.Holder == &sym or loan_utils::RootOf(loan) == &sym;
     if (involved and loan.Maybe.has_value()) {
-      Raise<errors::SppInconsistentlyEscapingBorrows>(ERR_ARGS(usage, *loan.Maybe->First, *loan.Maybe->Other));
+      Raise<errors::SppInconsistentlyEscapingBorrows>(ERR_ARGS(usage, loan.Maybe->First, loan.Maybe->Other));
     }
   }
 }
@@ -264,7 +264,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfPartsMoved(
   if (not options.CheckPartialMove or state.PartialMoves.empty()) { return; }
   if (used.IsWhole) {
     Raise<errors::SppPartiallyInitializedMemoryUseError>(
-      ERR_ARGS(value, *state.AstLastInitialization, *state.PartialMoves.front().Site));
+      ERR_ARGS(value, state.AstLastInitialization, state.PartialMoves.front().Site));
   }
 
   // "Contains" covers the move naming the place exactly
@@ -278,12 +278,12 @@ auto spp::analyse::utils::mem_utils::RaiseIfPartsMoved(
     RaiseIf<errors::SppUninitializedMemoryUseError>(
       regions::Relate(*moved.Of, *place) == regions::MemRegionRelation::Contains
       and (not options.IsPlaceWritten or moved.Of->Steps.size() < place->Steps.size()),
-      ERR_ARGS(value, *state.AstLastInitialization, *moved.Site));
+      ERR_ARGS(value, state.AstLastInitialization, moved.Site));
   }
 }
 
 auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
-  ExpressionAst &value_ast, Ast const &move_ast, ScopeManager &sm,
+  ExpressionAst &value_ast, const asts::Site move_ast, ScopeManager &sm,
   CompilerMetaData &meta, SymbolMemoryOptions const &options) -> void {
   // Nothing named is a temporary, which no later use can reach.
   auto &value = Unwrapped(value_ast);
@@ -335,7 +335,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
 }
 
 auto spp::analyse::utils::mem_utils::MoveIntoBuild(
-  ExpressionAst &value, Ast const &by, ScopeManager &sm, CompilerMetaData &meta,
+  ExpressionAst &value, const asts::Site by, ScopeManager &sm, CompilerMetaData &meta,
   SymbolMemoryOptions const &options) -> void {
   ValidateSymbolMemory(value, by, sm, meta, options);
   auto *const flow = memory_state::FlowOf(*sm.CurrentScope);
@@ -370,7 +370,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfMoved(
   const auto maybe = state.MaybeInit;
   RaiseIf<errors::SppInconsistentlyInitializedMemoryUseError>(
     maybe.has_value(),
-    ERR_ARGS(use, *maybe->First, *maybe->Other, "initialized"));
+    ERR_ARGS(use, maybe->First, maybe->Other, "initialized"));
 
   // Get where it was moved (by ast). If it is not moved, return.
   const auto where_moved = state.AstMoved;
@@ -381,7 +381,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfMoved(
   // initialisation location, and the move location.
   const auto where_init = state.AstLastInitialization;
   Raise<errors::SppUninitializedMemoryUseError>(
-    ERR_ARGS(use, *where_init, *where_moved));
+    ERR_ARGS(use, where_init, where_moved));
 }
 
 auto spp::analyse::utils::mem_utils::PassLoans(
@@ -396,7 +396,7 @@ auto spp::analyse::utils::mem_utils::PassLoans(
     if (sym->IsBorrow() or not HoldsOwnLoans(loans, *sym)) { return; }
     auto const *const type = sym->TypeRefIn(*sm.CurrentScope).Symbol;
     RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(
-      type == nullptr or type->CanHoldBorrows(), ERR_ARGS(*sym->Name, *meta.Value->Into));
+      type == nullptr or type->CanHoldBorrows(), ERR_ARGS(*sym->Name, meta.Value->Into));
     return;
   }
 

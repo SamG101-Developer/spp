@@ -5,6 +5,7 @@ export module spp.asts.function_call_argument_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
@@ -13,7 +14,6 @@ use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentKeywordAst);
 use(spp::asts, struct FunctionCallArgumentPositionalAst);
 use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
 
 /// A group of function call arguments, grouping multiple
@@ -23,7 +23,7 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
   SPP_AST_KEY_FUNCTIONS(FunctionCallArgumentGroupAst);
 
   /// The "(" token that opens the argument group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The arguments in the group, which can be both positional
   /// and keyword arguments.
@@ -37,14 +37,14 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
   Vec<Shared<analyse::scopes::TypeRef>> ExpectedTypes;
 
   /// The ")" token that closes the argument group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   static auto NewEmpty() -> Unique<FunctionCallArgumentGroupAst>;
 
   FunctionCallArgumentGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Args) &&args,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~FunctionCallArgumentGroupAst() override;
 

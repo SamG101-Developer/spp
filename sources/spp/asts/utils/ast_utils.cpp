@@ -28,7 +28,6 @@ import spp.asts.statement_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_statement_ast;
 import spp.asts.use_statement_ast;
@@ -149,13 +148,13 @@ auto spp::asts::BindLocal(
 auto spp::asts::MakeLet(
   Shared<IdentifierAst> name, Unique<ExpressionAst> &&value, const bool is_mut)
   -> Unique<LetStatementInitializedAst> {
-  auto mut = is_mut ? MakeUnique<TokenAst>(name->PosStart(), lex::SppTokenType::KW_MUT, "mut") : nullptr;
-  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(std::move(mut), std::move(name), nullptr);
+  const auto mut = is_mut ? lex::Token(lex::SppTokenType::KW_MUT, name->PosStart()) : lex::Token();
+  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(mut, std::move(name), nullptr);
   return MakeLet(std::move(var), std::move(value));
 }
 
 auto spp::asts::MakeLet(
   Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value)
   -> Unique<LetStatementInitializedAst> {
-  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
+  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, std::move(value));
 }

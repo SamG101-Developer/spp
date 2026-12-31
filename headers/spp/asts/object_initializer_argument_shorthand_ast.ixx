@@ -4,12 +4,12 @@ module;
 export module spp.asts.object_initializer_argument_shorthand_ast;
 import spp.asts.ast_kind;
 import spp.asts.object_initializer_argument_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(ObjectInitializerArgumentShorthandAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 /// A shorthand argument in an object initializer. It forces
 /// the argument to be matched by shorthand value rather than
@@ -20,10 +20,10 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentShorthandAst final : Obje
   /// The optional ".." token indicating an "else" argument.
   /// This fills all the missing attributes in the object with
   /// the corresponding attributes from this argument.
-  Unique<TokenAst> TokEllipsis;
+  lex::Token TokEllipsis;
 
   explicit ObjectInitializerArgumentShorthandAst(
-    decltype(TokEllipsis) &&tok_ellipsis,
+    lex::Token tok_ellipsis,
     decltype(Val) &&val);
 
   ~ObjectInitializerArgumentShorthandAst() override;

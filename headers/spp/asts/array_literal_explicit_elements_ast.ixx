@@ -5,13 +5,13 @@ export module spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.ast_kind;
 import spp.asts.elements_literal_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(ArrayLiteralExplicitElementsAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// The explicit array ast represents an array literal with a variable number of
@@ -23,18 +23,18 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralExplicitElementsAst final :
   SPP_AST_KEY_FUNCTIONS(ArrayLiteralExplicitElementsAst);
 
   /// The opening "[" token.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The list of all the elements in the array.
   Vec<Unique<ExpressionAst>> Elems;
 
   /// The closing "]" token.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   ArrayLiteralExplicitElementsAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elems) &&elements,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~ArrayLiteralExplicitElementsAst() override;
 

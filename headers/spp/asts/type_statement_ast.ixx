@@ -12,6 +12,7 @@ import spp.asts.type_ast;
 import spp.asts.meta.type_depth;
 import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.declared_type;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
@@ -20,7 +21,6 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct GenericParameterGroupAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts, struct UseStatementAst);
 
@@ -42,7 +42,7 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "type" token that starts this statement.
-  Unique<TokenAst> TokType;
+  lex::Token TokType;
 
   /// The type being defined: for "type Str = std::Str", this is
   /// "Str".
@@ -53,9 +53,6 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   /// generic internal to this type statement only.
   Shared<GenericParameterGroupAst> GnParamGroup;
 
-  /// The "=" token separating the new type from the old type.
-  Unique<TokenAst> TokAssign;
-
   /// The type this statement aliases: the "std::Str" of "type
   /// Str = std::Str". It resolves only as far as "Self"; what it
   /// is once the chain of aliases behind it has been followed is
@@ -64,10 +61,9 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   TypeStatementAst(
     decltype(Annotations) &&annotations,
-    decltype(TokType) &&tok_type,
+    lex::Token tok_type,
     decltype(NewType) new_type,
     decltype(GnParamGroup) &&generic_param_group,
-    decltype(TokAssign) &&tok_assign,
     Shared<TypeAst> old_type);
 
   ~TypeStatementAst() override;

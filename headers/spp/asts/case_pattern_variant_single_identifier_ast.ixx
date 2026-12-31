@@ -5,6 +5,7 @@ export module spp.asts.case_pattern_variant_single_identifier_ast;
 import spp.asts.ast_kind;
 import spp.asts.case_pattern_variant_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,7 +15,6 @@ use(spp::asts, struct ConventionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LocalVariableSingleIdentifierAliasAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::CasePatternVariantSingleIdentifierAst final : CasePatternVariantAst {
   SPP_AST_KEY_FUNCTIONS(CasePatternVariantSingleIdentifierAst);
@@ -27,7 +27,7 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantSingleIdentifierAst final : Case
 
   /// The optional "mut" token, making the introduced variable
   /// mutable. Without it, the variable is not mutable.
-  Unique<TokenAst> TokMut;
+  lex::Token TokMut;
 
   /// The identifier used to refer to the variable introduced
   /// by the pattern.
@@ -39,7 +39,7 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantSingleIdentifierAst final : Case
 
   CasePatternVariantSingleIdentifierAst(
     decltype(Conv) &&conv,
-    decltype(TokMut) &&tok_mut,
+    lex::Token tok_mut,
     decltype(Name) &&name,
     decltype(Alias) &&alias);
 

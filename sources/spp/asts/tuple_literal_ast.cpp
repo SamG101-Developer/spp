@@ -20,7 +20,6 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.spread_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
@@ -56,20 +55,16 @@ auto spp::asts::ValueOf(ExpressionAst &elem) -> ExpressionAst& {
 
 SPP_MOD_BEGIN
 spp::asts::TupleLiteralAst::TupleLiteralAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elements,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Elems(std::move(elements)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
   // Default the two tokens, where they would have been written.
   using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokL, SppTokenType::TK_LEFT_PARENTHESIS, "(",
-    Elems.empty() ? 0 : Elems.front()->PosStart());
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokR, SppTokenType::TK_RIGHT_PARENTHESIS, ")",
-    Elems.empty() ? 0 : Elems.back()->PosEnd());
+  TokL = TokL.Or(SppTokenType::TK_LEFT_PARENTHESIS, Elems.empty() ? 0 : Elems.front()->PosStart());
+  TokR = TokR.Or(SppTokenType::TK_RIGHT_PARENTHESIS, Elems.empty() ? 0 : Elems.back()->PosEnd());
 }
 
 spp::asts::TupleLiteralAst::~TupleLiteralAst() = default;
@@ -96,31 +91,31 @@ auto spp::asts::TupleLiteralAst::Equals(
 
 auto spp::asts::TupleLiteralAst::PosStart() const -> std::size_t {
   // Use the "(" token (always set: the constructor defaults it).
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::TupleLiteralAst::PosEnd() const -> std::size_t {
   // Use the ")" token (always set: the constructor defaults it).
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::TupleLiteralAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast, and the type analysis settled
   // on, as an array literal's clone does.
   auto ast = MakeUnique<TupleLiteralAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Elems),
-    AstClone(TokR));
+    TokR);
   ast->_Type = _Type;
   return ast;
 }
 
 auto spp::asts::TupleLiteralAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Elems, ", ");
   if (Elems.size() == 1 and Elems[0]->To<SpreadExpressionAst>() == nullptr) { SPP_STRING_APPEND_RAW(","); }
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
@@ -137,7 +132,7 @@ auto spp::asts::TupleLiteralAst::Analyse(
   for (auto &elem : Elems) {
     const auto spr = elem->To<SpreadExpressionAst>();
     auto exp = spr != nullptr
-      ? expr_utils::ExpandTupleSpread(*spr->Expr, *spr->TokUnpack, sm, meta)
+      ? expr_utils::ExpandTupleSpread(*spr->Expr, spr->TokUnpack, sm, meta)
       : Nullopt;
 
     // An element that is not a closed tuple's spread is kept as written: a

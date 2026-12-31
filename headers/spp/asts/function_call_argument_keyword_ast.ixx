@@ -9,7 +9,6 @@ import std;
 
 use_common(FunctionCallArgumentKeywordAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 
 /// A keyword argument in a function call, which forces the
 /// argument to be matched by keyword rather than by index.
@@ -20,13 +19,8 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentKeywordAst final : FunctionCal
   /// call.
   Shared<IdentifierAst> Name;
 
-  /// The "=" token, separating the name of the argument from
-  /// the expression being passed as its value.
-  Unique<TokenAst> TokAssign;
-
   FunctionCallArgumentKeywordAst(
     decltype(Name) name,
-    decltype(TokAssign) &&tok_assign,
     decltype(Conv) &&conv,
     decltype(Val) &&val);
 

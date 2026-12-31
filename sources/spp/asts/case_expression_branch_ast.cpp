@@ -26,7 +26,7 @@ import spp.asts.inner_scope_expression_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.logical_expression_ast;
 import spp.asts.pattern_guard_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -50,11 +50,11 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::CaseExpressionBranchAst::CaseExpressionBranchAst(
-  decltype(Op) &&op,
+  const lex::Token op,
   decltype(Patterns) &&patterns,
   decltype(Guard) &&guard,
   decltype(Body) &&body) :
-  Op(std::move(op)),
+  Op(op),
   Patterns(std::move(patterns)),
   Guard(std::move(guard)),
   Body(std::move(body)) {
@@ -65,15 +65,15 @@ spp::asts::CaseExpressionBranchAst::CaseExpressionBranchAst(
 spp::asts::CaseExpressionBranchAst::~CaseExpressionBranchAst() = default;
 
 auto spp::asts::CaseExpressionBranchAst::Else(
-  decltype(Body) &&body, decltype(Op) &&op) -> Unique<CaseExpressionBranchAst> {
+  decltype(Body) &&body, const lex::Token op) -> Unique<CaseExpressionBranchAst> {
   auto patterns = Vec<Unique<CasePatternVariantAst>>();
   patterns.emplace_back(MakeUnique<CasePatternVariantElseAst>(nullptr));
-  return MakeUnique<CaseExpressionBranchAst>(std::move(op), std::move(patterns), nullptr, std::move(body));
+  return MakeUnique<CaseExpressionBranchAst>(op, std::move(patterns), nullptr, std::move(body));
 }
 
 auto spp::asts::CaseExpressionBranchAst::PosStart() const -> std::size_t {
   // Use the op or first pattern
-  return Op ? Op->PosStart() : Patterns.front()->PosStart();
+  return Op ? Op.PosStart() : Patterns.front()->PosStart();
 }
 
 auto spp::asts::CaseExpressionBranchAst::PosEnd() const -> std::size_t {
@@ -84,7 +84,7 @@ auto spp::asts::CaseExpressionBranchAst::PosEnd() const -> std::size_t {
 auto spp::asts::CaseExpressionBranchAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<CaseExpressionBranchAst>(
-    AstClone(Op),
+    Op,
     AstCloneVec(Patterns),
     AstClone(Guard),
     AstClone(Body));
@@ -92,7 +92,7 @@ auto spp::asts::CaseExpressionBranchAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::CaseExpressionBranchAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(Op).append(Op ? " " : "");
+  SPP_STRING_APPEND_RAW(Op.Text()).append(Op ? " " : "");
   SPP_STRING_EXTEND(Patterns, ", ");
   SPP_STRING_APPEND_RAW(" ");
   SPP_STRING_APPEND(Guard).append(Guard ? " " : "");
@@ -122,7 +122,7 @@ auto spp::asts::CaseExpressionBranchAst::Analyse(
     }
     common_errors::RequirePrimary(*pe->Expr, sm);
     auto subject = MakeUnique<IdentifierAst>(meta.CaseCondition->PosStart(), pattern_solver::SubjectValueName());
-    const auto comparison = MakeShared<BinaryExpressionAst>(std::move(subject), AstClone(Op), AstClone(pe->Expr));
+    const auto comparison = MakeShared<BinaryExpressionAst>(std::move(subject), Op, AstClone(pe->Expr));
     meta.Facts->Lower(*pe, {comparison});
     comparison->Analyse(sm, meta);
   }
@@ -167,7 +167,7 @@ auto spp::asts::CaseExpressionBranchAst::CheckBranch(
   // "case" condition binds views of its subject, owning nothing.)
   checked.Diverges = Body->Diverges(sm, meta);
   if (drops_bindings and not checked.Diverges) {
-    auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*this);
+    const auto end = Body->TokR != nullptr ? Site(Body->TokR) : Site(*this);
     drops.End = drop_utils::EndRegion(*sm.CurrentScope, end, sm, meta);
   }
 
@@ -348,7 +348,7 @@ auto spp::asts::CaseExpressionBranchAst::TestsConditionDirectly() const -> bool 
 }
 
 auto spp::asts::CaseExpressionBranchAst::ComparesSubject() const -> bool {
-  return Op != nullptr and Op->TokenType != lex::SppTokenType::KW_IS;
+  return Op != nullptr and Op.Kind() != lex::SppTokenType::KW_IS;
 }
 
 auto spp::asts::CaseExpressionBranchAst::InferType(

@@ -7,7 +7,6 @@ import spp.analyse.utils.common_errors;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.orderable_ast;
@@ -22,14 +21,11 @@ use_alias(spp::asts::meta, CompilerMetaData);
 SPP_MOD_BEGIN
 spp::asts::FunctionParameterOptionalAst::FunctionParameterOptionalAst(
   decltype(Var) &&var,
-  decltype(TokColon) &&tok_colon,
   Shared<TypeAst> type,
-  decltype(TokAssign) &&tok_assign,
   decltype(DefaultVal) &&default_val) :
   FunctionParameterAst(
-    std::move(var), std::move(tok_colon), std::move(type),
+    std::move(var), std::move(type),
     utils::OrderableTag::kOptionalParam),
-  TokAssign(std::move(tok_assign)),
   DefaultVal(std::move(default_val)) {
 }
 
@@ -49,9 +45,7 @@ auto spp::asts::FunctionParameterOptionalAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<FunctionParameterOptionalAst>(
     AstClone(Var),
-    AstClone(TokColon),
     Type.Written,
-    AstClone(TokAssign),
     AstClone(DefaultVal));
   ast->Type = Type.Clone();
   return ast;
@@ -60,9 +54,9 @@ auto spp::asts::FunctionParameterOptionalAst::Clone() const -> Unique<Ast> {
 auto spp::asts::FunctionParameterOptionalAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(Var);
-  SPP_STRING_APPEND(TokColon).append(" ");
+  SPP_STRING_APPEND_RAW(": ");
   SPP_STRING_APPEND(Type.Written).append(" ");
-  SPP_STRING_APPEND(TokAssign).append(" ");
+  SPP_STRING_APPEND_RAW("= ");
   SPP_STRING_APPEND(DefaultVal);
   SPP_STRING_END;
 }

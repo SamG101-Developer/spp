@@ -22,9 +22,9 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.module_prototype_ast;
 import spp.asts.object_initializer_argument_keyword_ast;
+import spp.asts.site;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -300,7 +300,7 @@ auto spp::lsp::resolution_index::NamespacePathOf(
 
 auto spp::lsp::resolution_index::FormatterOf(
   Opt<Ast const&> ast, Scope const &scope) -> ErrorFormatter* {
-  const auto owner = ErrorFormatter::Owning(ast);
+  const auto owner = ErrorFormatter::Owning(asts::Site(ToPtr(ast)));
   return owner != nullptr ? owner : scope.GetErrorFormatter();
 }
 
@@ -319,7 +319,7 @@ auto spp::lsp::resolution_index::SpanOf(
   // the file it was parsed from (else the scope's).
   const auto formatter = FormatterOf(ast, scope);
   if (not ast.has_value() or formatter == nullptr) { return {}; }
-  return formatter->SpanOfAst(ast);
+  return formatter->SpanOfAst(*ast);
 }
 
 auto spp::lsp::resolution_index::DefinitionOfType(
@@ -376,8 +376,7 @@ auto spp::lsp::resolution_index::SupMemberAsMethod(
   Ast const &member) -> FunctionPrototypeAst const* {
   if (const auto fn = member.To<FunctionPrototypeAst>()) { return fn; }
   if (const auto ext = member.To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
-    const auto final_member = ext->Impl->FinalMember();
-    return final_member != nullptr ? final_member->To<FunctionPrototypeAst>() : nullptr;
+    return asts::AstAs<FunctionPrototypeAst>(ext->Impl->FinalMember().Node);
   }
   return nullptr;
 }
@@ -385,8 +384,8 @@ auto spp::lsp::resolution_index::SupMemberAsMethod(
 auto spp::lsp::resolution_index::PrototypeOf(
   FunctionPrototypeAst const &proto) -> Str {
   auto out = Str();
-  if (proto.TokCmp != nullptr) { out += proto.TokCmp->ToString() + " "; }
-  out += proto.TokFun->ToString() + " " + proto.Name->ToString();
+  if (proto.TokCmp != nullptr) { out += "cmp "; }
+  out += Str(proto.TokFun.Text()) + " " + proto.Name->ToString();
   if (proto.GnParamGroup != nullptr) { out += proto.GnParamGroup->ToString(); }
   if (proto.FnParamGroup != nullptr) { out += proto.FnParamGroup->ToString(); }
   if (proto.ReturnType.Written != nullptr) { out += " -> " + proto.ReturnType.Get()->ToString(); }

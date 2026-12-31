@@ -23,7 +23,6 @@ import spp.asts.loop_else_statement_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -38,13 +37,12 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LoopExpressionAst::LoopExpressionAst(
-  decltype(TokLoop) &&tok_loop,
+  const lex::Token tok_loop,
   decltype(Body) &&body,
   decltype(ElseBlock) &&else_block) :
-  TokLoop(std::move(tok_loop)),
+  TokLoop(tok_loop.Or(lex::SppTokenType::KW_LOOP)),
   Body(std::move(body)),
   ElseBlock(std::move(else_block)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokLoop, lex::SppTokenType::KW_LOOP, "loop");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Body);
 }
 

@@ -43,7 +43,6 @@ import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -150,15 +149,12 @@ auto spp::asts::FindRuntimePart(
 
 SPP_MOD_BEGIN
 spp::asts::GenericParameterAst::GenericParameterAst(
-  decltype(TokCmp) &&tok_cmp,
-  decltype(TokEllipsis) &&tok_ellipsis,
+  const lex::Token tok_cmp,
+  const lex::Token tok_ellipsis,
   decltype(Name) name,
   decltype(TypeConstraints) &&constraints,
-  decltype(TokColon) &&tok_colon,
   Shared<TypeAst> comp_type,
-  decltype(TokAnd) &&tok_and,
   decltype(CompConstraint) comp_constraint,
-  decltype(TokAssign) &&tok_assign,
   decltype(TypeDefault) type_default,
   decltype(CompDefault) comp_default) :
   OrderableAst(
@@ -167,33 +163,18 @@ spp::asts::GenericParameterAst::GenericParameterAst(
     : type_default != nullptr or comp_default != nullptr
     ? utils::OrderableTag::kOptionalParam
     : utils::OrderableTag::kRequiredParam),
-  TokCmp(std::move(tok_cmp)),
-  TokEllipsis(std::move(tok_ellipsis)),
+  TokCmp(tok_cmp),
+  TokEllipsis(tok_ellipsis),
   Name(std::move(name)),
   TypeConstraints(std::move(constraints)),
-  TokColon(std::move(tok_colon)),
   CompType(std::move(comp_type)),
-  TokAnd(std::move(tok_and)),
   CompConstraint(std::move(comp_constraint)),
-  TokAssign(std::move(tok_assign)),
   TypeDefault(std::move(type_default)),
   CompDefault(std::move(comp_default)),
   _CompConstraints(MakeShared<Vec<CompConstraintAtom>>()) {
   // Default the tokens and constraints of the parameter's kind.
-  using lex::SppTokenType;
-  if (IsCompParam()) {
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokCmp, SppTokenType::KW_CMP, "cmp");
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokColon, SppTokenType::TK_COLON, ":");
-    if (CompConstraint != nullptr) {
-      SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAnd, SppTokenType::KW_AND, "and");
-    }
-  }
-  else {
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TypeConstraints);
-  }
-  if (IsOptional()) {
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAssign, SppTokenType::TK_ASSIGN, "=");
-  }
+  if (IsCompParam()) { TokCmp = TokCmp.Or(lex::SppTokenType::KW_CMP); }
+  else { SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TypeConstraints); }
 }
 
 spp::asts::GenericParameterAst::~GenericParameterAst() = default;
@@ -216,8 +197,8 @@ auto spp::asts::GenericParameterAst::IsOptional() const -> bool {
 
 auto spp::asts::GenericParameterAst::PosStart() const -> std::size_t {
   // Use the first token: "cmp", "..", or the name.
-  if (TokCmp != nullptr) { return TokCmp->PosStart(); }
-  if (IsVariadic()) { return TokEllipsis->PosStart(); }
+  if (TokCmp != nullptr) { return TokCmp.PosStart(); }
+  if (IsVariadic()) { return TokEllipsis.PosStart(); }
   return Name->PosStart();
 }
 
@@ -229,7 +210,7 @@ auto spp::asts::GenericParameterAst::PosEnd() const -> std::size_t {
   if (CompDefault != nullptr) { return CompDefault->PosEnd(); }
   if (CompConstraint != nullptr) { return CompConstraint->PosEnd(); }
   if (IsCompParam()) { return CompType.Written->PosEnd(); }
-  if (IsVariadic()) { return TokEllipsis->PosEnd(); }
+  if (IsVariadic()) { return TokEllipsis.PosEnd(); }
   return Name->PosEnd();
 }
 
@@ -246,15 +227,12 @@ auto spp::asts::GenericParameterAst::ShareParamId(
 auto spp::asts::GenericParameterAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<GenericParameterAst>(
-    AstClone(TokCmp),
-    AstClone(TokEllipsis),
+    TokCmp,
+    TokEllipsis,
     AstCloneShared(Name),
     AstClone(TypeConstraints),
-    AstClone(TokColon),
     CompType.Written,
-    AstClone(TokAnd),
     CompConstraint,
-    AstClone(TokAssign),
     AstCloneShared(TypeDefault),
     CompDefault);
   ast->CompType = CompType.Clone();
@@ -273,28 +251,26 @@ auto spp::asts::GenericParameterAst::Clone() const -> Unique<Ast> {
 auto spp::asts::GenericParameterAst::ToString() const -> Str {
   SPP_STRING_START;
   if (IsCompParam()) {
-    SPP_STRING_APPEND(TokCmp).append(" ");
-    if (IsVariadic()) { SPP_STRING_APPEND(TokEllipsis); }
+    SPP_STRING_APPEND_RAW(TokCmp.Text()).append(" ");
+    if (IsVariadic()) { SPP_STRING_APPEND_RAW(TokEllipsis.Text()); }
     SPP_STRING_APPEND(Name);
-    SPP_STRING_APPEND(TokColon).append(" ");
+    SPP_STRING_APPEND_RAW(": ");
     SPP_STRING_APPEND(CompType.Written);
     if (CompConstraint != nullptr) {
-      SPP_STRING_APPEND_RAW(" ");
-      SPP_STRING_APPEND(TokAnd).append(" ");
+      SPP_STRING_APPEND_RAW(" and ");
       SPP_STRING_APPEND(CompConstraint);
     }
     if (IsOptional()) {
-      SPP_STRING_APPEND_RAW(" ");
-      SPP_STRING_APPEND(TokAssign).append(" ");
+      SPP_STRING_APPEND_RAW(" = ");
       SPP_STRING_APPEND(CompDefault);
     }
   }
   else {
-    if (IsVariadic()) { SPP_STRING_APPEND(TokEllipsis); }
+    if (IsVariadic()) { SPP_STRING_APPEND_RAW(TokEllipsis.Text()); }
     SPP_STRING_APPEND(Name);
     SPP_STRING_APPEND(TypeConstraints);
     if (IsOptional()) {
-      SPP_STRING_APPEND(TokAssign);
+      SPP_STRING_APPEND_RAW("=");
       SPP_STRING_APPEND(TypeDefault);
     }
   }
@@ -629,7 +605,7 @@ auto spp::asts::GenericParameterAst::CodeGen(
   const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(cast_name.get()));
   const auto held_type = sym != nullptr and sym->Type != nullptr ? sym->Type : CompType.Get();
   const auto cmp = MakeUnique<CmpStatementAst>(
-    SPP_NO_ANNOTATIONS, nullptr, std::move(cast_name), nullptr, held_type, nullptr, nullptr);
+    SPP_NO_ANNOTATIONS, nullptr, std::move(cast_name), held_type, nullptr);
   cmp->GenerateGlobal(sm, meta, ctx);
   return nullptr;
 }

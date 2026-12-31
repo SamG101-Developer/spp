@@ -5,6 +5,7 @@ export module spp.asts.unary_expression_operator_async_ast;
 import spp.asts.ast_kind;
 import spp.asts.unary_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,7 +15,6 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::utils::async_utils, struct AsyncSpawn);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAsyncAst final : UnaryExpressionOperatorAst {
@@ -22,10 +22,10 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAsyncAst final : UnaryExpre
 
   /// The "async" keyword, marking the following function call
   /// as called asynchronously.
-  Unique<TokenAst> TokAsync;
+  lex::Token TokAsync;
 
   explicit UnaryExpressionOperatorAsyncAst(
-    decltype(TokAsync) &&tok_async);
+    lex::Token tok_async);
 
   ~UnaryExpressionOperatorAsyncAst() override;
 

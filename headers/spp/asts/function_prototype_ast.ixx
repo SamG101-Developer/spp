@@ -9,11 +9,13 @@ import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
+import spp.asts.site;
 import spp.asts.sup_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_fn;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -25,7 +27,6 @@ use(spp::asts, struct FunctionParameterGroupAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct SupPrototypeExtensionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::utils::body_facts, struct BodyFacts);
@@ -94,10 +95,10 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// function that can be evaluated in compile-time contexts.
   /// Only supported with subroutines, not coroutines, at
   /// present.
-  Unique<TokenAst> TokCmp;
+  lex::Token TokCmp;
 
   /// The "fun" or "cor" keyword that starts the prototype.
-  Unique<TokenAst> TokFun;
+  lex::Token TokFun;
 
   /// The name of the function. Uniqueness is not strictly
   /// required, as overloading is supported.
@@ -110,10 +111,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// The parameter group, which is always present.
   Unique<FunctionParameterGroupAst> FnParamGroup;
 
-  /// The "->" token separating the parameters from the return
-  /// type.
-  Unique<TokenAst> TokArrow;
-
   /// The return type. This is required, and is never inferred
   /// from the expressions inside the function.
   utils::DeclaredType ReturnType;
@@ -124,12 +121,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   FunctionPrototypeAst(
     decltype(Annotations) &&annotations,
-    decltype(TokCmp) &&tok_cmp,
-    decltype(TokFun) &&tok_fun,
+    lex::Token tok_cmp,
+    lex::Token tok_fun,
     decltype(Name) name,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(FnParamGroup) &&param_group,
-    decltype(TokArrow) &&tok_arrow,
     Shared<TypeAst> return_type,
     decltype(Impl) &&impl);
 
@@ -191,7 +187,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// Mark this prototype required when it is an instance of a generic function ("FnInstance::IsRequired"),
   /// and queue it in "store" for the monomorphisation stage the first time. Called on whatever a call resolved to:
   /// nothing for a prototype that is no instance.
-  auto RequireInstance(analyse::scopes::InstanceStore &store, Opt<Ast const&> at = Nullopt) const -> void;
+  auto RequireInstance(analyse::scopes::InstanceStore &store, Site at = {}) const -> void;
 
   /// Analyse the body of "made", a concrete instance of this
   /// prototype. The scope manager is used for its global scope
@@ -385,7 +381,7 @@ protected:
   /// bound.
   static auto _EnsureBuiltinRequirements(
     FunctionPrototypeAst const &sub_proto, ScopeManager &tm,
-    CompilerMetaData &meta, Opt<Ast const&> at) -> void;
+    CompilerMetaData &meta, Site at) -> void;
 
   SPP_ATTR_NODISCARD auto _IsPureGn(
     ScopeManager &sm, LlvmCtx const &ctx) const

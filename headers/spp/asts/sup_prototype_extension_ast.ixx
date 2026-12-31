@@ -8,6 +8,7 @@ import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.sup_member_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -19,7 +20,6 @@ use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct SupImplementationAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// A superimposition of a type over a type, used to "inherit"
@@ -36,7 +36,7 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "sup" keyword that starts the superimposition.
-  Unique<TokenAst> TokSup;
+  lex::Token TokSup;
 
   /// The generics available for this superimposition, used to
   /// superimpose over generic types (all generics must be used
@@ -46,10 +46,6 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   /// The name of the type being extended. This type gains the
   /// superclass defined by this superimposition.
   Shared<TypeAst> Name;
-
-  /// The "ext" keyword, indicating that an extension and a
-  /// method block are being defined.
-  Unique<TokenAst> TokExt;
 
   /// The superclass this type is being extended from. Its
   /// attributes and methods become available on the
@@ -62,10 +58,9 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
 
   SupPrototypeExtensionAst(
     decltype(Annotations) &&annotations,
-    decltype(TokSup) &&tok_sup,
+    lex::Token tok_sup,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(Name) name,
-    decltype(TokExt) &&tok_ext,
     decltype(SuperCls) super_class,
     decltype(Impl) &&impl);
 

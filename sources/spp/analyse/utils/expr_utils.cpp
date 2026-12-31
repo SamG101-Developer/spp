@@ -37,7 +37,6 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -64,7 +63,7 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 
 auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
-  ExpressionAst &tuple, Ast const &tok, ScopeManager &sm, CompilerMetaData &meta)
+  ExpressionAst &tuple, const asts::Site tok, ScopeManager &sm, CompilerMetaData &meta)
   -> Opt<TupleSpread> {
   using errors::SppExpansionOfNonTupleError;
 
@@ -146,7 +145,7 @@ auto spp::analyse::utils::expr_utils::HoistOnce(
   // Held by the condition around an "and"'s right operand, if it is made in one ("Scope::TemporaryHome").
   auto var = MakeUnique<asts::LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
   var->DeclareIn = sm.CurrentScope->TemporaryHome();
-  auto let = MakeUnique<asts::LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, AstClone(&value));
+  auto let = MakeUnique<asts::LetStatementInitializedAst>(nullptr, std::move(var), nullptr, AstClone(&value));
   if (analyse) { let->Analyse(sm, meta); }
   return {.Let = std::move(let), .Name = std::move(name)};
 }
@@ -172,9 +171,6 @@ auto spp::analyse::utils::expr_utils::IsPrimaryExprTypeValid(
         and type_sym->TypeArgRefs().empty()));
   }
 
-  // Only allow tokens when they're explicit allowed,
-  // like "5 + .."
-  if (expr.To<asts::TokenAst>() != nullptr) { return false; }
   return true;
 }
 
@@ -184,7 +180,7 @@ auto spp::analyse::utils::expr_utils::MarkValueDiscarded(
   // its final statement.
   meta.Facts->Discarded.Mark(member);
   if (auto const *const block = member.To<InnerScopeExpressionAst>(); block != nullptr and not block->Members.empty()) {
-    MarkValueDiscarded(*block->FinalMember(), meta);
+    MarkValueDiscarded(*block->FinalMember().Node, meta);
   }
 }
 

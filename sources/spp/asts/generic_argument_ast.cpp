@@ -25,7 +25,6 @@ import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -47,28 +46,23 @@ SPP_MOD_BEGIN
 auto spp::asts::GenericArgumentAst::NewType(
   Shared<TypeAst> name, decltype(TypeVal) val) -> Unique<GenericArgumentAst> {
   // Build a new generic argument for a type argument.
-  return MakeUnique<GenericArgumentAst>(std::move(name), nullptr, std::move(val), nullptr);
+  return MakeUnique<GenericArgumentAst>(std::move(name), std::move(val), nullptr);
 }
 
 auto spp::asts::GenericArgumentAst::NewComp(
   Shared<TypeAst> name, Shared<ExpressionAst> val) -> Unique<GenericArgumentAst> {
   // Build a new generic argument for a comp argument.
-  return MakeUnique<GenericArgumentAst>(std::move(name), nullptr, nullptr, std::move(val));
+  return MakeUnique<GenericArgumentAst>(std::move(name), nullptr, std::move(val));
 }
 
 spp::asts::GenericArgumentAst::GenericArgumentAst(
   Shared<TypeAst> name,
-  decltype(TokAssign) &&tok_assign,
   decltype(TypeVal) type_val,
   Shared<ExpressionAst> comp_val) :
   OrderableAst(name != nullptr ? utils::OrderableTag::kKeywordArg : utils::OrderableTag::kPositionalArg),
-  TokAssign(std::move(tok_assign)),
   TypeVal(std::move(type_val)),
   CompVal(std::move(comp_val)),
   _KeywordName(std::move(name)) {
-  if (_KeywordName != nullptr) {
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAssign, lex::SppTokenType::TK_ASSIGN, "=");
-  }
 }
 
 spp::asts::GenericArgumentAst::~GenericArgumentAst() = default;
@@ -87,7 +81,7 @@ auto spp::asts::GenericArgumentAst::Clone() const -> Unique<Ast> {
   // Not the type a comp value is analysed against: one analysed is held or
   // typed already, and naming the copy's arguments gives it again.
   auto ast = MakeUnique<GenericArgumentAst>(
-    AstCloneShared(_KeywordName), AstClone(TokAssign), AstCloneShared(TypeVal), CompVal.Written);
+    AstCloneShared(_KeywordName), AstCloneShared(TypeVal), CompVal.Written);
   ast->CompVal = CompVal.Clone();
   return ast;
 }
@@ -96,7 +90,7 @@ auto spp::asts::GenericArgumentAst::ToString() const -> Str {
   SPP_STRING_START;
   if (_KeywordName != nullptr) {
     SPP_STRING_APPEND(_KeywordName);
-    SPP_STRING_APPEND(TokAssign);
+    SPP_STRING_APPEND_RAW("=");
   }
   if (IsTypeArg()) { SPP_STRING_APPEND(TypeVal); }
   else { SPP_STRING_APPEND(CompVal.Get()); }

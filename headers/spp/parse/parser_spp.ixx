@@ -19,6 +19,7 @@ use(spp::asts, struct CmpStatementAst);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ConventionMutAst);
 use(spp::asts, struct ConventionRefAst);
+use(spp::asts, struct ExitRun);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct FunctionImplementationAst);
@@ -120,7 +121,6 @@ use(spp::asts, struct PostfixExpressionOperatorDerefAst);
 use(spp::asts, struct ParenthesisedExpressionAst);
 use(spp::asts, struct RetStatementAst);
 use(spp::asts, struct StatementAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypePostfixExpressionAst);
 use(spp::asts, struct TypeUnaryExpressionAst);
@@ -147,7 +147,7 @@ public:
 
   auto Parse() -> Unique<ModulePrototypeAst>;
   auto ParseRoot() -> Unique<ModulePrototypeAst>;
-  auto ParseEof() -> Unique<TokenAst>;
+  auto ParseEof() -> lex::Token;
 
   auto ParseModulePrototype() -> Unique<ModulePrototypeAst>;
   auto ParseModuleImplementation() -> Unique<ModuleImplementationAst>;
@@ -269,7 +269,7 @@ public:
   auto ParseCaseExpressionPatternNestedForDestructureAttributeBinding() -> Unique<CasePatternVariantAst>;
 
   auto ParsePatternGuard() -> Unique<PatternGuardAst>;
-  auto ParseBooleanComparisonOp() -> Unique<TokenAst>;
+  auto ParseBooleanComparisonOp() -> lex::Token;
 
   auto ParseLoopExpression() -> Unique<LoopExpressionAst>;
   auto ParseLoopConditionalExpression() -> Unique<LoopConditionalExpressionAst>;
@@ -386,8 +386,8 @@ public:
   auto ParseLiteralTuple(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<TupleLiteralAst>;
   auto ParseLiteralArray(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<LiteralAst>;
 
-  auto ParseNumericPrefixOp() -> Unique<TokenAst>;
-  auto ParseBytePrefixType() -> Unique<TokenAst>;
+  auto ParseNumericPrefixOp() -> lex::Token;
+  auto ParseBytePrefixType() -> lex::Lexeme;
 
   auto ParseLiteralTuple1Element(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<TupleLiteralAst>;
   auto ParseLiteralTupleNElements(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<TupleLiteralAst>;
@@ -400,86 +400,10 @@ public:
   auto ParseLiteralArrayRepeatedElement(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<ArrayLiteralRepeatedElementAst>;
   auto ParseLiteralArrayExplicitElements(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<ArrayLiteralExplicitElementsAst>;
 
+  auto ParseNewline() -> lex::Token;
 
-  auto ParseLexemeNumber() -> Unique<TokenAst>;
-  auto ParseLexemeSingleQuoteChar() -> Unique<TokenAst>;
-  auto ParseLexemeDoubleQuoteString() -> Unique<TokenAst>;
-  auto ParseLexemeIdentifier() -> Unique<TokenAst>;
-  auto ParseLexemeUpperIdentifier() -> Unique<TokenAst>;
-
-  auto ParseNothing() -> Unique<TokenAst>;
-  auto ParseNewline() -> Unique<TokenAst>;
-
-  auto ParseTokenLeftCurlyBrace() -> Unique<TokenAst>;
-  auto ParseTokenRightCurlyBrace() -> Unique<TokenAst>;
-  auto ParseTokenLeftParenthesis() -> Unique<TokenAst>;
-
-  auto ParseTokenVerticalBar() -> Unique<TokenAst>;
-  auto ParseTokenRightParenthesis() -> Unique<TokenAst>;
-  auto ParseTokenLeftSquareBracket() -> Unique<TokenAst>;
-  auto ParseTokenRightSquareBracket() -> Unique<TokenAst>;
-  auto ParseTokenColon() -> Unique<TokenAst>;
-  auto ParseTokenComma() -> Unique<TokenAst>;
-  auto ParseTokenAssign() -> Unique<TokenAst>;
-  auto ParseTokenUnderscore() -> Unique<TokenAst>;
-  auto ParseTokenLessThan() -> Unique<TokenAst>;
-  auto ParseTokenGreaterThan() -> Unique<TokenAst>;
-  auto ParseTokenAdd() -> Unique<TokenAst>;
-  auto ParseTokenSub() -> Unique<TokenAst>;
-  auto ParseTokenBitNot() -> Unique<TokenAst>;
-  auto ParseTokenDot() -> Unique<TokenAst>;
-  auto ParseTokenQuestionMark() -> Unique<TokenAst>;
-  auto ParseTokenExclamationMark() -> Unique<TokenAst>;
-  auto ParseTokenDeref() -> Unique<TokenAst>;
-  auto ParseTokenBorrow() -> Unique<TokenAst>;
-  auto ParseTokenSemicolon() -> Unique<TokenAst>;
-  auto ParseTokenArrowRight() -> Unique<TokenAst>;
-  auto ParseTokenDoubleDot() -> Unique<TokenAst>;
-  auto ParseTokenDoubleColon() -> Unique<TokenAst>;
-  auto ParseTokenEquals() -> Unique<TokenAst>;
-  auto ParseTokenNotEquals() -> Unique<TokenAst>;
-  auto ParseTokenLessThanEquals() -> Unique<TokenAst>;
-  auto ParseTokenGreaterThanEquals() -> Unique<TokenAst>;
-
-  auto ParseKeywordCls() -> Unique<TokenAst>;
-  auto ParseKeywordFun() -> Unique<TokenAst>;
-  auto ParseKeywordCor() -> Unique<TokenAst>;
-  auto ParseKeywordSup() -> Unique<TokenAst>;
-  auto ParseKeywordExt() -> Unique<TokenAst>;
-  auto ParseKeywordMut() -> Unique<TokenAst>;
-  auto ParseKeywordUse() -> Unique<TokenAst>;
-  auto ParseKeywordCmp() -> Unique<TokenAst>;
-  auto ParseKeywordLet() -> Unique<TokenAst>;
-  auto ParseKeywordType() -> Unique<TokenAst>;
-  auto ParseKeywordSelf() -> Unique<TokenAst>;
-  auto ParseKeywordCase() -> Unique<TokenAst>;
-  auto ParseKeywordOf() -> Unique<TokenAst>;
-  auto ParseKeywordLoop() -> Unique<TokenAst>;
-  auto ParseKeywordIn() -> Unique<TokenAst>;
-  auto ParseKeywordTo() -> Unique<TokenAst>;
-  auto ParseKeywordElse() -> Unique<TokenAst>;
-  auto ParseKeywordGen() -> Unique<TokenAst>;
-  auto ParseKeywordWith() -> Unique<TokenAst>;
-  auto ParseKeywordRet() -> Unique<TokenAst>;
-  auto ParseKeywordExit() -> Unique<TokenAst>;
-  auto ParseKeywordSkip() -> Unique<TokenAst>;
-  auto ParseKeywordIs() -> Unique<TokenAst>;
-  auto ParseKeywordAs() -> Unique<TokenAst>;
-  auto ParseKeywordAnd() -> Unique<TokenAst>;
-  auto ParseKeywordNot() -> Unique<TokenAst>;
-  auto ParseKeywordAsync() -> Unique<TokenAst>;
-  auto ParseKeywordTrue() -> Unique<TokenAst>;
-  auto ParseKeywordFalse() -> Unique<TokenAst>;
-  auto ParseKeywordAwait() -> Unique<TokenAst>;
-
-  auto ParseKeywordRes() -> Unique<TokenAst>;
-  auto ParseKeywordCaps() -> Unique<TokenAst>;
-  auto ParseKeywordDyn() -> Unique<TokenAst>;
-
-  /// The next token if it is of "kind", given to the ast as the kind "as" (one
-  /// spelling can be two: "&" is a borrow or an operator).
-  auto ParseTokenRaw(lex::SppTokenType kind) -> Unique<TokenAst>;
-  auto ParseTokenRaw(lex::SppTokenType kind, lex::SppTokenType as) -> Unique<TokenAst>;
+  auto ParseTokenVerticalBar() -> lex::Token;
+  auto ParseTokenBorrow() -> lex::Token;
 
 private:
   /// The annotations before a module or "sup" member. The member's dispatcher parses them once and hands them to
@@ -502,8 +426,8 @@ private:
   }
 
   /// The "exit"s of a statement: all on one line, as one on the next line is
-  /// another statement.
-  auto _ParseExits() -> Unique<Vec<Unique<TokenAst>>>;
+  /// another statement. Empty if there are none.
+  auto _ParseExits() -> ExitRun;
 
   /// An expression that starts on the line of the token before it: the value of
   /// a "ret" or an "exit", as one on the next line is another statement.
@@ -512,10 +436,31 @@ private:
   /// Whether the token at "index" is a number of decimal digits alone.
   auto _IsDecimal(std::size_t index) const -> bool;
 
-  /// Check the digits of the "number" just parsed, and move its suffix ("_u8"),
-  /// if it has one, into "suffix". False, with the error stored, if it is not a
+  /// The digits of the "number" just parsed and its suffix ("u8" of "5_u8"),
+  /// absent if it has none. Nothing, with the error stored, if it is not a
   /// number or the suffix is not one of a float's ("is_float") or an integer's.
-  auto _TakeSuffix(TokenAst &number, bool is_float, Unique<TokenAst> &suffix) -> bool;
+  auto _SplitSuffix(lex::Lexeme number, bool is_float) -> Opt<Pair<lex::Lexeme, lex::Lexeme>>;
+
+  /// The next token if it is a "Kind", or absent, with nothing taken.
+  template <lex::SppTokenType Kind>
+  auto _ParseTok() -> lex::Token { return _TakeTok(Kind, Kind); }
+
+  /// The next token if it is any of the "Kinds".
+  template <lex::SppTokenType... Kinds>
+  auto _ParseAnyTok() -> lex::Token {
+    auto tok = lex::Token();
+    static_cast<void>((((tok = _ParseTok<Kinds>()) != nullptr) or ...));
+    return tok;
+  }
+
+  /// The next token if it is a "Kind" that has text of its own.
+  template <lex::SppTokenType Kind>
+  auto _ParseLexeme() -> lex::Lexeme { return _TakeLexeme(Kind); }
+
+  /// The next token if it is of "kind", given to the ast as the kind "as" (one
+  /// spelling can be two: "&" is a borrow or an operator).
+  auto _TakeTok(lex::SppTokenType kind, lex::SppTokenType as) -> lex::Token;
+  auto _TakeLexeme(lex::SppTokenType kind) -> lex::Lexeme;
 
   /// Note that a token of "kind" was expected where the parser is, for the error
   /// raised if it gets no further.

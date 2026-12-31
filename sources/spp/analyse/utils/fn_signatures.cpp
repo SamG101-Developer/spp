@@ -21,7 +21,6 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
@@ -338,7 +337,7 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   }
 
   // The function type (subroutine vs coroutine) must match, as must the "self" parameters' conventions.
-  if (fn_a.TokFun->TokenType != fn_b.TokFun->TokenType) { return false; }
+  if (fn_a.TokFun.Kind() != fn_b.TokFun.Kind()) { return false; }
   auto const *const self_a = fn_a.FnParamGroup->GetSelfParam();
   auto const *const self_b = fn_b.FnParamGroup->GetSelfParam();
   if ((self_a == nullptr) != (self_b == nullptr)) { return false; }

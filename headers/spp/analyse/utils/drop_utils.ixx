@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.drop_utils;
+import spp.asts.site;
 import spp.utils.interner;
 import spp.utils.types;
 import std;
@@ -16,7 +17,6 @@ use(spp::analyse::utils::memory_state, struct MemoryState);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
 use(spp::analyse::utils::regions, struct PlaceStep);
 use(spp::analyse::scopes, struct VariableSymbol);
-use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionPrototypeAst);
@@ -56,7 +56,7 @@ namespace spp::analyse::utils::drop_utils {
   /// destructor needs is an error (E106).
   SPP_EXP_FUN auto OwnedOnPath(
     VariableSymbol const &sym, MemoryState const &state, Scope const &owner_scope,
-    Ast const &at, ScopeManager &sm, CompilerMetaData &meta) -> Opt<OwnedValue>;
+    asts::Site at, ScopeManager &sm, CompilerMetaData &meta) -> Opt<OwnedValue>;
 
   /// The owners of the scopes around "scope" (from its parent out to
   /// the function's, "EnclosingFnScope"), each with the scope declaring
@@ -74,8 +74,8 @@ namespace spp::analyse::utils::drop_utils {
   /// ends on hands its own "drop" to whoever took it. "exit_point" is
   /// where the rest ends.
   SPP_EXP_FUN auto RaiseIfPathStrandsDestructor(
-    TypeRef const &root, Vec<regions::PlaceStep> const &steps, Ast const &move,
-    Ast const &exit_point, ScopeManager &sm, CompilerMetaData &meta,
+    TypeRef const &root, Vec<regions::PlaceStep> const &steps, asts::Site move,
+    asts::Site exit_point, ScopeManager &sm, CompilerMetaData &meta,
     Vec<Vec<spp::utils::InternedId>> const &taken_apart = {}) -> void;
 
   /// Sort a path's drops newest first, by where each is declared.
@@ -89,7 +89,7 @@ namespace spp::analyse::utils::drop_utils {
   /// the paths that met is not listed: the paths still holding it
   /// dropped it before they met.
   SPP_EXP_FUN auto EndRegion(
-    Scope const &scope, Ast const &end,
+    Scope const &scope, asts::Site end,
     ScopeManager &sm, CompilerMetaData &meta) -> Vec<OwnedValue>;
 
   /// The loans what "scope" owns hold end with it.
@@ -101,8 +101,8 @@ namespace spp::analyse::utils::drop_utils {
   /// for what it drops there.
   SPP_EXP_CLS struct JoinPath {
     memory_state::ScopeSnapshot const *State;
-    Ast *At;
-    Ast const *End;
+    asts::Site At;
+    asts::Site End;
   };
 
   /// Where "paths" meet: each of "syms" takes their states joined,
@@ -127,7 +127,7 @@ namespace spp::analyse::utils::drop_utils {
   /// as "JoinPaths" joins states. A path with no state is the state now.
   SPP_EXP_FUN auto JoinedPathLoans(
     Vec<JoinPath> const &paths, Scope const &scope, Opt<Vec<loan_utils::Loan> const&> carried = Nullopt,
-    Opt<Ast&> carried_at = Nullopt) -> Vec<loan_utils::Loan>;
+    asts::Site carried_at = {}) -> Vec<loan_utils::Loan>;
 
   /// A value nothing after the join names ("sym", owned by
   /// "owner_scope"), dropped at the end of every path still holding
@@ -158,7 +158,7 @@ namespace spp::analyse::utils::drop_utils {
     /// lowering's "let $x = .." read by the statements after it)
     /// does not end that one.
     auto End(
-      Ast const &end, ScopeManager &sm, CompilerMetaData &meta,
+      asts::Site end, ScopeManager &sm, CompilerMetaData &meta,
       Opt<IdentifierAst const&> own_let = Nullopt) const -> Vec<OwnedValue>;
 
     /// What they still own, without ending them: for a way out of
@@ -167,7 +167,7 @@ namespace spp::analyse::utils::drop_utils {
     /// condition is true ("LogicalExpressionAst::HeldWhenTrue"), they
     /// are not held on its false edge.
     SPP_ATTR_NODISCARD auto Held(
-      Ast const &end, ScopeManager &sm, CompilerMetaData &meta,
+      asts::Site end, ScopeManager &sm, CompilerMetaData &meta,
       Vec<VariableSymbol*> const &except = {}) const -> Vec<OwnedValue>;
 
   private:
@@ -187,7 +187,7 @@ namespace spp::analyse::utils::drop_utils {
   /// a copy of the state, which the walk goes on past. What each
   /// still owns, innermost first.
   SPP_EXP_FUN auto OwnedUpToFn(
-    Ast const &exit_point,
+    asts::Site exit_point,
     ScopeManager &sm, CompilerMetaData &meta) -> OwnedScopes;
 
   /// "OwnedUpToFn" for an "exit" out of "num_exits" loops: every
@@ -196,7 +196,7 @@ namespace spp::analyse::utils::drop_utils {
   /// but its iteration ends: what an "is" in its condition bound
   /// is dropped, into "iteration".
   SPP_EXP_FUN auto OwnedUpToLoop(
-    Ast const &exit_point, std::size_t num_exits,
+    asts::Site exit_point, std::size_t num_exits,
     bool has_skip, ScopeManager &sm, CompilerMetaData &meta,
     Vec<OwnedValue> &iteration) -> OwnedScopes;
 
@@ -205,7 +205,7 @@ namespace spp::analyse::utils::drop_utils {
   /// from the current one out to the coroutine's own. Every borrow
   /// has ended there.
   SPP_EXP_FUN auto OwnedAtSuspend(
-    Ast const &suspend_point, ScopeManager &sm,
+    asts::Site suspend_point, ScopeManager &sm,
     CompilerMetaData &meta) -> OwnedScopes;
 
   /// Before writing into "target", check if the part being written into is
@@ -256,7 +256,7 @@ namespace spp::analyse::utils::drop_utils {
   SPP_EXP_FUN auto EnsureDropInstantiated(
     TypeRef const &type, ScopeManager &sm, CompilerMetaData &meta,
     Vec<Vec<spp::utils::InternedId>> const &taken_apart = {},
-    Opt<Ast const&> at = Nullopt) -> void;
+    asts::Site at = {}) -> void;
 
   /// The field read ending "expr" when "expr" is a chain of field reads
   /// that starts at a temporary ("mk().a", "mk().a.b"), or none. The

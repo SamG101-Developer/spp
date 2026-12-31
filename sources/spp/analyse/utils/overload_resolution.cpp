@@ -57,15 +57,16 @@ import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
+import spp.asts.site;
 import spp.asts.subroutine_prototype_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.per_compile;
 import spp.utils.ptr;
@@ -636,10 +637,10 @@ auto spp::analyse::utils::overload_resolution::CreateIndirectPrototype(
   auto p_tys = Vec<Unique<FunctionParameterAst>>();
   for (auto i = 0uz; i < elems.size(); ++i) {
     if (open and i + 1 == elems.size()) {
-      p_tys.emplace_back(MakeUnique<FunctionParameterVariadicAst>(nullptr, nullptr, nullptr, elems[i]->TypeVal));
+      p_tys.emplace_back(MakeUnique<FunctionParameterVariadicAst>(nullptr, nullptr, elems[i]->TypeVal));
       continue;
     }
-    p_tys.emplace_back(MakeUnique<FunctionParameterRequiredAst>(nullptr, nullptr, elems[i]->TypeVal));
+    p_tys.emplace_back(MakeUnique<FunctionParameterRequiredAst>(nullptr, elems[i]->TypeVal));
   }
 
   // Create a function prototype based off of the parameter
@@ -652,8 +653,7 @@ auto spp::analyse::utils::overload_resolution::CreateIndirectPrototype(
     0uz, "<anonymous>");
   auto dummy_overload = MakeUnique<SubroutinePrototypeAst>(
     SPP_NO_ANNOTATIONS, nullptr, nullptr, std::move(dummy_name),
-    nullptr, std::move(dummy_param_group),
-    nullptr, std::move(ret_ty), nullptr);
+    nullptr, std::move(dummy_param_group), std::move(ret_ty), nullptr);
 
   // Return the function prototype.
   return dummy_overload;
@@ -1840,7 +1840,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   // Only now is it known which overload the call makes, so only
   // now is its instantiation required; the other candidates' were
   // built just to check the call against.
-  pass_overloads[0].Proto->RequireInstance(sm->Tree().Instances, FromPtr(fn_call.Source.OriginalExpr));
+  pass_overloads[0].Proto->RequireInstance(sm->Tree().Instances, asts::Site(fn_call.Source.OriginalExpr));
   pass_overloads[0].HasReceiver = has_receiver;
 
   return {std::move(pass_overloads[0]), candidates.IndirectFnType};
@@ -1917,11 +1917,11 @@ auto spp::analyse::utils::overload_resolution::ElaborateCall(
     if (slot.IsSelf) {
       conv = std::move(slot.SelfConv);
       if (auto *const m = conv != nullptr ? conv->To<ConventionMutAst>() : nullptr) {
-        m->TokBorrow->PatchPos(val->PosStart());
-        m->TokMut->PatchPos(val->PosStart());
+        m->TokBorrow = lex::Token(lex::SppTokenType::TK_BORROW, val->PosStart());
+        m->TokMut = lex::Token(lex::SppTokenType::KW_MUT, val->PosStart());
       }
       else if (auto *const r = conv != nullptr ? conv->To<ConventionRefAst>() : nullptr) {
-        r->TokBorrow->PatchPos(val->PosStart());
+        r->TokBorrow = lex::Token(lex::SppTokenType::TK_BORROW, val->PosStart());
       }
     }
 
@@ -1931,7 +1931,7 @@ auto spp::analyse::utils::overload_resolution::ElaborateCall(
     }
 
     args.Args.emplace_back(
-      MakeUnique<FunctionCallArgumentKeywordAst>(slot.Name, nullptr, std::move(conv), std::move(val)));
+      MakeUnique<FunctionCallArgumentKeywordAst>(slot.Name, std::move(conv), std::move(val)));
   }
 
   // An argument no slot took is "Void", no argument ("BindSlots"): kept after the slots, as it is still evaluated.

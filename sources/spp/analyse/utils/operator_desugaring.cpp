@@ -39,7 +39,6 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -75,7 +74,6 @@ use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, StatementAst);
-use_alias(spp::asts, TokenAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::operator_desugaring {
@@ -186,26 +184,26 @@ auto spp::analyse::utils::operator_desugaring::UseWhole(
 }
 
 auto spp::analyse::utils::operator_desugaring::MakeOperator(
-  Unique<ExpressionAst> &&lhs, Unique<TokenAst> &&tok_op, Unique<ExpressionAst> &&rhs)
+  Unique<ExpressionAst> &&lhs, const lex::Token tok_op, Unique<ExpressionAst> &&rhs)
   -> Unique<ExpressionAst> {
-  if (LogicalExpressionAst::IsLogicalOperator(tok_op->TokenType)) {
-    return MakeUnique<LogicalExpressionAst>(std::move(lhs), std::move(tok_op), std::move(rhs));
+  if (LogicalExpressionAst::IsLogicalOperator(tok_op.Kind())) {
+    return MakeUnique<LogicalExpressionAst>(std::move(lhs), tok_op, std::move(rhs));
   }
-  return MakeUnique<BinaryExpressionAst>(std::move(lhs), std::move(tok_op), std::move(rhs));
+  return MakeUnique<BinaryExpressionAst>(std::move(lhs), tok_op, std::move(rhs));
 }
 
 auto spp::analyse::utils::operator_desugaring::OperationOf(
   ExpressionAst const &expr) -> Opt<Operation> {
   if (auto const *const logical = expr.To<LogicalExpressionAst>(); logical != nullptr) {
-    return Operation{.Op = logical->TokOp->TokenType, .Lhs = *logical->Lhs, .Rhs = *logical->Rhs};
+    return Operation{.Op = logical->TokOp.Kind(), .Lhs = *logical->Lhs, .Rhs = *logical->Rhs};
   }
   auto const *const binary = expr.To<BinaryExpressionAst>();
   if (binary == nullptr) { return Nullopt; }
-  return Operation{.Op = binary->TokOp->TokenType, .Lhs = *binary->Lhs, .Rhs = *binary->Rhs};
+  return Operation{.Op = binary->TokOp.Kind(), .Lhs = *binary->Lhs, .Rhs = *binary->Rhs};
 }
 
 auto spp::analyse::utils::operator_desugaring::ExpandFold(
-  Unique<ExpressionAst> &lhs, TokenAst const &tok_op, Unique<ExpressionAst> &rhs,
+  Unique<ExpressionAst> &lhs, const lex::Token tok_op, Unique<ExpressionAst> &rhs,
   Vec<Shared<LetStatementInitializedAst>> &temps, ScopeManager &sm, CompilerMetaData &meta) -> Opt<Fold> {
   auto fold = Fold();
   fold.FromLeft = lhs->To<FoldExpressionAst>() != nullptr;
@@ -215,11 +213,11 @@ auto spp::analyse::utils::operator_desugaring::ExpandFold(
   auto elems = fold.FromLeft
     ? FoldElements(rhs, *lhs, fold, temps, sm, meta)
     : FoldElements(lhs, *rhs, fold, temps, sm, meta);
-  if (fold.FromLeft or genex::contains(kBinComparisonOps, tok_op.TokenType)) {
+  if (fold.FromLeft or genex::contains(kBinComparisonOps, tok_op.Kind())) {
     lhs = std::move(elems[0]);
     rhs = std::move(elems[1]);
     for (auto &&elem : elems | genex::views::move | genex::views::drop(2)) {
-      lhs = MakeOperator(std::move(lhs), AstClone(&tok_op), std::move(rhs));
+      lhs = MakeOperator(std::move(lhs), tok_op, std::move(rhs));
       rhs = std::move(elem);
     }
   }
@@ -227,7 +225,7 @@ auto spp::analyse::utils::operator_desugaring::ExpandFold(
     lhs = std::move(elems[elems.size() - 2]);
     rhs = std::move(elems[elems.size() - 1]);
     for (auto &&elem : elems | genex::views::move_reverse | genex::views::drop(2)) {
-      rhs = MakeOperator(std::move(lhs), AstClone(&tok_op), std::move(rhs));
+      rhs = MakeOperator(std::move(lhs), tok_op, std::move(rhs));
       lhs = std::move(elem);
     }
   }
@@ -235,15 +233,15 @@ auto spp::analyse::utils::operator_desugaring::ExpandFold(
 }
 
 auto spp::analyse::utils::operator_desugaring::ComparisonChainOf(
-  ExpressionAst const &lhs, TokenAst const &tok_op, ExpressionAst const &rhs) -> Opt<ComparisonChain> {
-  const auto is_cmp = [](TokenAst const &op) { return genex::contains(kBinComparisonOps, op.TokenType); };
+  ExpressionAst const &lhs, const lex::Token tok_op, ExpressionAst const &rhs) -> Opt<ComparisonChain> {
+  const auto is_cmp = [](const lex::Token op) { return genex::contains(kBinComparisonOps, op.Kind()); };
   auto const *link = lhs.To<BinaryExpressionAst>();
-  if (link == nullptr or not is_cmp(tok_op) or not is_cmp(*link->TokOp)) { return Nullopt; }
-  auto chain = ComparisonChain{.Operands = {&rhs}, .Ops = {&tok_op}};
+  if (link == nullptr or not is_cmp(tok_op) or not is_cmp(link->TokOp)) { return Nullopt; }
+  auto chain = ComparisonChain{.Operands = {&rhs}, .Ops = {tok_op}};
   auto const *left = &lhs;
-  for (; link != nullptr and is_cmp(*link->TokOp); link = left->To<BinaryExpressionAst>()) {
+  for (; link != nullptr and is_cmp(link->TokOp); link = left->To<BinaryExpressionAst>()) {
     chain.Operands.emplace_back(link->Rhs.get());
-    chain.Ops.emplace_back(link->TokOp.get());
+    chain.Ops.emplace_back(link->TokOp);
     left = link->Lhs.get();
   }
   chain.Operands.emplace_back(left);
@@ -253,7 +251,7 @@ auto spp::analyse::utils::operator_desugaring::ComparisonChainOf(
 }
 
 auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
-  ExpressionAst const &lhs, TokenAst const &tok_op, ExpressionAst const &rhs, ScopeManager &sm,
+  ExpressionAst const &lhs, const lex::Token tok_op, ExpressionAst const &rhs, ScopeManager &sm,
   CompilerMetaData &meta, Vec<Shared<LetStatementInitializedAst>> &temps)
   -> Unique<LogicalExpressionAst> {
   const auto chain = ComparisonChainOf(lhs, tok_op, rhs);
@@ -273,11 +271,11 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
     return not expr_utils::IsPlace(*operands[k], *sm.CurrentScope);
   };
   const auto cmp = [&](Unique<ExpressionAst> &&l, const std::size_t k, Unique<ExpressionAst> &&r) {
-    return MakeUnique<BinaryExpressionAst>(std::move(l), AstClone(ops[k]), std::move(r));
+    return MakeUnique<BinaryExpressionAst>(std::move(l), ops[k], std::move(r));
   };
   const auto and_of = [](Unique<ExpressionAst> &&l, Unique<ExpressionAst> &&r) {
     const auto pos = l->PosStart();
-    return MakeUnique<LogicalExpressionAst>(std::move(l), MakeUnique<TokenAst>(pos, lex::SppTokenType::KW_AND, "and"), std::move(r));
+    return MakeUnique<LogicalExpressionAst>(std::move(l), lex::Token(lex::SppTokenType::KW_AND, pos), std::move(r));
   };
 
   // The first two, before the chain.
@@ -308,8 +306,8 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
     members.emplace_back(std::move(lets[k]));
     members.emplace_back(std::move(rest));
     rest = MakeUnique<InnerScopeExpressionAst>(
-      MakeUnique<TokenAst>(pos, lex::SppTokenType::TK_LEFT_CURLY_BRACE, "{"), std::move(members),
-      MakeUnique<TokenAst>(pos, lex::SppTokenType::TK_RIGHT_CURLY_BRACE, "}"));
+      lex::Token(lex::SppTokenType::TK_LEFT_CURLY_BRACE, pos), std::move(members),
+      lex::Token(lex::SppTokenType::TK_RIGHT_CURLY_BRACE, pos));
   }
   return and_of(cmp(name_of(0), 0, name_of(1)), std::move(rest));
 }
@@ -320,9 +318,9 @@ auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
   // Get the method names based on the operator token. For
   // example, `1 + 2` is the same as `1.add(2)` (which after
   // further processing is `S32::add(1, 2)`).
-  auto method_name = kBinMethods.at(bin_expr.TokOp->TokenType);
+  auto method_name = kBinMethods.at(bin_expr.TokOp.Kind());
   auto method_name_wrapped = IdentifierAst::MappedFromTok(
-    *bin_expr.TokOp, std::move(method_name));
+    bin_expr.TokOp, std::move(method_name));
 
   // Construct the field access ast using the previously
   // determined name, and then wrap the function call operator,
@@ -337,7 +335,7 @@ auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
   // Inject the arguments for the function call, applying the
   // conventions in the standard way enforced by the operator
   // classes.
-  auto conv = genex::contains(kBinComparisonOps, bin_expr.TokOp->TokenType)
+  auto conv = genex::contains(kBinComparisonOps, bin_expr.TokOp.Kind())
     ? MakeUnique<ConventionRefAst>(nullptr)
     : nullptr;
   auto arg = MakeUnique<FunctionCallArgumentPositionalAst>(
@@ -377,7 +375,7 @@ auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
 
   auto branches = Vec<Unique<CaseExpressionBranchAst>>();
   branches.emplace_back(MakeUnique<CaseExpressionBranchAst>(
-    AstClone(is_expr.TokOp), std::move(patterns), nullptr, std::move(match_body)));
+    is_expr.TokOp, std::move(patterns), nullptr, std::move(match_body)));
   branches.emplace_back(CaseExpressionBranchAst::Else(std::move(no_match_body), nullptr));
 
   // Construct and return the case expression AST.

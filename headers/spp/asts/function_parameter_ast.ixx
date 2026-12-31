@@ -15,7 +15,6 @@ use_common(FunctionParameterAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// The common base of all parameter types in a function
@@ -29,16 +28,12 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterAst : Ast, mixins::OrderableAst {
   /// ("param_patterns"), which leaves one name here.
   Unique<LocalVariableAst> Var;
 
-  /// The ":" token, separating the parameter name from the type.
-  Unique<TokenAst> TokColon;
-
   /// The type of the parameter, such as "I32" or "F64". It is
   /// required, as the type must be known at compile time.
   utils::DeclaredType Type;
 
   FunctionParameterAst(
     decltype(Var) &&var,
-    decltype(TokColon) &&tok_colon,
     Shared<TypeAst> type,
     utils::OrderableTag order_tag);
 

@@ -3,6 +3,7 @@ AnnotationAst._Passed T
 ArrayLiteralRepeatedElementAst.Size T
 Ast._Ctx D
 Ast._NodeId K
+CharLiteralAst.BytePrefix K
 ClassAttributeAst.Type D
 ClassAttributeAst._Default L
 ClassPrototypeAst.ConvAnnotation D
@@ -25,6 +26,7 @@ CoroutinePrototypeAst._IsOnce D
 CoroutinePrototypeAst._SendRef D
 CoroutinePrototypeAst._YieldType D
 ElementsLiteralAst._Type T
+FloatLiteralAst.End K
 FloatLiteralAst.NonFinite K
 FloatLiteralAst.Type K
 FloatLiteralAst._ApVal K
@@ -73,6 +75,7 @@ IdentifierAst._ForTok K
 IdentifierAst._NameId K
 IdentifierAst._Pos K
 IdentifierAst._StampedCompId K
+IntegerLiteralAst.End K
 IntegerLiteralAst.Type K
 IntegerLiteralAst._ApVal K
 LetStatementUninitializedAst.DeclaresParameter L
@@ -94,6 +97,7 @@ PostfixExpressionAst._LhsType T
 PostfixExpressionOperatorAst.Of K
 PostfixExpressionOperatorFunctionCallAst.Source O
 PostfixExpressionOperatorRuntimeMemberAccessAst.Source O
+StringLiteralAst.BytePrefix K
 StringLiteralAst._Type T
 SupPrototypeExtensionAst._HeaderPart G
 SupPrototypeExtensionAst._MembersPart G
@@ -101,9 +105,6 @@ SupPrototypeExtensionAst._Scope X
 SupPrototypeExtensionAst._SignaturePart G
 SupPrototypeFunctionsAst._HeaderPart G
 SupPrototypeFunctionsAst._Scope X
-TokenAst.TokenData K
-TokenAst.TokenType K
-TokenAst._Pos K
 TypeAst._CachedWithoutGns K
 TypeAst._SpanEnd K
 TypeAst._SpanStart K

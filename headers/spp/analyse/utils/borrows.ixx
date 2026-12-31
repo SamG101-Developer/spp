@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.borrows;
 import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.regions;
+import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.types;
 import std;
@@ -55,7 +56,7 @@ namespace spp::analyse::utils::borrows {
   /// Record a conflict on every loan of "root": "root", or a part of it, is moved or written over
   /// by "use", which leaves what the holder borrows gone ("ConflictWith").
   SPP_EXP_FUN auto ConflictWithLoansOn(
-    loan_utils::LoanSet &loans, VariableSymbol const &root, Ast const &use, ScopeManager const &sm) -> void;
+    loan_utils::LoanSet &loans, VariableSymbol const &root, asts::Site use, ScopeManager const &sm) -> void;
 
   /// "CheckAgainstLoans", then the call holds the borrow too, so the borrows
   /// after it are checked against it.

@@ -5,10 +5,10 @@ module spp.asts.spread_expression_ast;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.lex.tokens;
 import spp.utils.functions;
 import spp.utils.ice;
 
@@ -20,16 +20,16 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::SpreadExpressionAst::SpreadExpressionAst(
-  decltype(TokUnpack) &&tok_unpack,
+  const lex::Token tok_unpack,
   decltype(Expr) &&expr) :
-  TokUnpack(std::move(tok_unpack)),
+  TokUnpack(tok_unpack),
   Expr(std::move(expr)) {
 }
 
 spp::asts::SpreadExpressionAst::~SpreadExpressionAst() = default;
 
 auto spp::asts::SpreadExpressionAst::PosStart() const -> std::size_t {
-  return TokUnpack->PosStart();
+  return TokUnpack.PosStart();
 }
 
 auto spp::asts::SpreadExpressionAst::PosEnd() const -> std::size_t {
@@ -38,13 +38,13 @@ auto spp::asts::SpreadExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::SpreadExpressionAst::Clone() const -> Unique<Ast> {
   return MakeUnique<SpreadExpressionAst>(
-    AstClone(TokUnpack),
+    TokUnpack,
     AstClone(Expr));
 }
 
 auto spp::asts::SpreadExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokUnpack);
+  SPP_STRING_APPEND_RAW(TokUnpack.Text());
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }

@@ -12,13 +12,13 @@ import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.type_predicates;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_case;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_variant;
+import spp.lex.tokens;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -30,21 +30,21 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LocalVariableDestructureAst::LocalVariableDestructureAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Elems(std::move(elems)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::LocalVariableDestructureAst::~LocalVariableDestructureAst() = default;
 
 auto spp::asts::LocalVariableDestructureAst::_PatternString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 

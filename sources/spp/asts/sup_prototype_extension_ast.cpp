@@ -35,7 +35,6 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.module_prototype_ast;
 import spp.asts.sup_implementation_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -114,22 +113,18 @@ auto spp::asts::FindMatchingExtension(
 SPP_MOD_BEGIN
 spp::asts::SupPrototypeExtensionAst::SupPrototypeExtensionAst(
   decltype(Annotations) &&annotations,
-  decltype(TokSup) &&tok_sup,
+  const lex::Token tok_sup,
   decltype(GnParamGroup) &&generic_param_group,
   decltype(Name) name,
-  decltype(TokExt) &&tok_ext,
   decltype(SuperCls) super_class,
   decltype(Impl) &&impl) :
   Annotations(std::move(annotations)),
-  TokSup(std::move(tok_sup)),
+  TokSup(tok_sup.Or(lex::SppTokenType::KW_SUP)),
   GnParamGroup(std::move(generic_param_group)),
   Name(std::move(name)),
-  TokExt(std::move(tok_ext)),
   SuperCls(std::move(super_class)),
   Impl(std::move(impl)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokSup, lex::SppTokenType::KW_SUP, "sup");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokExt, lex::SppTokenType::KW_EXT, "ext");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
 }
 
@@ -137,25 +132,12 @@ spp::asts::SupPrototypeExtensionAst::~SupPrototypeExtensionAst() = default;
 
 auto spp::asts::SupPrototypeExtensionAst::PosStart() const -> std::size_t {
   // Use the "sup" token.
-  return TokSup->PosStart();
+  return TokSup.PosStart();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::PosEnd() const -> std::size_t {
   // Use the superclass.
   return SuperCls->PosEnd();
-}
-
-auto spp::asts::SupPrototypeExtensionAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokSup).append(" ");
-  SPP_STRING_APPEND(GnParamGroup).append(GnParamGroup->Params.empty() ? "" : " ");
-  SPP_STRING_APPEND(Name).append(" ");
-  SPP_STRING_APPEND(TokExt).append(" ");
-  SPP_STRING_APPEND(SuperCls).append(" ");
-  SPP_STRING_APPEND(Impl);
-  SPP_STRING_END;
 }
 
 auto spp::asts::SupPrototypeExtensionAst::PreProcess(
@@ -276,7 +258,7 @@ auto spp::asts::SupPrototypeExtensionAst::_AnalyseSignature(
   // The function type analysed again, which checks its generic
   // arguments' constraints.
   SuperCls->Analyse(sm, meta);
-  Impl->FinalMember()->To<FunctionPrototypeAst>()->SettleSignature(sm, meta);
+  Impl->Members.back()->To<FunctionPrototypeAst>()->SettleSignature(sm, meta);
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Analyse(
@@ -380,7 +362,7 @@ auto spp::asts::SupPrototypeExtensionAst::_CheckMembers(
     if (const auto ext_member = member->To<SupPrototypeExtensionAst>()) {
       // Get the method and identify the base method it
       // is overriding.
-      const auto this_method = ext_member->Impl->FinalMember()->To<FunctionPrototypeAst>();
+      const auto this_method = ext_member->Impl->Members.back()->To<FunctionPrototypeAst>();
       const auto base_method = fn_signatures::CheckForConflictingOverride(
         *member->GetAstScope(), FromPtr(sup_sym->LinkedScope), *this_method, sm, meta);
 

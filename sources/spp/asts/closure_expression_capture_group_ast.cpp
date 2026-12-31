@@ -19,7 +19,7 @@ import spp.asts.closure_expression_capture_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -45,38 +45,35 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::NewEmpty() -> Unique<ClosureEx
 }
 
 spp::asts::ClosureExpressionCaptureGroupAst::ClosureExpressionCaptureGroupAst(
-  decltype(TokCaps) &&tok_caps,
+  const lex::Token tok_caps,
   decltype(Captures) &&captures) :
-  TokCaps(std::move(tok_caps)),
+  TokCaps(tok_caps.Or(lex::SppTokenType::KW_CAPS)),
   Captures(std::move(captures)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokCaps, SppTokenType::KW_CAPS, "caps");
 }
 
 spp::asts::ClosureExpressionCaptureGroupAst::~ClosureExpressionCaptureGroupAst() = default;
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::PosStart() const -> std::size_t {
   // Use the "caps" token.
-  return TokCaps != nullptr ? TokCaps->PosStart() : Captures.empty() ? 0 : Captures.front()->PosStart();
+  return TokCaps != nullptr ? TokCaps.PosStart() : Captures.empty() ? 0 : Captures.front()->PosStart();
 }
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::PosEnd() const -> std::size_t {
   // Use the final capture.
-  return not Captures.empty() ? Captures.back()->PosEnd() : TokCaps != nullptr ? TokCaps->PosEnd() : 0;
+  return not Captures.empty() ? Captures.back()->PosEnd() : TokCaps != nullptr ? TokCaps.PosEnd() : 0;
 }
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<ClosureExpressionCaptureGroupAst>(
-    AstClone(TokCaps),
+    TokCaps,
     AstCloneVec(Captures));
 }
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::ToString() const -> Str {
   SPP_STRING_START;
   if (Captures.empty()) { SPP_STRING_END; }
-  SPP_STRING_APPEND(TokCaps).append(" ");
+  SPP_STRING_APPEND_RAW(TokCaps.Text()).append(" ");
   SPP_STRING_EXTEND(Captures, ", ");
   SPP_STRING_END;
 }
@@ -118,7 +115,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::CheckCaptures(
 
   // A closure made into a "ret" ("ret |caps &k| ..", or one an "async" call or a returned call keeps) leaves the
   // function with what it borrows: refused when the return type can keep it.
-  auto const *const ret_target = meta.Value != nullptr and meta.Value->Leaves ? meta.Value->Into : nullptr;
+  const auto ret_target = meta.Value != nullptr and meta.Value->Leaves ? meta.Value->Into : Site();
   auto const *const ret_type = ret_target != nullptr and meta.EnclosingFnRetType != nullptr
     ? TypeRef::Of(*meta.EnclosingFnRetType, outer).Symbol
     : nullptr;
@@ -143,7 +140,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::CheckCaptures(
     }
 
     if (cap->Conv != nullptr) {
-      RaiseIf<analyse::errors::SppMovingEscapingBorrowedMemoryError>(leaves_fn, ERR_ARGS(*cap, *ret_target));
+      RaiseIf<analyse::errors::SppMovingEscapingBorrowedMemoryError>(leaves_fn, ERR_ARGS(*cap, ret_target));
 
       // Mark the borrow on the closure's own copy of the symbol.
       inner_sym->MemInfo->AstBorrowed = cap->Conv.get();
@@ -183,7 +180,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::CheckCaptures(
       // nothing written calls, so its destructor may never have been
       // instantiated: without one a "Vec" would free its buffer without
       // dropping its elements.
-      drop_utils::EnsureDropInstantiated(cap_type, sm, meta, {}, FromPtr(cap.get()));
+      drop_utils::EnsureDropInstantiated(cap_type, sm, meta, {}, *cap);
     }
   }
 }

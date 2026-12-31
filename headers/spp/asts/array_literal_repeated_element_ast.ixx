@@ -6,6 +6,7 @@ import spp.asts.ast_kind;
 import spp.asts.elements_literal_ast;
 import spp.asts.utils.comp_value;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,7 +15,6 @@ use_common(ArrayLiteralRepeatedElementAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ArrayLiteralExplicitElementsAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// The repeated array literal represents the [0; 3_uz] literal which copies, by
@@ -26,13 +26,13 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   SPP_AST_KEY_FUNCTIONS(ArrayLiteralRepeatedElementAst);
 
   /// The opening "[" token.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The element that will be copied n times.
   Unique<ExpressionAst> Elem;
 
   /// The ";" separator token.
-  Unique<TokenAst> TokSemicolon;
+  lex::Token TokSemicolon;
 
   /// The size of the array (comptime evaluatable). It settles as the array's
   /// type has it: the literal it folds to, or, in a template, the size as
@@ -40,14 +40,14 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   utils::CompValue Size;
 
   /// The closing "]" token.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   ArrayLiteralRepeatedElementAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elem) &&elem,
-    decltype(TokSemicolon) &&tok_semicolon,
+    lex::Token tok_semicolon,
     Shared<ExpressionAst> size,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~ArrayLiteralRepeatedElementAst() override;
 

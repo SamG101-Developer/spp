@@ -25,7 +25,6 @@ import spp.asts.logical_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -45,10 +44,10 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::BinaryExpressionAst::BinaryExpressionAst(
   decltype(Lhs) &&lhs,
-  decltype(TokOp) &&tok_op,
+  const lex::Token tok_op,
   decltype(Rhs) &&rhs) :
   Lhs(std::move(lhs)),
-  TokOp(std::move(tok_op)),
+  TokOp(tok_op),
   Rhs(std::move(rhs)) {
 }
 
@@ -68,7 +67,7 @@ auto spp::asts::BinaryExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<BinaryExpressionAst>(
     AstClone(Lhs),
-    AstClone(TokOp),
+    TokOp,
     AstClone(Rhs));
 }
 
@@ -76,7 +75,7 @@ auto spp::asts::BinaryExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
   raw_string.append("(");
   SPP_STRING_APPEND(Lhs).append(" ");
-  SPP_STRING_APPEND(TokOp).append(" ");
+  SPP_STRING_APPEND_RAW(TokOp.Text()).append(" ");
   SPP_STRING_APPEND(Rhs).append(")");
   SPP_STRING_END;
 }
@@ -96,11 +95,11 @@ auto spp::asts::BinaryExpressionAst::Analyse(
   auto rhs = AstClone(Rhs);
 
   // Write a fold (".. + t") out as the operator between each element.
-  auto fold = operator_desugaring::ExpandFold(lhs, *TokOp, rhs, first, sm, meta);
+  auto fold = operator_desugaring::ExpandFold(lhs, TokOp, rhs, first, sm, meta);
   // A fold of an arithmetic operator is a call per pair; one of a comparison is
   // a chain ("t.0 < t.1 < t.2"), below.
   // A chain only borrows its operands.
-  const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp->TokenType);
+  const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp.Kind());
   const auto open_pack = fold.has_value() ? fold->OpenPack : nullptr;
   if (open_pack != nullptr) { whole.emplace_back(operator_desugaring::UseWhole(open_pack, is_comparison, sm)); }
   if (fold.has_value() and not is_comparison) {
@@ -112,7 +111,7 @@ auto spp::asts::BinaryExpressionAst::Analyse(
   // A compound assignment ("x += v", that is "x.add_assign(v)") runs its value before its place, as "=" does: the
   // value may reallocate what the place points into ("v[mut 0_uz]@ += { v.append(1_u32) .. }"). A value that is
   // no place is bound first, so the place's borrow is taken after it.
-  if (operator_desugaring::kBinMethods.at(TokOp->TokenType).ends_with("_assign")) {
+  if (operator_desugaring::kBinMethods.at(TokOp.Kind()).ends_with("_assign")) {
     if (auto hoisted = expr_utils::HoistOnce(*rhs, "$assign", sm, meta); hoisted.Let != nullptr) {
       first.emplace_back(std::move(hoisted.Let));
       rhs = AstClone(hoisted.Name);
@@ -121,7 +120,7 @@ auto spp::asts::BinaryExpressionAst::Analyse(
 
   // A chain of comparisons ("a < b < c", or a comparison's fold) is an "and" of
   // its pairs, run left to right and only as far as it is true.
-  if (auto chain = operator_desugaring::LowerComparisonChain(*lhs, *TokOp, *rhs, sm, meta, first); chain != nullptr) {
+  if (auto chain = operator_desugaring::LowerComparisonChain(*lhs, TokOp, *rhs, sm, meta, first); chain != nullptr) {
     lower_to(std::move(chain));
     return;
   }
@@ -139,8 +138,8 @@ auto spp::asts::BinaryExpressionAst::_CheckOpenPackFold(
   // A fold of fewer than two is the call's to reject.
   const auto element = [&](const std::size_t i) { return expr_utils::ElementAccess(pack, i); };
   auto two = from_left
-    ? MakeUnique<BinaryExpressionAst>(element(0), AstClone(TokOp), element(1))
-    : MakeUnique<BinaryExpressionAst>(element(1), AstClone(TokOp), element(2));
+    ? MakeUnique<BinaryExpressionAst>(element(0), TokOp, element(1))
+    : MakeUnique<BinaryExpressionAst>(element(1), TokOp, element(2));
   two->Analyse(sm, meta);
   const auto two_type = two->InferType(sm, meta);
   const auto all_type = InferType(sm, meta);
@@ -160,7 +159,7 @@ auto spp::asts::BinaryExpressionAst::InferTypeRef(
   // Not yet analysed (a comp argument waits for the sup scopes its
   // operator is resolved through): a comparison is boolean, and
   // comp-time arithmetic keeps its left operand's type.
-  return genex::contains(kBinComparisonOps, TokOp->TokenType)
+  return genex::contains(kBinComparisonOps, TokOp.Kind())
     ? TypeRef::Of(*BOOL, *sm.CurrentScope)
     : Lhs->InferTypeRef(sm, meta);
 }

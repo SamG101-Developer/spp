@@ -6,6 +6,7 @@ import spp.analyse.utils.member_lookup;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -13,7 +14,6 @@ import std;
 use_common(PostfixExpressionOperatorRuntimeMemberAccessAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TypeAst);
 
@@ -23,7 +23,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorRuntimeMemberAccessAst);
 
   /// The "." token that indicates a runtime member access.
-  Unique<TokenAst> TokDot;
+  lex::Token TokDot;
 
   /// The identifier of the member being accessed, ie the name
   /// of the member in the class.
@@ -35,7 +35,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   } Source;
 
   explicit PostfixExpressionOperatorRuntimeMemberAccessAst(
-    decltype(TokDot) &&tok_dot,
+    lex::Token tok_dot,
     decltype(Name) name);
 
   ~PostfixExpressionOperatorRuntimeMemberAccessAst() override;

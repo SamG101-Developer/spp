@@ -5,6 +5,7 @@ export module spp.asts.annotation_ast;
 import spp.analyse.utils.annotation_utils;
 import spp.asts.ast;
 import spp.asts.ast_kind;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
@@ -18,17 +19,16 @@ use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct FunctionPrototypeAst);
-use(spp::asts, struct TokenAst);
 use(spp::codegen, class Abi);
 
 /// An annotation is used to represent a behavioural transformation inside an
 /// ast, such as marking a method as virtual or a type as private, etc.
 SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   SPP_GCC_VTABLE_FIX
-  SPP_AST_KEY_FUNCTIONS(AnnotationAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(AnnotationAst);
 
   /// The ! token starting this annotation ast.
-  Unique<TokenAst> TokExclamationMark;
+  lex::Token TokExclamationMark;
 
   /// The name of the annotation (could be postfix static).
   Unique<ExpressionAst> Name;
@@ -46,7 +46,7 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   analyse::utils::annotation_utils::BuiltinAnnotation Builtin{};
 
   AnnotationAst(
-    decltype(TokExclamationMark) &&tok_exclamation_mark,
+    lex::Token tok_exclamation_mark,
     decltype(Name) &&name,
     decltype(GnArgGroup) &&gn_arg_group,
     decltype(FnArgGroup) &&fn_arg_group);

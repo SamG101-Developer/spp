@@ -10,11 +10,11 @@ import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -25,11 +25,11 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::CasePatternVariantSingleIdentifierAst::CasePatternVariantSingleIdentifierAst(
   decltype(Conv) &&conv,
-  decltype(TokMut) &&tok_mut,
+  const lex::Token tok_mut,
   decltype(Name) &&name,
   decltype(Alias) &&alias) :
   Conv(std::move(conv)),
-  TokMut(std::move(tok_mut)),
+  TokMut(tok_mut),
   Name(std::move(name)),
   Alias(std::move(alias)) {
 }
@@ -38,7 +38,7 @@ spp::asts::CasePatternVariantSingleIdentifierAst::~CasePatternVariantSingleIdent
 
 auto spp::asts::CasePatternVariantSingleIdentifierAst::PosStart() const -> std::size_t {
   // Use the "mut" token, or the name if there is no "mut" (matches LocalVariableSingleIdentifierAst).
-  return TokMut ? TokMut->PosStart() : Name->PosStart();
+  return TokMut ? TokMut.PosStart() : Name->PosStart();
 }
 
 auto spp::asts::CasePatternVariantSingleIdentifierAst::PosEnd() const -> std::size_t {
@@ -49,7 +49,7 @@ auto spp::asts::CasePatternVariantSingleIdentifierAst::PosEnd() const -> std::si
 auto spp::asts::CasePatternVariantSingleIdentifierAst::Clone() const -> Unique<Ast> {
   auto a = MakeUnique<CasePatternVariantSingleIdentifierAst>(
     AstClone(Conv),
-    AstClone(TokMut),
+    TokMut,
     AstCloneShared(Name),
     AstClone(Alias));
   return a;
@@ -58,7 +58,7 @@ auto spp::asts::CasePatternVariantSingleIdentifierAst::Clone() const -> Unique<A
 auto spp::asts::CasePatternVariantSingleIdentifierAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(Conv);
-  SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
+  SPP_STRING_APPEND_RAW(TokMut.Text()).append(TokMut ? " " : "");
   SPP_STRING_APPEND(Name).append(Alias ? " " : "");
   SPP_STRING_APPEND(Alias);
   SPP_STRING_END;
@@ -77,7 +77,7 @@ auto spp::asts::CasePatternVariantSingleIdentifierAst::ConvToVar(
   // conventions are only relevant at the pattern matching site,
   // not the variable declaration site).
   auto var = MakeUnique<LocalVariableSingleIdentifierAst>(
-    AstClone(TokMut), AstCloneShared(Name), AstClone(Alias));
+    TokMut, AstCloneShared(Name), AstClone(Alias));
   var->Conv = AstClone(Conv);
   var->MarkFromCasePattern();
   return var;

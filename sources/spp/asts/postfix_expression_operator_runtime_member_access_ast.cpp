@@ -32,7 +32,6 @@ import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_early_return_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -79,17 +78,16 @@ auto spp::asts::UnboundPack(
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::PostfixExpressionOperatorRuntimeMemberAccessAst(
-  decltype(TokDot) &&tok_dot,
+  const lex::Token tok_dot,
   decltype(Name) name) :
-  TokDot(std::move(tok_dot)),
+  TokDot(tok_dot),
   Name(std::move(name)) {
   Source.OriginalExpr = nullptr;
   Source.Lowered = false;
 
   // A generated access ("tmp.x" from a destructure) has no "."
   // written, so it is placed on the name it accesses.
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokDot, lex::SppTokenType::TK_DOT, ".", this->Name != nullptr ? this->Name->PosStart() : 0);
+  TokDot = TokDot.Or(lex::SppTokenType::TK_DOT, Name != nullptr ? Name->PosStart() : 0);
 }
 
 spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::~PostfixExpressionOperatorRuntimeMemberAccessAst() = default
@@ -97,7 +95,7 @@ spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::~PostfixExpressionOp
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::PosStart() const -> std::size_t {
   // Use the "." token.
-  return TokDot->PosStart();
+  return TokDot.PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::PosEnd() const -> std::size_t {
@@ -108,7 +106,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::PosEnd() const 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
-    AstClone(TokDot),
+    TokDot,
     AstClone(Name));
   ast->Source.OriginalExpr = Source.OriginalExpr;
   ast->Source.Lowered = Source.Lowered;
@@ -117,7 +115,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Clone() const -
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokDot);
+  SPP_STRING_APPEND_RAW(TokDot.Text());
   SPP_STRING_APPEND(Name);
   SPP_STRING_END;
 }
@@ -133,7 +131,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Analyse(
     auto const *const lhs_sym = lhs_type != nullptr ? sm.CurrentScope->FindTypeSymbol(FromPtr(lhs_type)) : nullptr;
     RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
       lhs_type != nullptr and not (lhs_sym != nullptr and lhs_sym->IsZeroType()),
-      ERR_ARGS(*Lhs(), *TokDot, "type"));
+      ERR_ARGS(*Lhs(), TokDot, "type"));
   }
 
   if (ElementIndex().has_value()) { _CheckIndexAccess(sm, meta); }
@@ -158,7 +156,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexAcce
   // before the error reads it (a call's type is a fresh clone).
   if (not type_predicates::IsTypeCompTimeIndexable(lhs_ref, *sm.CurrentScope)) {
     const auto lhs_type = Lhs()->InferType(sm, meta);
-    Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs(), *lhs_type, *TokDot));
+    Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs(), *lhs_type, TokDot));
   }
 
   // An array of generic length has no bound here: as an open tuple, it is
@@ -172,7 +170,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexBoun
   const auto n = type_members::IndexBoundOf(type, *sm.CurrentScope);
   if (n.has_value() and *ElementIndex() >= *n) {
     const auto lhs_type = Lhs()->InferType(sm, meta);
-    Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs(), *lhs_type, *n, *TokDot));
+    Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs(), *lhs_type, *n, TokDot));
   }
 }
 
@@ -187,7 +185,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
     lhs_ident != nullptr and sm.CurrentScope->FindVarSymbol(FromPtr(lhs_ident)) == nullptr
       and sm.CurrentScope->FindNsSymbol(FromPtr(lhs_ident)) != nullptr,
-    ERR_ARGS(*Lhs(), *TokDot, "namespace"));
+    ERR_ARGS(*Lhs(), TokDot, "namespace"));
 
   const auto lhs_ref = Lhs()->InferTypeRef(sm, meta);
   if (lhs_ref.Symbol == nullptr) { Ice(*Lhs(), *sm.CurrentScope, "member access on a value whose type has no symbol"); }
@@ -239,7 +237,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   const auto runtime_members = member_lookup::MembersReachableBy(members, MemberAccessForm::Runtime);
   RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
     runtime_members.empty() and not members.empty(),
-    ERR_ARGS(*Name, *TokDot, "constant"));
+    ERR_ARGS(*Name, TokDot, "constant"));
 
   // A field's place depends on the real type, so it cannot be read through a "dyn" one; only methods can be called.
   if (via_dyn and not runtime_members.empty()) {

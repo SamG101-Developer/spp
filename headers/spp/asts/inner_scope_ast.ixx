@@ -4,11 +4,12 @@ module;
 export module spp.asts.inner_scope_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
+import spp.asts.site;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common_templated(InnerScopeAst);
-use(spp::asts, struct TokenAst);
 
 /// An inner scope for top level structure implementations
 /// (classes, functions, etc.). Bodies of expression asts, such
@@ -17,10 +18,10 @@ use(spp::asts, struct TokenAst);
 /// inference etc.
 SPP_EXP_CLS template <typename T>
 struct spp::asts::InnerScopeAst : Ast {
-  SPP_AST_KEY_FUNCTIONS(InnerScopeAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(InnerScopeAst);
 
   /// The "{" token that starts the inner scope.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The members in the inner scope. They are all the "T"
   /// type or a derived type, so different kinds of asts can
@@ -29,18 +30,18 @@ struct spp::asts::InnerScopeAst : Ast {
   Vec<T> Members;
 
   /// The "}" token that ends the inner scope.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   static auto NewEmpty() -> Unique<InnerScopeAst>;
 
   InnerScopeAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Members) &&members,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~InnerScopeAst() override;
 
-  SPP_ATTR_NODISCARD auto FinalMember() const -> Ast*;
+  SPP_ATTR_NODISCARD auto FinalMember() const -> Site;
 
 protected:
   InnerScopeAst();

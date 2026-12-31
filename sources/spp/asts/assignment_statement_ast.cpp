@@ -25,7 +25,6 @@ import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -66,15 +65,12 @@ SPP_MOD_BEGIN
 /// [CHECKED]
 spp::asts::AssignmentStatementAst::AssignmentStatementAst(
   decltype(Lhs) &&lhs,
-  decltype(TokAssign) &&tok_assign,
+  const lex::Token tok_assign,
   decltype(Rhs) &&rhs) :
   Lhs(std::move(lhs)),
-  TokAssign(std::move(tok_assign)),
+  TokAssign(tok_assign.Or(lex::SppTokenType::TK_ASSIGN)),
   Rhs(std::move(rhs)) {
   // Default the assignment token.
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokAssign, SppTokenType::TK_ASSIGN, "=");
 }
 
 /// [CHECKED]
@@ -97,7 +93,7 @@ auto spp::asts::AssignmentStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<AssignmentStatementAst>(
     AstCloneVec(Lhs),
-    AstClone(TokAssign),
+    TokAssign,
     AstCloneVec(Rhs));
 }
 
@@ -106,7 +102,7 @@ auto spp::asts::AssignmentStatementAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_EXTEND(Lhs, ", ");
   SPP_STRING_APPEND_RAW(" ");
-  SPP_STRING_APPEND(TokAssign);
+  SPP_STRING_APPEND_RAW(TokAssign.Text());
   SPP_STRING_APPEND_RAW(" ");
   SPP_STRING_EXTEND(Rhs, ", ");
   SPP_STRING_END;
@@ -231,16 +227,16 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetWritable(
     auto const &state = memory_state::StateOf(*sm.CurrentScope, lhs_sym);
     RaiseIf<SppInvalidMutationError>(
       not(lhs_sym.MemInfo->AstBorrowed or lhs_sym.IsMutable),
-      ERR_ARGS(*lhs_sym.Name, *TokAssign, *state.AstInitialization, "immutable outer sym"));
+      ERR_ARGS(*lhs_sym.Name, TokAssign, state.AstInitialization, "immutable outer sym"));
     RaiseIf<SppInvalidMutationError>(
       lhs_sym.TypeRefIn(*sm.CurrentScope).Conv == ConventionTag::REF,
-      ERR_ARGS(*lhs_sym.Name, *TokAssign, *state.AstInitialization, "immutable borrow"));
+      ERR_ARGS(*lhs_sym.Name, TokAssign, state.AstInitialization, "immutable borrow"));
   }
 
   // One through a value worked out ("v[i].a = z") must not reach it by an
   // immutable borrow.
   if (const auto root = ComputedRoot(*Lhs[i]); root.has_value()) {
-    common_errors::RequireNotRefBorrow(root->InferTypeRef(sm, meta), lhs_expr, *TokAssign);
+    common_errors::RequireNotRefBorrow(root->InferTypeRef(sm, meta), lhs_expr, TokAssign);
   }
 
   // Dereference assignment (ie "x@ = y") writes through a borrow, so the borrow
@@ -249,7 +245,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetWritable(
     const auto borrow_ref = lhs_expr.To<PostfixExpressionAst>()->Lhs->InferTypeRef(sm, meta);
     RaiseIf<SppInvalidMutationError>(
       borrow_ref.IsBorrowed() and borrow_ref.Conv != ConventionTag::MUT,
-      ERR_ARGS(lhs_expr, *TokAssign, lhs_expr, "immutable borrow"));
+      ERR_ARGS(lhs_expr, TokAssign, lhs_expr, "immutable borrow"));
   }
 }
 
@@ -267,7 +263,7 @@ auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
   // Partially validate the memory of the right-hand-side expression, if it is
   // an attribute being set.
   mem_utils::ValidateSymbolMemory(
-    rhs_expr, *TokAssign, sm, meta,
+    rhs_expr, TokAssign, sm, meta,
     {.CheckMove = regions::IsAttr(*Lhs[i], sm), .CheckPartialMove = false, .MarkMoves = false});
 
   // The value holds what it borrows until the target takes it.
@@ -276,7 +272,7 @@ auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
   meta.Value = held.get();
   rhs_expr.CheckMemory(sm, meta);
   mem_utils::MoveIntoBuild(
-    rhs_expr, *TokAssign, sm, meta,
+    rhs_expr, TokAssign, sm, meta,
     {.Dest = mem_utils::MoveDest::kStaysInFrame});
   mem_utils::PassLoans(rhs_expr, sm, meta);
   return held;
@@ -311,7 +307,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
   // part still holds is dropped before it is written over.
   if (is_attr) {
     mem_utils::ValidateSymbolMemory(
-      lhs_expr, *TokAssign, sm, meta,
+      lhs_expr, TokAssign, sm, meta,
       {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false, .IsPlaceWritten = true});
     old = drop_utils::OwnedBeforeWrite(FromPtr(lhs_sym), lhs_expr, sm, meta);
 
@@ -347,8 +343,8 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
     RaiseIf<SppInvalidMutationError>(
       not lhs_sym->IsMutable and not never_given,
       ERR_ARGS(
-        *lhs_sym->Name, *TokAssign,
-        *(state.AstInitialization != nullptr ? state.AstInitialization : state.AstMoved), "immutable sym"));
+        *lhs_sym->Name, TokAssign,
+        state.AstInitialization != nullptr ? state.AstInitialization : state.AstMoved, "immutable sym"));
 
     old = drop_utils::OwnedOnPath(*lhs_sym, state, *sm.CurrentScope, *this, sm, meta);
     state.InitializedBy(*this);

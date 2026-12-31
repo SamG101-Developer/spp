@@ -10,7 +10,6 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_resolution;
 import spp.asts.generic_argument_group_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -33,9 +32,9 @@ auto spp::asts::GenericParameterTypeConstraintsAst::NewEmpty() -> Unique<Generic
 }
 
 spp::asts::GenericParameterTypeConstraintsAst::GenericParameterTypeConstraintsAst(
-  decltype(TokColon) &&tok_colon,
+  const lex::Token tok_colon,
   Vec<Unique<TypeAst>> &&constraints) :
-  TokColon(std::move(tok_colon)) {
+  TokColon(tok_colon) {
   for (auto &&constraint : std::move(constraints)) {
     // Todo: tidy this up (simple assignment preferably).
     this->Constraints.emplace_back(Shared(std::move(constraint)));
@@ -46,24 +45,24 @@ spp::asts::GenericParameterTypeConstraintsAst::~GenericParameterTypeConstraintsA
 
 auto spp::asts::GenericParameterTypeConstraintsAst::PosStart() const -> std::size_t {
   // Use the ":" token.
-  return TokColon != nullptr ? TokColon->PosStart() : Constraints.empty() ? 0 : Constraints.front()->PosStart();
+  return TokColon != nullptr ? TokColon.PosStart() : Constraints.empty() ? 0 : Constraints.front()->PosStart();
 }
 
 auto spp::asts::GenericParameterTypeConstraintsAst::PosEnd() const -> std::size_t {
   // Use the last constraint.
-  return not Constraints.empty() ? Constraints.back()->PosEnd() : TokColon != nullptr ? TokColon->PosEnd() : 0;
+  return not Constraints.empty() ? Constraints.back()->PosEnd() : TokColon != nullptr ? TokColon.PosEnd() : 0;
 }
 
 auto spp::asts::GenericParameterTypeConstraintsAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<GenericParameterTypeConstraintsAst>(
-    AstClone(TokColon),
+    TokColon,
     AstCloneVec(Constraints));
 }
 
 auto spp::asts::GenericParameterTypeConstraintsAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokColon);
+  SPP_STRING_APPEND_RAW(TokColon.Text());
   SPP_STRING_EXTEND(Constraints, " and ");
   SPP_STRING_END;
 }

@@ -15,7 +15,6 @@ import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_resolution;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_operator_ast;
 import spp.asts.type_postfix_expression_operator_nested_type_ast;

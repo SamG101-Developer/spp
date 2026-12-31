@@ -15,7 +15,6 @@ import spp.asts.generic_argument_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -96,32 +95,32 @@ auto spp::asts::GenericArgumentGroupAst::FromParams(
 }
 
 spp::asts::GenericArgumentGroupAst::GenericArgumentGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Args) &&args,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Args(std::move(args)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::GenericArgumentGroupAst::~GenericArgumentGroupAst() = default;
 
 auto spp::asts::GenericArgumentGroupAst::PosStart() const -> std::size_t {
   // Use the "[" token.
-  return TokL != nullptr ? TokL->PosStart() : Args.empty() ? 0 : Args.front()->PosStart();
+  return TokL != nullptr ? TokL.PosStart() : Args.empty() ? 0 : Args.front()->PosStart();
 }
 
 auto spp::asts::GenericArgumentGroupAst::PosEnd() const -> std::size_t {
   // Use the "]" token.
-  return TokR != nullptr ? TokR->PosEnd() : Args.empty() ? 0 : Args.back()->PosEnd();
+  return TokR != nullptr ? TokR.PosEnd() : Args.empty() ? 0 : Args.back()->PosEnd();
 }
 
 auto spp::asts::GenericArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<GenericArgumentGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Args),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::GenericArgumentGroupAst::ToString() const -> Str {

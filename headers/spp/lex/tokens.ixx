@@ -7,9 +7,12 @@ import std;
 
 use(spp::lex, enum class SppTokenType);
 use(spp::lex, struct RawToken);
+use(spp::lex, class Token);
+use(spp::lex, struct Lexeme);
 
 namespace spp::lex {
-  SPP_EXP_FUN auto TokToString(SppTokenType token) noexcept -> Str;
+  /// How a kind is spelled in source; empty for one with no spelling of its own (a name, a literal).
+  SPP_EXP_FUN constexpr auto TokToString(SppTokenType token) noexcept -> StrView;
 
   /// The binary operator a spelling is ("+", "<=", "and"), among those a compile-time expression can be: arithmetic,
   /// bitwise, comparisons, "and"/"or". Spelled as "TokToString" spells them.
@@ -21,11 +24,13 @@ namespace spp::lex {
 
 // TODO: Rename all constants to kConstant format.
 
-/// The kinds of token: what the lexer makes of the source, and what a TokenAst
+/// The kinds of token: what the lexer makes of the source, and what a "Token"
 /// is. Two spellings have a second kind that only the parser gives, by where it
 /// finds them: TK_BORROW ("&") and TK_VERTICAL_BAR ("|"). The lexer takes the
 /// first kind of a spelling here.
 SPP_EXP_CLS enum class spp::lex::SppTokenType {
+  SP_NO_TOK, ///< No token: what an absent "Token" is.
+
   LX_CHAR,
   LX_STRING,
   LX_NUMBER,
@@ -120,8 +125,7 @@ SPP_EXP_CLS enum class spp::lex::SppTokenType {
 
   SP_UNKNOWN, ///< Text that is no token.
   SP_UNCLOSED, ///< The quote opening a string or character that is never closed.
-  SP_EOF,
-  SP_NO_TOK
+  SP_EOF
 };
 
 /// A token as written: its kind, and where its text is in the source, in bytes.
@@ -135,9 +139,8 @@ SPP_EXP_CLS struct spp::lex::RawToken {
   std::uint32_t Length;
 };
 
-/// Convert a token into string (reverse lexer).
-SPP_EXP_FUN auto spp::lex::TokToString(
-  const SppTokenType token) noexcept -> Str {
+SPP_EXP_FUN constexpr auto spp::lex::TokToString(
+  const SppTokenType token) noexcept -> StrView {
   switch (token) {
     case SppTokenType::KW_CLS: return "cls";
     case SppTokenType::KW_FUN: return "fun";
@@ -226,6 +229,107 @@ SPP_EXP_FUN auto spp::lex::TokToString(
     default: return "";
   }
 }
+
+/// A fixed token ("fun", "=", "[") inside an ast: its kind, and where it is.
+/// Its text is its kind's spelling. Absent by default, which "nullptr" also
+/// means, so an optional token reads as a null pointer does.
+SPP_EXP_CLS class spp::lex::Token {
+public:
+  constexpr Token() noexcept = default;
+
+  constexpr Token(std::nullptr_t) noexcept {
+  }
+
+  /// A token the compiler makes up, at the position of what it is made for.
+  constexpr explicit Token(const SppTokenType kind, const std::size_t pos = 0) noexcept :
+    _Bits(static_cast<std::uint64_t>(pos) << kPosShift | static_cast<std::uint64_t>(kind)) {
+  }
+
+  /// A token that is in the source.
+  static constexpr auto Written(const SppTokenType kind, const std::size_t pos) noexcept -> Token {
+    auto token = Token(kind, pos);
+    token._Bits |= kWrittenBit;
+    return token;
+  }
+
+  SPP_ATTR_NODISCARD constexpr auto Kind() const noexcept -> SppTokenType {
+    return static_cast<SppTokenType>(_Bits & kKindMask);
+  }
+
+  SPP_ATTR_NODISCARD constexpr auto IsWritten() const noexcept -> bool {
+    return (_Bits & kWrittenBit) != 0;
+  }
+
+  SPP_ATTR_NODISCARD constexpr auto PosStart() const noexcept -> std::size_t {
+    return static_cast<std::size_t>(_Bits >> kPosShift);
+  }
+
+  SPP_ATTR_NODISCARD constexpr auto PosEnd() const noexcept -> std::size_t {
+    return PosStart() + Text().length();
+  }
+
+  SPP_ATTR_NODISCARD constexpr auto Text() const noexcept -> StrView {
+    return TokToString(Kind());
+  }
+
+  /// This token, or one of "kind" made up for it, at "pos", if it is absent.
+  SPP_ATTR_NODISCARD constexpr auto Or(const SppTokenType kind, const std::size_t pos = 0) const noexcept -> Token {
+    return *this ? *this : Token(kind, pos);
+  }
+
+  constexpr explicit operator bool() const noexcept {
+    return Kind() != SppTokenType::SP_NO_TOK;
+  }
+
+  constexpr auto operator==(std::nullptr_t) const noexcept -> bool {
+    return Kind() == SppTokenType::SP_NO_TOK;
+  }
+
+private:
+  // The kind is the low 7 bits, then whether it is written, then the position.
+  // Packed by hand, as MSVC does not pack bit-fields of different types.
+  static constexpr auto kKindMask = std::uint64_t{0x7f};
+  static constexpr auto kWrittenBit = std::uint64_t{0x80};
+  static constexpr auto kPosShift = 8;
+  static_assert(static_cast<std::uint64_t>(SppTokenType::SP_EOF) <= kKindMask, "SP_EOF is the last kind");
+
+  std::uint64_t _Bits = 0;
+};
+
+static_assert(sizeof(spp::lex::Token) == 8);
+
+/// A token whose text is its own (a name, a number, a string): the text, and
+/// where it is. The text is a view into the file's, so only the parser holds
+/// one. Absent as a "Token" is.
+SPP_EXP_CLS struct spp::lex::Lexeme {
+  std::size_t Pos = 0;
+  StrView Text;
+
+  constexpr Lexeme() noexcept = default;
+
+  constexpr Lexeme(std::nullptr_t) noexcept {
+  }
+
+  constexpr Lexeme(const std::size_t pos, const StrView text) noexcept :
+    Pos(pos), Text(text) {
+  }
+
+  SPP_ATTR_NODISCARD constexpr auto PosStart() const noexcept -> std::size_t {
+    return Pos;
+  }
+
+  SPP_ATTR_NODISCARD constexpr auto PosEnd() const noexcept -> std::size_t {
+    return Pos + Text.length();
+  }
+
+  constexpr explicit operator bool() const noexcept {
+    return not Text.empty();
+  }
+
+  constexpr auto operator==(std::nullptr_t) const noexcept -> bool {
+    return Text.empty();
+  }
+};
 
 SPP_EXP_FUN auto spp::lex::BinaryOperatorOf(
   const StrView spelling) -> Opt<SppTokenType> {

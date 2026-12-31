@@ -24,7 +24,6 @@ import spp.asts.loop_iterable_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
@@ -40,24 +39,17 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::GenWithExpressionAst::GenWithExpressionAst(
-  decltype(TokGen) &&tok_gen,
-  decltype(TokWith) &&tok_with,
+  const lex::Token tok_gen,
   decltype(Expr) &&expr) :
-  TokGen(std::move(tok_gen)),
-  TokWith(std::move(tok_with)),
+  TokGen(tok_gen.Or(lex::SppTokenType::KW_GEN)),
   Expr(std::move(expr)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokGen, SppTokenType::KW_GEN, "gen");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokWith, SppTokenType::KW_WITH, "with");
 }
 
 spp::asts::GenWithExpressionAst::~GenWithExpressionAst() = default;
 
 auto spp::asts::GenWithExpressionAst::PosStart() const -> std::size_t {
   // Use the "gen" token.
-  return TokGen->PosStart();
+  return TokGen.PosStart();
 }
 
 auto spp::asts::GenWithExpressionAst::PosEnd() const -> std::size_t {
@@ -68,15 +60,14 @@ auto spp::asts::GenWithExpressionAst::PosEnd() const -> std::size_t {
 auto spp::asts::GenWithExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<GenWithExpressionAst>(
-    AstClone(TokGen),
-    AstClone(TokWith),
+    TokGen,
     AstClone(Expr));
 }
 
 auto spp::asts::GenWithExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokGen).append(" ");
-  SPP_STRING_APPEND(TokWith).append(" ");
+  SPP_STRING_APPEND_RAW(TokGen.Text()).append(" ");
+  SPP_STRING_APPEND_RAW("with ");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }
@@ -93,7 +84,7 @@ auto spp::asts::GenWithExpressionAst::Analyse(
   const auto function_flavour = meta.EnclosingFnFlavour;
   RaiseIf<SppFunctionSubroutineContainsGenExpressionError>(
     meta.EnclosingFnKind != meta::FnKind::kCoroutine,
-    ERR_ARGS(*function_flavour, *TokGen));
+    ERR_ARGS(function_flavour, TokGen));
 
   // Desugar the standard "gen with <Expr>" into the expanded
   // "loop _tmp in <Expr> { gen _tmp }". This keeps all "gen"
@@ -109,7 +100,7 @@ auto spp::asts::GenWithExpressionAst::Analyse(
   auto loop_body = InnerScopeExpressionAst::NewEmpty();
   loop_body->Members.emplace_back(std::move(gen_expression));
   const auto loop = MakeShared<LoopIterableExpressionAst>(
-    nullptr, std::move(temp_var), nullptr, AstClone(Expr), std::move(loop_body), nullptr);
+    nullptr, std::move(temp_var), AstClone(Expr), std::move(loop_body), nullptr);
 
   // Analyse the desugared loop. The inner "gen" populates the
   // enclosing coroutine's return type (for closures) and

@@ -54,8 +54,8 @@ SPP_MOD_BEGIN
 spp::analyse::utils::regions::PlaceAt::PlaceAt() = default;
 
 spp::analyse::utils::regions::PlaceAt::PlaceAt(
-  Ast const &site, Opt<Place> of) :
-  Site(&site), Of(std::move(of)) {
+  const asts::Site site, Opt<Place> of) :
+  Site(site), Of(std::move(of)) {
 }
 
 spp::analyse::utils::regions::PlaceAt::PlaceAt(

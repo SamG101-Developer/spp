@@ -27,7 +27,6 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_implementation_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -49,16 +48,15 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::SupPrototypeFunctionsAst::SupPrototypeFunctionsAst(
   decltype(Annotations) &&annotations,
-  decltype(TokSup) &&tok_sup,
+  const lex::Token tok_sup,
   decltype(GnParamGroup) &&generic_param_group,
   decltype(Name) name,
   decltype(Impl) &&impl) :
   Annotations(std::move(annotations)),
-  TokSup(std::move(tok_sup)),
+  TokSup(tok_sup.Or(lex::SppTokenType::KW_SUP)),
   GnParamGroup(std::move(generic_param_group)),
   Name(std::move(name)),
   Impl(std::move(impl)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokSup, lex::SppTokenType::KW_SUP, "sup");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
 }
@@ -67,23 +65,12 @@ spp::asts::SupPrototypeFunctionsAst::~SupPrototypeFunctionsAst() = default;
 
 auto spp::asts::SupPrototypeFunctionsAst::PosStart() const -> std::size_t {
   // Use the "sup" token.
-  return TokSup->PosStart();
+  return TokSup.PosStart();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::PosEnd() const -> std::size_t {
   // Use the name.
   return Name->PosEnd();
-}
-
-auto spp::asts::SupPrototypeFunctionsAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokSup).append(" ");
-  SPP_STRING_APPEND(GnParamGroup).append(GnParamGroup->Params.empty() ? "" : " ");
-  SPP_STRING_APPEND(Name).append(" ");
-  SPP_STRING_APPEND(Impl);
-  SPP_STRING_END;
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::PreProcess(

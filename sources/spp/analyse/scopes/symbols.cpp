@@ -1015,7 +1015,7 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
   auto qualified_name = records_id ? AstCloneShared(Name) : shared_cast<TypeAst>(Name);
   for (auto const *const ns : LinkedScope->Parent->NsPath() | genex::views::reverse) {
     auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->Val);
-    auto ns_op = MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(std::move(ns_name), nullptr);
+    auto ns_op = MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(std::move(ns_name));
     qualified_name = MakeShared<TypeUnaryExpressionAst>(std::move(ns_op), std::move(qualified_name));
   }
 

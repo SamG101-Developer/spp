@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.memory_state;
 import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.regions;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
@@ -42,11 +43,11 @@ namespace spp::analyse::utils::memory_state {
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryState {
   /// The ast that initialised this value (the site). Moving the value clears
   /// it, so the initialisation and moved state are mutually exclusive.
-  Ast const *AstInitialization = nullptr;
+  asts::Site AstInitialization;
 
   /// The ast that moved this value (the site). Initialising the value clears
   /// it, so the moved and initialisation state are mutually exclusive.
-  Ast const *AstMoved = nullptr;
+  asts::Site AstMoved;
 
   /// The value is held on some of the paths that met and not on others, such as
   /// being initialised on one, and moved or never given a value on another.
@@ -75,15 +76,15 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryState {
   /// Where the value was last given, kept when it is moved (unlike the field
   /// "AstInitialization"), allowing a use-after-move error can point at it. A
   /// declaration without a value sets it to the name.
-  Ast const *AstLastInitialization = nullptr;
+  asts::Site AstLastInitialization;
 
   /// Set the initialisation marker, reset the moved marker, clear the partial
   /// move list, and mark the value given.
-  auto InitializedBy(Ast const &ast) -> void;
+  auto InitializedBy(asts::Site by) -> void;
 
   /// Set the moved marker, reset the initialisation marker. A whole move also
   /// takes every part, so the partial moves go.
-  auto MovedBy(Ast const &ast) -> void;
+  auto MovedBy(asts::Site by) -> void;
 
   /// Record "part" taken off the value on this path (a partial move); any
   /// maybe-taken part inside it is settled.
@@ -128,7 +129,7 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::ScopeSnapshot {
 /// loans of the scopes it leaves released.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopEdge {
   asts::LoopControlFlowStatementAst *Stmt = nullptr;
-  Ast const *At = nullptr;
+  asts::Site At;
   ScopeSnapshot State;
 };
 
@@ -192,17 +193,17 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::FlowState {
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::HeldValue {
   /// What a "let" declares: the binding itself holds the value's loans, as
   /// nothing can name it yet.
-  static auto Of(Scope const &scope, VariableSymbol *binding, Ast const &into) -> HeldValue;
+  static auto Of(Scope const &scope, VariableSymbol *binding, asts::Site into) -> HeldValue;
 
   /// What an assignment gives "target": the "whole" of it, which holds its old
   /// loans until then, or a part.
-  static auto For(Scope const &scope, VariableSymbol const *target, bool whole, Ast const &into) -> HeldValue;
+  static auto For(Scope const &scope, VariableSymbol const *target, bool whole, asts::Site into) -> HeldValue;
 
   /// What an "exit" gives its loop, whose value goes into "outer".
-  static auto Inside(Scope const &scope, HeldValue const *outer, Ast const &at) -> HeldValue;
+  static auto Inside(Scope const &scope, HeldValue const *outer, asts::Site at) -> HeldValue;
 
   /// What a "ret" returns: it may not hold a loan of the frame it leaves.
-  static auto Leaving(Scope const &scope, Ast const &into) -> HeldValue;
+  static auto Leaving(Scope const &scope, asts::Site into) -> HeldValue;
 
   ~HeldValue();
   HeldValue(HeldValue const &) = delete;
@@ -215,7 +216,7 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::HeldValue {
   VariableSymbol *Holder;
 
   /// Where the value goes, for errors.
-  Ast const *Into;
+  asts::Site Into;
 
   /// What it is given to in place of another value, whose loans end then.
   VariableSymbol const *Replaces = nullptr;
@@ -225,7 +226,7 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::HeldValue {
 
 private:
   HeldValue(
-    Scope const &scope, VariableSymbol *holder, bool hidden, Ast const &into, VariableSymbol const *replaces,
+    Scope const &scope, VariableSymbol *holder, bool hidden, asts::Site into, VariableSymbol const *replaces,
     bool leaves);
 
   FlowState *_Flow;
@@ -268,8 +269,8 @@ namespace spp::analyse::utils::memory_state {
   /// "maybe" naming both paths. Nothing is raised here: a later
   /// use of the symbol throws an error.
   SPP_EXP_FUN auto Join(
-    MemoryState &into, MemoryState const &other, Opt<Ast&> into_path,
-    Opt<Ast&> other_path) -> void;
+    MemoryState &into, MemoryState const &other, asts::Site into_path,
+    asts::Site other_path) -> void;
 
   /// The states of "sym" on the paths that meet, joined into the
   /// first ("Join"), each given with its path. A value fully taken
@@ -279,7 +280,7 @@ namespace spp::analyse::utils::memory_state {
   /// written back after the join is put back, not written into a
   /// moved value. "scope" is where the symbol's type resolves.
   SPP_EXP_FUN auto JoinAll(
-    Vec<Pair<MemoryState, Ast*>> paths, VariableSymbol const &sym,
+    Vec<Pair<MemoryState, asts::Site>> paths, VariableSymbol const &sym,
     Scope const &scope) -> MemoryState;
 
   /// Whether two states of a symbol agree on everything a later

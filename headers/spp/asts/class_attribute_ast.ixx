@@ -15,13 +15,12 @@ use_common(ClassAttributeAst);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// An attribute of a class. It is defined on the class
 /// prototype ast, and is used to add "state" to a type.
 SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mixins::VisibilityAst {
-  SPP_AST_KEY_FUNCTIONS(ClassAttributeAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(ClassAttributeAst);
 
   /// The annotations applied to this attribute. Typically,
   /// access modifiers in this context.
@@ -30,9 +29,6 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   /// The name used to refer to the attribute on the class,
   /// which must be unique to the class.
   Shared<IdentifierAst> Name;
-
-  /// The ":" token separating the name from the type.
-  Unique<TokenAst> TokColon;
 
   /// The type the attribute holds, which must be specified.
   utils::DeclaredType Type;
@@ -47,7 +43,6 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   ClassAttributeAst(
     decltype(Annotations) &&annotations,
     decltype(Name) &&name,
-    decltype(TokColon) &&tok_colon,
     Shared<TypeAst> type,
     decltype(DefaultVal) &&default_val);
 

@@ -6,26 +6,26 @@ import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.statement_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(RetStatementAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::RetStatementAst final : StatementAst {
   SPP_AST_KEY_FUNCTIONS(RetStatementAst);
 
   /// The "ret" token that starts this statement.
-  Unique<TokenAst> TokRet;
+  lex::Token TokRet;
 
   /// The optional value being returned from the function.
   Unique<ExpressionAst> Expr;
 
   RetStatementAst(
-    decltype(TokRet) &&tok_ret,
+    lex::Token tok_ret,
     decltype(Expr) &&val);
 
   ~RetStatementAst() override;

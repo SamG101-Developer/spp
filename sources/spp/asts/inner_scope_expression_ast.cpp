@@ -26,7 +26,6 @@ import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.ret_statement_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -71,34 +70,32 @@ auto spp::asts::InnerScopeExpressionAst::NewEmpty() -> Unique<InnerScopeExpressi
 }
 
 spp::asts::InnerScopeExpressionAst::InnerScopeExpressionAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Members) &&members,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l.Or(lex::SppTokenType::TK_LEFT_CURLY_BRACE)),
   Members(std::move(members)),
-  TokR(std::move(tok_r)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_CURLY_BRACE, "{");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_CURLY_BRACE, "}");
+  TokR(tok_r.Or(lex::SppTokenType::TK_RIGHT_CURLY_BRACE)) {
 }
 
 spp::asts::InnerScopeExpressionAst::~InnerScopeExpressionAst() = default;
 
 auto spp::asts::InnerScopeExpressionAst::PosStart() const -> std::size_t {
   // Use the "{" token.
-  return TokL != nullptr ? TokL->PosStart() : Members.empty() ? 0 : Members.front()->PosStart();
+  return TokL != nullptr ? TokL.PosStart() : Members.empty() ? 0 : Members.front()->PosStart();
 }
 
 auto spp::asts::InnerScopeExpressionAst::PosEnd() const -> std::size_t {
   // Use the "}" token.
-  return TokR != nullptr ? TokR->PosEnd() : Members.empty() ? 0 : Members.back()->PosEnd();
+  return TokR != nullptr ? TokR.PosEnd() : Members.empty() ? 0 : Members.back()->PosEnd();
 }
 
 auto spp::asts::InnerScopeExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<InnerScopeExpressionAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Members),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::InnerScopeExpressionAst::ToString() const -> Str {
@@ -197,9 +194,9 @@ auto spp::asts::InnerScopeExpressionAst::CheckMemory(
   // still owned at the closing brace even though it had just
   // been returned.
   if (not Members.empty() and not DiscardsFinalMember() and not meta.Facts->Discarded.Has(*this)) {
-    if (const auto expr_member = FinalMember()->template To<ExpressionAst>(); expr_member != nullptr) {
-      const auto move = meta.Value != nullptr ? meta.Value->Into : static_cast<Ast const*>(TokR.get());
-      mem_utils::ValidateSymbolMemory(*expr_member, *move, sm, meta);
+    if (const auto expr_member = Members.back()->To<ExpressionAst>(); expr_member != nullptr) {
+      const auto move = meta.Value != nullptr ? meta.Value->Into : Site(TokR);
+      mem_utils::ValidateSymbolMemory(*expr_member, move, sm, meta);
       mem_utils::PassLoans(*expr_member, sm, meta);
     }
   }
@@ -208,7 +205,7 @@ auto spp::asts::InnerScopeExpressionAst::CheckMemory(
   // after the members, so a value the last statement took is gone.
   if (not Diverges(sm, meta)) {
     drops.End = drop_utils::EndRegion(
-      *sm.CurrentScope, TokR != nullptr ? *static_cast<Ast const*>(TokR.get()) : *this, sm, meta);
+      *sm.CurrentScope, TokR != nullptr ? Site(TokR) : Site(*this), sm, meta);
   }
 
   meta.Facts->Blocks.Set(*this, std::move(drops));
@@ -347,8 +344,9 @@ auto spp::asts::InnerScopeExpressionAst::Diverges(
   return genex::any_of(Members, [&](auto const &m) { return m->Diverges(tm, meta); });
 }
 
-auto spp::asts::InnerScopeExpressionAst::FinalMember() const -> Ast* {
-  return Members.empty() ? TokR->To<Ast>() : Members.back()->template To<Ast>();
+auto spp::asts::InnerScopeExpressionAst::FinalMember() const -> Site {
+  if (not Members.empty()) { return Site(Members.back()->template To<Ast>()); }
+  return TokR != nullptr ? Site(TokR) : Site();
 }
 
 SPP_MOD_END

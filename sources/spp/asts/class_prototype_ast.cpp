@@ -27,7 +27,6 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -83,28 +82,26 @@ auto spp::asts::MakeExtendsSup(
   // The block itself, with its tokens at the argument too.
   return MakeUnique<SupPrototypeExtensionAst>(
     decltype(SupPrototypeExtensionAst::Annotations)(),
-    TokenAst::NewEmpty(lex::SppTokenType::KW_SUP, "sup", pos),
+    lex::Token(lex::SppTokenType::KW_SUP, pos),
     cls.GnParamGroup->OptionalToRequired(), std::move(name),
-    TokenAst::NewEmpty(lex::SppTokenType::KW_EXT, "ext", pos),
     AstCloneShared(arg.TypeVal), nullptr);
 }
 
 SPP_MOD_BEGIN
 spp::asts::ClassPrototypeAst::ClassPrototypeAst(
   decltype(Annotations) &&annotations,
-  decltype(TokCls) &&tok_cls,
+  const lex::Token tok_cls,
   decltype(Name) name,
   decltype(GnParamGroup) &&generic_param_group,
   decltype(Impl) &&impl) :
   Annotations(std::move(annotations)),
-  TokCls(std::move(tok_cls)),
+  TokCls(tok_cls.Or(lex::SppTokenType::KW_CLS)),
   ZeroTypeAnnotation(nullptr),
   FfiAnnotation(nullptr),
   ConvAnnotation(nullptr),
   Name(std::move(name)),
   GnParamGroup(std::move(generic_param_group)),
   Impl(std::move(impl)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokCls, lex::SppTokenType::KW_CLS, "cls");
   SPP_SET_AST_TO_DEFAULT_SHARED_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
 }
@@ -113,7 +110,7 @@ spp::asts::ClassPrototypeAst::~ClassPrototypeAst() = default;
 
 auto spp::asts::ClassPrototypeAst::PosStart() const -> std::size_t {
   // Use the "cls" token.
-  return TokCls->PosStart();
+  return TokCls.PosStart();
 }
 
 auto spp::asts::ClassPrototypeAst::PosEnd() const -> std::size_t {
@@ -124,23 +121,12 @@ auto spp::asts::ClassPrototypeAst::PosEnd() const -> std::size_t {
 auto spp::asts::ClassPrototypeAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<ClassPrototypeAst>(
     decltype(Annotations)(),
-    AstClone(TokCls),
+    TokCls,
     AstClone(Name),
     AstClone(GnParamGroup),
     AstClone(Impl));
   ast->FfiAnnotation = FfiAnnotation;
   return ast;
-}
-
-auto spp::asts::ClassPrototypeAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokCls).append(" ");
-  SPP_STRING_APPEND(Name);
-  SPP_STRING_APPEND(GnParamGroup).append(" ");
-  SPP_STRING_APPEND(Impl);
-  SPP_STRING_END;
 }
 
 auto spp::asts::ClassPrototypeAst::PreProcess(

@@ -25,15 +25,9 @@ rule body matters on the case side, where the plain rule is itself two conventio
 `test_ast_case_pattern_variant_destructure_object.cpp`. Verified after the split: `std` still builds and runs, the
 object forms parse, and the four invalid forms are rejected.
 
-**Multi-token operators name the whole operator, deliberately.** `::` is two raw `TK_COLON`s, `==` two
-`TK_EQUALS_TO`s, `..` two periods - `ParseTokenDoubleColon` etc. call `ParseTokenRaw(raw, mapped)` once per raw
-token, both times under the *whole* operator's `SppTokenType`. So a failure on the second half records
-`TK_DOUBLE_COLON`, and the message can read `Expected '::'` at a position just after a `:` the author already typed.
-
-That was changed once (a `TokenWantedHere(raw, mapped)` mapping the raw punctuation token to the `SppTokenType`
-spelling that single character) and **The maintainer reverted it on 2026-09-07** - "go back to allowing :: after : in the error".
-Naming the whole operator is the wanted behaviour: at the position where the operator is missing entirely it is the
-useful thing to print, and that is the common case. Do not re-fix this.
+**An error names the whole operator, deliberately.** The maintainer chose that on 2026-09-07 ("go back to allowing ::
+after : in the error"), when `::` was two tokens. Since the lexer rework (2026-12-31) an operator is one token, so it
+can no longer be expected halfway through.
 
 Note `TokenTypeForMessage` in `parser_error_builder.ixx` must stay in the *named* `spp::parse::errors` namespace, not
 an anonymous one: `SyntacticErrorBuilder::Raise` is an exported template, and gcc rejects a module exposing a TU-local

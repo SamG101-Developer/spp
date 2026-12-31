@@ -28,7 +28,6 @@ import spp.asts.function_parameter_group_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -51,13 +50,13 @@ auto spp::analyse::utils::default_values::CallOfClosure(
   Unique<asts::ExpressionAst> &&body, Shared<asts::TypeAst> type) -> Unique<asts::ExpressionAst> {
   using namespace spp::asts;
   const auto bar = [pos = body->PosStart()] {
-    return TokenAst::NewEmpty(lex::SppTokenType::TK_VERTICAL_BAR, "|", pos);
+    return lex::Token(lex::SppTokenType::TK_VERTICAL_BAR, pos);
   };
   auto params = MakeUnique<FunctionParameterGroupAst>(
     nullptr, Vec<Unique<FunctionParameterAst>>(), nullptr);
   auto closure = MakeUnique<ClosureExpressionAst>(
     nullptr, MakeUnique<ClosureExpressionParameterAndCaptureGroupAst>(bar(), std::move(params), nullptr, bar()),
-    nullptr, std::move(type), std::move(body));
+    std::move(type), std::move(body));
   return MakeUnique<PostfixExpressionAst>(
     std::move(closure), MakeUnique<PostfixExpressionOperatorFunctionCallAst>(nullptr, nullptr, nullptr));
 }

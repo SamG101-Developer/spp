@@ -26,7 +26,7 @@ import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -47,36 +47,35 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::RetStatementAst::RetStatementAst(
-  decltype(TokRet) &&tok_ret,
+  const lex::Token tok_ret,
   decltype(Expr) &&val) :
-  TokRet(std::move(tok_ret)),
+  TokRet(tok_ret.Or(lex::SppTokenType::KW_RET, val ? val->PosStart() : 0)),
   Expr(std::move(val)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokRet, lex::SppTokenType::KW_RET, "ret", Expr ? Expr->PosStart() : 0);
 }
 
 spp::asts::RetStatementAst::~RetStatementAst() = default;
 
 auto spp::asts::RetStatementAst::PosStart() const -> std::size_t {
   // Use the "ret" token.
-  return TokRet->PosStart();
+  return TokRet.PosStart();
 }
 
 auto spp::asts::RetStatementAst::PosEnd() const -> std::size_t {
   // Use the expression if it exists, otherwise use the "ret" token.
-  return Expr ? Expr->PosEnd() : TokRet->PosEnd();
+  return Expr ? Expr->PosEnd() : TokRet.PosEnd();
 }
 
 auto spp::asts::RetStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto r = MakeUnique<RetStatementAst>(
-    AstClone(TokRet),
+    TokRet,
     AstClone(Expr));
   return r;
 }
 
 auto spp::asts::RetStatementAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokRet).append(" ");
+  SPP_STRING_APPEND_RAW(TokRet.Text()).append(" ");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }
@@ -96,7 +95,7 @@ auto spp::asts::RetStatementAst::Analyse(
   const auto function_flavour = meta.EnclosingFnFlavour;
   RaiseIf<SppCoroutineContainsReturnStatementError>(
     meta.EnclosingFnKind != meta::FnKind::kSubroutine and Expr != nullptr,
-    ERR_ARGS(*function_flavour, *TokRet));
+    ERR_ARGS(function_flavour, TokRet));
 
   // What is returned into: the enclosing function's return type. Closures
   // have no declared return type (it is inferred from the "ret" expression),
@@ -127,7 +126,7 @@ auto spp::asts::RetStatementAst::Analyse(
   // which each is generated into once the closure knows it. A value that diverges ("!") is no value.
   if (meta.EnclosingFnRetType == nullptr) {
     if (meta.ClosureRetJoin != nullptr and meta.EnclosingFnKind == meta::FnKind::kSubroutine) {
-      Ast const &site = Expr != nullptr ? *Expr->To<Ast>() : *TokRet->To<Ast>();
+      const auto site = Expr != nullptr ? Site(*Expr) : Site(TokRet);
       meta.ClosureRetJoin->Give(site, expr_type, *sm.CurrentScope, expr_type->IsNeverType());
     }
     return;
@@ -138,10 +137,10 @@ auto spp::asts::RetStatementAst::Analyse(
     const auto direct_match = type_compare::Assignable(
       TypeRef::Of(*ret_target, *meta.EnclosingFnScope), TypeRef::Of(*expr_type, *sm.CurrentScope),
       *meta.EnclosingFnScope, *sm.CurrentScope);
-    const auto expr_for_err = Expr ? Expr->To<Ast>() : TokRet->To<Ast>();
+    const auto expr_for_err = Expr != nullptr ? Site(*Expr) : Site(TokRet);
     RaiseIf<SppTypeMismatchError>(
       not direct_match,
-      ERR_ARGS(meta.EnclosingFnSourceRetType != nullptr ? *meta.EnclosingFnSourceRetType : *ret_target, *ret_target, *expr_for_err,
+      ERR_ARGS(meta.EnclosingFnSourceRetType != nullptr ? *meta.EnclosingFnSourceRetType : *ret_target, *ret_target, expr_for_err,
         *expr_type));
 
     // A function named as the value stands for the overload the
@@ -163,10 +162,10 @@ auto spp::asts::RetStatementAst::CheckMemory(
   if (Expr != nullptr) {
     // The value leaves the function, with whatever it borrows.
     const auto _meta_guard = MetaGuard(meta);
-    const auto held = memory_state::HeldValue::Leaving(*sm.CurrentScope, *TokRet);
+    const auto held = memory_state::HeldValue::Leaving(*sm.CurrentScope, TokRet);
     meta.Value = &held;
     Expr->CheckMemory(sm, meta);
-    mem_utils::ValidateSymbolMemory(*Expr, *TokRet, sm, meta);
+    mem_utils::ValidateSymbolMemory(*Expr, TokRet, sm, meta);
     mem_utils::PassLoans(*Expr, sm, meta);
   }
 
@@ -174,7 +173,7 @@ auto spp::asts::RetStatementAst::CheckMemory(
   // closing brace is ever reached for them and their own scope-exit
   // checks never run against this path. Checked after the returned
   // value moves, so returning a value counts as consuming it.
-  meta.Facts->Leaving.Set(*this, drop_utils::OwnedUpToFn(*TokRet, sm, meta));
+  meta.Facts->Leaving.Set(*this, drop_utils::OwnedUpToFn(TokRet, sm, meta));
 }
 
 auto spp::asts::RetStatementAst::CodeGen(

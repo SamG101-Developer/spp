@@ -39,3 +39,4 @@
 - [Super-class-only sup generics are free](super-class-only-sup-generics-are-free.md) — `sup [T] Mk ext Tag[T]` meets Tag[U64]: FreeGnsOf + UnifySuperClsFreeGns
 - [Instances wait for template fields](instances-wait-for-template-fields.md) — never read a template's attributes as written; AwaitingFields, RequireFields; was a false E1 on swapped params
 - [Defaults are asked, constraints are not](defaults-are-asked-constraints-are-not.md) — a solve asks QueryDefault, reads constraints by name; comp defaults take an InstantiationDepth
+- [Declaration order decides nothing](declaration-order-decides-nothing.md) — several equal candidates are an ambiguity error, never first/last declared; MatchFnValue breaks it (bug 157)

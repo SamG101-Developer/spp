@@ -46,7 +46,6 @@ import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -507,7 +506,7 @@ auto spp::analyse::utils::monomorphization::ExpandClosedPack(
     auto name = MakeShared<IdentifierAst>(pack_name->PosStart(), packs::PackElementName(*pack_name, i));
     auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
     auto param = MakeUnique<FunctionParameterRequiredAst>(
-      std::move(var), nullptr, element->WithConvention(AstClone(conv)));
+      std::move(var), element->WithConvention(AstClone(conv)));
     param->Analyse(ptm, meta);
     pack->Pack->Elements.emplace_back(std::move(name));
     elements.emplace_back(std::move(param));
@@ -1624,7 +1623,7 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   const TypeId args_id,
   ScopeManager &sm,
   CompilerMetaData &meta,
-  Opt<asts::Ast const&> at)
+  const asts::Site at)
   -> FunctionPrototypeAst* {
   // The arguments arrive already named - they are read off a
   // "sup" block that has bound them - so there is nothing here

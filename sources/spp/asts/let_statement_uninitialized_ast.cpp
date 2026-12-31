@@ -14,7 +14,6 @@ import spp.asts.identifier_ast;
 import spp.asts.local_variable_ast;
 import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -28,25 +27,20 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LetStatementUninitializedAst::LetStatementUninitializedAst(
-  decltype(TokLet) &&tok_let,
+  const lex::Token tok_let,
   decltype(Var) &&var,
-  decltype(TokColon) &&tok_colon,
   decltype(Type) type) :
-  TokLet(std::move(tok_let)),
+  TokLet(tok_let.Or(lex::SppTokenType::KW_LET)),
   Var(std::move(var)),
-  TokColon(std::move(tok_colon)),
   Type(std::move(type)) {
   //
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokLet, SppTokenType::KW_LET, "let");
 }
 
 spp::asts::LetStatementUninitializedAst::~LetStatementUninitializedAst() = default;
 
 auto spp::asts::LetStatementUninitializedAst::PosStart() const -> std::size_t {
   // Use the "let" token.
-  return TokLet->PosStart();
+  return TokLet.PosStart();
 }
 
 auto spp::asts::LetStatementUninitializedAst::PosEnd() const -> std::size_t {
@@ -57,9 +51,8 @@ auto spp::asts::LetStatementUninitializedAst::PosEnd() const -> std::size_t {
 auto spp::asts::LetStatementUninitializedAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto clone = MakeUnique<LetStatementUninitializedAst>(
-    AstClone(TokLet),
+    TokLet,
     AstClone(Var),
-    AstClone(TokColon),
     AstCloneShared(Type));
   clone->DeclaresParameter = DeclaresParameter;
   return clone;
@@ -67,7 +60,7 @@ auto spp::asts::LetStatementUninitializedAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::LetStatementUninitializedAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokLet).append(" ");
+  SPP_STRING_APPEND_RAW(TokLet.Text()).append(" ");
   SPP_STRING_APPEND(Var);
   SPP_STRING_APPEND_RAW(":").append(" ");
   SPP_STRING_APPEND(Type);

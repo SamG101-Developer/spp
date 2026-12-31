@@ -41,7 +41,6 @@ import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_keyword_res_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -57,24 +56,21 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LoopIterableExpressionAst::LoopIterableExpressionAst(
-  decltype(TokLoop) &&tok_loop,
+  const lex::Token tok_loop,
   decltype(Var) &&var,
-  decltype(TokIn) &&tok_in,
   decltype(Iterable) &&iterable,
   decltype(Body) &&body,
   decltype(ElseBlock) &&else_block) :
-  LoopExpressionAst(std::move(tok_loop), std::move(body), std::move(else_block)),
+  LoopExpressionAst(tok_loop, std::move(body), std::move(else_block)),
   Var(std::move(var)),
-  TokIn(std::move(tok_in)),
   Iterable(std::move(iterable)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokIn, lex::SppTokenType::KW_IN, "in");
 }
 
 spp::asts::LoopIterableExpressionAst::~LoopIterableExpressionAst() = default;
 
 auto spp::asts::LoopIterableExpressionAst::PosStart() const -> std::size_t {
   // Use the "loop" token.
-  return TokLoop->PosStart();
+  return TokLoop.PosStart();
 }
 
 auto spp::asts::LoopIterableExpressionAst::PosEnd() const -> std::size_t {
@@ -85,9 +81,8 @@ auto spp::asts::LoopIterableExpressionAst::PosEnd() const -> std::size_t {
 auto spp::asts::LoopIterableExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<LoopIterableExpressionAst>(
-    AstClone(TokLoop),
+    TokLoop,
     AstClone(Var),
-    AstClone(TokIn),
     AstClone(Iterable),
     AstClone(Body),
     AstClone(ElseBlock));
@@ -95,9 +90,9 @@ auto spp::asts::LoopIterableExpressionAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::LoopIterableExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokLoop).append(" ");
+  SPP_STRING_APPEND_RAW(TokLoop.Text()).append(" ");
   SPP_STRING_APPEND(Var).append(" ");
-  SPP_STRING_APPEND(TokIn).append(" ");
+  SPP_STRING_APPEND_RAW("in ");
   SPP_STRING_APPEND(Iterable).append(" ");
   SPP_STRING_APPEND(Body).append("\n");
   SPP_STRING_APPEND(ElseBlock);
@@ -141,7 +136,7 @@ auto spp::asts::LoopIterableExpressionAst::Analyse(
   // Create the "let" statement that increments the iterator.
   // Translated: "let $_res = $_iter.resume()".
   auto resume_let = MakeLet(resume_name, MakeUnique<PostfixExpressionAst>(
-    AstClone(iterable_name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr)));
+    AstClone(iterable_name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr)));
 
   // If the value is the iterable type, then use the inner body.
   // Translated: "<case-of-expr> is &Str::Str(..) { ... }".
@@ -150,7 +145,7 @@ auto spp::asts::LoopIterableExpressionAst::Analyse(
     auto case_type_pattern = CasePatternVariantDestructureObjectAst::FromType(yield_type);
     case_type_pattern->Elems.emplace_back(std::move(ignore_fields));
 
-    auto is_tok = MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_IS, "is");
+    const auto is_tok = lex::Token(lex::SppTokenType::KW_IS, PosStart());
     auto patterns = Vec<Unique<CasePatternVariantAst>>();
     patterns.emplace_back(std::move(case_type_pattern));
 
@@ -160,7 +155,7 @@ auto spp::asts::LoopIterableExpressionAst::Analyse(
     auto body = AstClone(Body);
     body->Members.insert(body->Members.begin(), std::move(let_stmt));
     return MakeUnique<CaseExpressionBranchAst>(
-      std::move(is_tok), std::move(patterns), nullptr, std::move(body));
+      is_tok, std::move(patterns), nullptr, std::move(body));
   }();
 
   // Otherwise, the generator is exhausted, so clear the
@@ -180,9 +175,9 @@ auto spp::asts::LoopIterableExpressionAst::Analyse(
 
     case_else_body->Members.emplace_back(std::move(flag_clear));
     case_else_body->Members.emplace_back(MakeUnique<LoopControlFlowStatementAst>(
-      Vec<Unique<TokenAst>>(), MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_SKIP, "skip"), nullptr));
+      ExitRun(), lex::Token(lex::SppTokenType::KW_SKIP, PosStart()), nullptr));
     return CaseExpressionBranchAst::Else(
-      std::move(case_else_body), MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_IS, "is"));
+      std::move(case_else_body), lex::Token(lex::SppTokenType::KW_IS, PosStart()));
   }();
 
   // Case block to handle the resume value.

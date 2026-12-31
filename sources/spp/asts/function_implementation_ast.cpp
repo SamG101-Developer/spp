@@ -10,7 +10,6 @@ import spp.asts.ast;
 import spp.asts.expression_ast;
 import spp.asts.ret_statement_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
@@ -32,9 +31,9 @@ spp::asts::FunctionImplementationAst::~FunctionImplementationAst() = default;
 
 auto spp::asts::FunctionImplementationAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<FunctionImplementationAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Members),
-    AstClone(TokR));
+    TokR);
   return ast;
 }
 

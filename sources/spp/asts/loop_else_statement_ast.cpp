@@ -8,7 +8,6 @@ import spp.analyse.scopes.symbols;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
@@ -22,9 +21,9 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LoopElseStatementAst::LoopElseStatementAst(
-  decltype(TokElse) &&tok_else,
+  const lex::Token tok_else,
   decltype(Body) &&body) :
-  TokElse(std::move(tok_else)),
+  TokElse(tok_else),
   Body(std::move(body)) {
 }
 
@@ -32,24 +31,24 @@ spp::asts::LoopElseStatementAst::~LoopElseStatementAst() = default;
 
 auto spp::asts::LoopElseStatementAst::PosStart() const -> std::size_t {
   // Use the "else" token.
-  return TokElse->PosStart();
+  return TokElse.PosStart();
 }
 
 auto spp::asts::LoopElseStatementAst::PosEnd() const -> std::size_t {
   // Use the "else" token.
-  return TokElse->PosEnd();
+  return TokElse.PosEnd();
 }
 
 auto spp::asts::LoopElseStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<LoopElseStatementAst>(
-    AstClone(TokElse),
+    TokElse,
     AstClone(Body));
 }
 
 auto spp::asts::LoopElseStatementAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokElse);
+  SPP_STRING_APPEND_RAW(TokElse.Text());
   SPP_STRING_APPEND(Body);
   SPP_STRING_END;
 }

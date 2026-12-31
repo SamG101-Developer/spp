@@ -14,7 +14,6 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterRequiredAst final : FunctionParam
 
   FunctionParameterRequiredAst(
     decltype(Var) &&var,
-    decltype(TokColon) &&tok_colon,
     Shared<TypeAst> type);
 
   ~FunctionParameterRequiredAst() override;

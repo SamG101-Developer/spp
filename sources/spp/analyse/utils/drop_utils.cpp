@@ -49,7 +49,6 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
-use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, LoopConditionalExpressionAst);
 use_alias(spp::asts, FunctionCallArgumentAst);
@@ -82,7 +81,7 @@ namespace spp::analyse::utils::drop_utils {
   /// dropped). "at" is where, for an error.
   static auto OwnedOnJoinPath(
     VariableSymbol const &sym, memory_state::MemoryState const &joined, memory_state::MemoryState const &path,
-    Map<VariableSymbol const*, Scope const*> const &owners, Ast const &at,
+    Map<VariableSymbol const*, Scope const*> const &owners, asts::Site at,
     ScopeManager &sm, CompilerMetaData &meta) -> Opt<OwnedValue>;
 
 
@@ -104,7 +103,7 @@ namespace spp::analyse::utils::drop_utils {
   /// place a move reached through is asked, not only "sym":
   /// "o.inner.val" strands "o.inner" even when "o" has no "drop".
   static auto CheckDestructorStillReachable(
-    VariableSymbol const &sym, memory_state::MemoryState const &state, Ast const &exit_point,
+    VariableSymbol const &sym, memory_state::MemoryState const &state, asts::Site exit_point,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// "CheckDestructorStillReachable" for the place "prefix" in a value of
@@ -112,7 +111,7 @@ namespace spp::analyse::utils::drop_utils {
   /// under it, relative to it.
   static auto RaiseIfGoneStrands(
     TypeRef const &root, Vec<regions::PlaceAt> const &gone, Vec<regions::PlaceStep> const &prefix,
-    Vec<Vec<spp::utils::InternedId>> const &taken_apart, Ast const &exit_point,
+    Vec<Vec<spp::utils::InternedId>> const &taken_apart, asts::Site exit_point,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Whether "whole" begins with "prefix".
@@ -159,7 +158,7 @@ namespace spp::analyse::utils::drop_utils {
   /// normalise the arguments identically.
   static auto DropProtoFor(
     TypeSymbol const &type_sym, ScopeManager &sm, CompilerMetaData &meta,
-    const bool instantiate, Opt<Ast const&> at = Nullopt) -> FunctionPrototypeAst*;
+    const bool instantiate, asts::Site at = {}) -> FunctionPrototypeAst*;
 }
 
 auto spp::analyse::utils::drop_utils::FindDropOverloadInfo(
@@ -222,7 +221,7 @@ auto spp::analyse::utils::drop_utils::FindDropOverloadInfo(
 
 auto spp::analyse::utils::drop_utils::DropProtoFor(
   TypeSymbol const &type_sym, ScopeManager &sm, CompilerMetaData &meta,
-  const bool instantiate, Opt<Ast const&> at) -> FunctionPrototypeAst* {
+  const bool instantiate, const asts::Site at) -> FunctionPrototypeAst* {
   // Get the type symbol and find the drop overload. A nullptr
   // overload means that std::mem::ops::drop will be used (ie
   // consume all and drop in reverse attribute order). Todo
@@ -333,7 +332,7 @@ auto spp::analyse::utils::drop_utils::NeedsDropImpl(
 
 auto spp::analyse::utils::drop_utils::EnsureDropInstantiated(
   TypeRef const &type, ScopeManager &sm, CompilerMetaData &meta,
-  Vec<Vec<spp::utils::InternedId>> const &taken_apart, Opt<Ast const&> at) -> void {
+  Vec<Vec<spp::utils::InternedId>> const &taken_apart, const asts::Site at) -> void {
   //
   auto seen = Set<TypeSymbol const*>();
 
@@ -404,7 +403,7 @@ auto spp::analyse::utils::drop_utils::EnsureDropInstantiated(
 }
 
 auto spp::analyse::utils::drop_utils::CheckDestructorStillReachable(
-  VariableSymbol const &sym, memory_state::MemoryState const &state, Ast const &exit_point,
+  VariableSymbol const &sym, memory_state::MemoryState const &state, const asts::Site exit_point,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Nothing taken out of it is nothing to put back.
   const auto gone = PartsGone(state);
@@ -421,13 +420,13 @@ auto spp::analyse::utils::drop_utils::CheckDestructorStillReachable(
 
 auto spp::analyse::utils::drop_utils::RaiseIfGoneStrands(
   TypeRef const &root, Vec<regions::PlaceAt> const &gone, Vec<regions::PlaceStep> const &prefix,
-  Vec<Vec<spp::utils::InternedId>> const &taken_apart, Ast const &exit_point,
+  Vec<Vec<spp::utils::InternedId>> const &taken_apart, const asts::Site exit_point,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   for (auto const &move : gone) {
     auto const &steps = move.Of->Steps;
     if (steps.size() <= prefix.size() or not StartsWith(steps, prefix)) { continue; }
     const auto rel = Vec<regions::PlaceStep>(steps.begin() + static_cast<std::ptrdiff_t>(prefix.size()), steps.end());
-    RaiseIfPathStrandsDestructor(root, rel, *move.Site, exit_point, sm, meta, taken_apart);
+    RaiseIfPathStrandsDestructor(root, rel, move.Site, exit_point, sm, meta, taken_apart);
   }
 }
 
@@ -452,8 +451,8 @@ auto spp::analyse::utils::drop_utils::TakenApartPathsUnder(
 }
 
 auto spp::analyse::utils::drop_utils::RaiseIfPathStrandsDestructor(
-  TypeRef const &root, Vec<regions::PlaceStep> const &steps, Ast const &move,
-  Ast const &exit_point, ScopeManager &sm, CompilerMetaData &meta,
+  TypeRef const &root, Vec<regions::PlaceStep> const &steps, const asts::Site move,
+  const asts::Site exit_point, ScopeManager &sm, CompilerMetaData &meta,
   Vec<Vec<spp::utils::InternedId>> const &taken_apart) -> void {
   // Each value the path reaches *through* is asked in turn: the root first, then one step further in for each name
   // the path passes on its way. The place it lands on is not one of them - taking a whole field out hands that
@@ -532,7 +531,7 @@ auto spp::analyse::utils::drop_utils::IsOwnedIn(
 
 auto spp::analyse::utils::drop_utils::OwnedOnPath(
   VariableSymbol const &sym, memory_state::MemoryState const &state, Scope const &owner_scope,
-  Ast const &at, ScopeManager &sm, CompilerMetaData &meta) -> Opt<OwnedValue> {
+  const asts::Site at, ScopeManager &sm, CompilerMetaData &meta) -> Opt<OwnedValue> {
   if (not IsOwnedIn(sym, state, sm)) { return Nullopt; }
 
   // Held on only some of the paths that met before this one: each path that still held it dropped it before they met,
@@ -557,7 +556,7 @@ auto spp::analyse::utils::drop_utils::OwnedOnPath(
 }
 
 auto spp::analyse::utils::drop_utils::EndRegion(
-  Scope const &scope, Ast const &at, ScopeManager &sm,
+  Scope const &scope, const asts::Site at, ScopeManager &sm,
   CompilerMetaData &meta) -> Vec<OwnedValue> {
   auto owned = Vec<OwnedValue>();
   for (auto *const sym : scope.GetOwners()) {
@@ -593,7 +592,7 @@ auto spp::analyse::utils::drop_utils::OwnersAround(
 
 auto spp::analyse::utils::drop_utils::OwnedOnJoinPath(
   VariableSymbol const &sym, memory_state::MemoryState const &joined, memory_state::MemoryState const &path,
-  Map<VariableSymbol const*, Scope const*> const &owners, Ast const &at,
+  Map<VariableSymbol const*, Scope const*> const &owners, const asts::Site at,
   ScopeManager &sm, CompilerMetaData &meta) -> Opt<OwnedValue> {
   if (not joined.MaybeInit.has_value() and joined.MaybePartialMoves.empty()) { return Nullopt; }
   const auto owner = owners.find(&sym);
@@ -670,12 +669,12 @@ auto spp::analyse::utils::drop_utils::JoinPaths(
   for (auto *const sym : syms) {
     const auto state_on = [&](JoinPath const &path) { return StateOnPath(path, *sym, *sm.CurrentScope); };
     auto on_paths = paths | genex::views::transform(state_on) | genex::to<Vec>();
-    auto states = Vec<Pair<memory_state::MemoryState, Ast*>>();
+    auto states = Vec<Pair<memory_state::MemoryState, asts::Site>>();
     if (carried.has_value()) { states.emplace_back(state_on(*carried), carried->At); }
     for (auto i = 0uz; i < paths.size(); ++i) { states.emplace_back(on_paths[i], paths[i].At); }
     auto joined = memory_state::JoinAll(std::move(states), *sym, *sm.CurrentScope);
     for (auto i = 0uz; i < paths.size(); ++i) {
-      if (auto value = OwnedOnJoinPath(*sym, joined, on_paths[i], owners, *paths[i].End, sm, meta)) {
+      if (auto value = OwnedOnJoinPath(*sym, joined, on_paths[i], owners, paths[i].End, sm, meta)) {
         drops[i].emplace_back(std::move(*value));
       }
     }
@@ -691,16 +690,16 @@ auto spp::analyse::utils::drop_utils::StateOnPath(
 }
 
 auto spp::analyse::utils::drop_utils::JoinedPathLoans(
-  Vec<JoinPath> const &paths, Scope const &scope, Opt<loan_utils::LoanSet const&> carried, Opt<Ast&> carried_at)
+  Vec<JoinPath> const &paths, Scope const &scope, Opt<loan_utils::LoanSet const&> carried, const asts::Site carried_at)
   -> loan_utils::LoanSet {
   auto const &now = memory_state::LoansOf(scope);
   const auto loans_on = [&](JoinPath const &path) -> loan_utils::LoanSet const& {
     return path.State == nullptr ? now : path.State->Loans;
   };
   auto joined = carried.has_value() ? *carried : loans_on(paths.front());
-  auto *const first_at = carried.has_value() ? ToPtr(carried_at) : paths.front().At;
+  const auto first_at = carried.has_value() ? carried_at : paths.front().At;
   for (auto i = carried.has_value() ? 0uz : 1uz; i < paths.size(); ++i) {
-    loan_utils::JoinLoans(joined, loans_on(paths[i]), FromPtr(first_at), FromPtr(paths[i].At));
+    loan_utils::JoinLoans(joined, loans_on(paths[i]), first_at, paths[i].At);
   }
   return joined;
 }
@@ -709,7 +708,7 @@ auto spp::analyse::utils::drop_utils::DropOnEveryPath(
   VariableSymbol const &sym, Scope const &owner_scope, Vec<JoinPath> const &paths,
   Vec<Vec<OwnedValue>> &drops, ScopeManager &sm, CompilerMetaData &meta) -> void {
   for (auto i = 0uz; i < paths.size(); ++i) {
-    if (auto value = OwnedOnPath(sym, StateOnPath(paths[i], sym, *sm.CurrentScope), owner_scope, *paths[i].End, sm, meta)) {
+    if (auto value = OwnedOnPath(sym, StateOnPath(paths[i], sym, *sm.CurrentScope), owner_scope, paths[i].End, sm, meta)) {
       drops[i].emplace_back(std::move(*value));
     }
   }
@@ -738,7 +737,7 @@ auto spp::analyse::utils::drop_utils::TemporaryRegion::Declared() const -> Vec<V
 }
 
 auto spp::analyse::utils::drop_utils::TemporaryRegion::End(
-  Ast const &end, ScopeManager &sm, CompilerMetaData &meta, Opt<IdentifierAst const&> own_let) const
+  const asts::Site end, ScopeManager &sm, CompilerMetaData &meta, Opt<IdentifierAst const&> own_let) const
   -> Vec<OwnedValue> {
   auto owned = Vec<OwnedValue>();
   const auto declared = Declared();
@@ -779,7 +778,7 @@ auto spp::analyse::utils::drop_utils::TemporaryRegion::End(
 }
 
 auto spp::analyse::utils::drop_utils::TemporaryRegion::Held(
-  Ast const &end, ScopeManager &sm, CompilerMetaData &meta, Vec<VariableSymbol*> const &except) const
+  const asts::Site end, ScopeManager &sm, CompilerMetaData &meta, Vec<VariableSymbol*> const &except) const
   -> Vec<OwnedValue> {
   auto owned = Vec<OwnedValue>();
   for (auto *const sym : Declared()) {
@@ -803,7 +802,7 @@ auto spp::analyse::utils::drop_utils::ForgetIterationBindings(
 }
 
 auto spp::analyse::utils::drop_utils::OwnedUpToFn(
-  Ast const &exit_point,
+  const asts::Site exit_point,
   ScopeManager &sm, CompilerMetaData &meta) -> OwnedScopes {
   // Outside a function there is nothing to drop: a module-level
   // constant outlives every scope that reads it. Every scope out
@@ -815,7 +814,7 @@ auto spp::analyse::utils::drop_utils::OwnedUpToFn(
 }
 
 auto spp::analyse::utils::drop_utils::OwnedAtSuspend(
-  Ast const &suspend_point, ScopeManager &sm,
+  const asts::Site suspend_point, ScopeManager &sm,
   CompilerMetaData &meta) -> OwnedScopes {
   // Destroying the frame ends every borrow there is: what holds one in the frame goes with it, and the caller gave up
   // whatever was lent out to it (a yield) before the frame could be destroyed. Otherwise it leaves every scope out to
@@ -830,7 +829,7 @@ auto spp::analyse::utils::drop_utils::OwnedAtSuspend(
 }
 
 auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
-  Ast const &exit_point, const std::size_t num_exits,
+  const asts::Site exit_point, const std::size_t num_exits,
   const bool has_skip, ScopeManager &sm, CompilerMetaData &meta,
   Vec<OwnedValue> &iteration) -> OwnedScopes {
   // A value still being built inside the loops left is not made on this path:
@@ -992,7 +991,7 @@ auto spp::analyse::utils::drop_utils::RaiseIfThroughCall(
   // Were one recorded, "x" would still be whole (the call's result is another value) and dropping it whole would be
   // right, but the move would mean one of the rules above has changed: stop rather than guess.
   if (genex::any_of(move.Of->Steps, [](auto const &step) { return step.Opaque; })) {
-    Ice(*move.Site, "a move recorded through a method's result");
+    Ice(move.Site, "a move recorded through a method's result");
   }
 }
 

@@ -4,6 +4,7 @@ module;
 export module spp.asts.type_ast;
 import spp.analyse.scopes.type_key;
 import spp.asts.primary_expression_ast;
+import spp.asts.site;
 import spp.asts.mixins.abstract_type_ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
@@ -111,7 +112,7 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   /// expression the type was inferred from ("1" for "S32"). Unlike
   /// "WithSourceSpanOf", it keeps this type's own spelling.
   SPP_ATTR_NODISCARD auto WithSourceSpanAt(
-    Ast const &site) const -> Shared<TypeAst>;
+    Site site) const -> Shared<TypeAst>;
 
   /// "WithSourceSpanOf" for a type the caller gives up: stamped in
   /// place when nothing else holds it (a type "TypeAstOf" just
@@ -122,7 +123,7 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   /// "WithSourceSpanAt" for a type the caller gives up; see the
   /// "WithSourceSpanOf" overload above.
   SPP_ATTR_NODISCARD static auto WithSourceSpanAt(
-    Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst>;
+    Shared<TypeAst> &&type, Site site) -> Shared<TypeAst>;
 
   /// "WithSourceSpanAt", only for a type with no span of its own (one made by analysis, like a call's return type),
   /// so an error pointing at it points at "site" rather than into generated code; one that has a span keeps it.

@@ -22,7 +22,6 @@ import spp.asts.local_variable_destructure_skip_multiple_arguments_ast;
 import spp.asts.local_variable_destructure_skip_single_argument_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -179,8 +178,8 @@ auto spp::analyse::utils::destructure_utils::BindDestructureTemporary(
   // would create.
   const auto sym = MakeShared<VariableSymbol>(
     name, val_type, sm.CurrentScope, VariableKind::Temporary, true);
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = name.get();
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = name.get();
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = *name;
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = *name;
 
   // Carry the value's convention over, so that destructuring
   // a borrow yields borrowed elements.

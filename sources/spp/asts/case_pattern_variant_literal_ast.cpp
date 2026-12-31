@@ -9,7 +9,6 @@ import spp.asts.boolean_literal_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.literal_ast;
 import spp.asts.local_variable_destructure_skip_single_argument_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
@@ -55,7 +54,7 @@ auto spp::asts::CasePatternVariantLiteralAst::ConvToVar(
   // pattern's "let" it is a skip ("_"), which takes nothing, so a
   // pattern of literals only tests the shape of its value.
   auto var = MakeUnique<LocalVariableDestructureSkipSingleArgumentAst>(
-    MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::TK_UNDERSCORE, "_"));
+    lex::Token(lex::SppTokenType::TK_UNDERSCORE, PosStart()));
   var->MarkFromCasePattern();
   return var;
 }

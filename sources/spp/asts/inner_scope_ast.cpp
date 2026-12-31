@@ -8,7 +8,6 @@ import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
-import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
 import genex;
@@ -32,12 +31,12 @@ spp::asts::InnerScopeAst<T>::InnerScopeAst() :
 
 template <typename T>
 spp::asts::InnerScopeAst<T>::InnerScopeAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Members) &&members,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Members(std::move(members)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 template <typename T>
@@ -46,35 +45,26 @@ spp::asts::InnerScopeAst<T>::~InnerScopeAst() = default;
 template <typename T>
 auto spp::asts::InnerScopeAst<T>::PosStart() const -> std::size_t {
   // Use the "{" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 template <typename T>
 auto spp::asts::InnerScopeAst<T>::PosEnd() const -> std::size_t {
   // Use the "}" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 template <typename T>
 auto spp::asts::InnerScopeAst<T>::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<InnerScopeAst>(
-    AstClone(TokL), AstCloneVec(Members), AstClone(TokR));
+    TokL, AstCloneVec(Members), TokR);
 }
 
 template <typename T>
-auto spp::asts::InnerScopeAst<T>::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_APPEND_RAW("{").append(not Members.empty() ? "\n" : "");
-  SPP_STRING_EXTEND(Members, "\n");
-  SPP_STRING_APPEND_RAW(not Members.empty() ? "\n" : "");
-  SPP_STRING_APPEND_RAW("}");
-  SPP_STRING_END;
-}
-
-template <typename T>
-auto spp::asts::InnerScopeAst<T>::FinalMember() const -> Ast* {
-  return Members.empty() ? TokR->To<Ast>() : Members.back()->template To<Ast>();
+auto spp::asts::InnerScopeAst<T>::FinalMember() const -> Site {
+  if (not Members.empty()) { return Site(Members.back()->template To<Ast>()); }
+  return TokR != nullptr ? Site(TokR) : Site();
 }
 
 CLANG_STRICT_TEMPLATE_FULLY_QUALIFIED_INSTANTIATION

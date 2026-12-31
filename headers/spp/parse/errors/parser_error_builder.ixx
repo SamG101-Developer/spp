@@ -34,7 +34,7 @@ namespace spp::parse::errors {
       case lex::SppTokenType::LX_TYPE_IDENTIFIER: return "a type name";
       case lex::SppTokenType::TK_NEWLINE: return "a new line";
       default: {
-        auto const spelling = lex::TokToString(token);
+        const auto spelling = Str(lex::TokToString(token));
         return spelling.empty() ? Str() : "'" + spelling + "'";
       }
     }

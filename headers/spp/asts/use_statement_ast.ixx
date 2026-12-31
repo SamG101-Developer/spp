@@ -5,12 +5,12 @@ export module spp.asts.use_statement_ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(UseStatementAst);
 use(spp::asts, struct AnnotationAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeStatementAst);
 use(spp::asts, struct TypeAst);
 
@@ -19,14 +19,14 @@ use(spp::asts, struct TypeAst);
 /// internally mapped to a TypeStatementAst: "use std::Str" is
 /// equivalent to "type Str = std::Str".
 SPP_EXP_CLS struct spp::asts::UseStatementAst final : StatementAst, ModuleMemberAst {
-  SPP_AST_KEY_FUNCTIONS(UseStatementAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(UseStatementAst);
 
   /// The annotations applied to this use statement; typically
   /// access modifiers.
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "use" token that starts this statement.
-  Unique<TokenAst> TokUse;
+  lex::Token TokUse;
 
   /// The old (fully qualified) type being reduced: for
   /// "use std::Str", this is "std::Str".
@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::UseStatementAst final : StatementAst, ModuleMember
 
   UseStatementAst(
     decltype(Annotations) &&annotations,
-    decltype(TokUse) &&tok_use,
+    lex::Token tok_use,
     decltype(OldType) old_type);
 
   ~UseStatementAst() override;

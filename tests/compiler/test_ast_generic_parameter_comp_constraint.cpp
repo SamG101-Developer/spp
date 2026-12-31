@@ -32,7 +32,6 @@ TEST(TestGenericParameterCompConstraint, test_required_without_constraint) {
   const auto param = ParseParam("cmp n: USize");
   ASSERT_NE(param, nullptr);
   EXPECT_EQ(param->CompConstraint, nullptr);
-  EXPECT_EQ(param->TokAnd, nullptr);
   EXPECT_EQ(param->ToString(), "cmp n: USize");
 }
 
@@ -40,20 +39,10 @@ TEST(TestGenericParameterCompConstraint, test_required_with_constraint) {
   const auto param = ParseParam("cmp n: USize and n > 0_uz");
   ASSERT_NE(param, nullptr);
   ASSERT_NE(param->CompConstraint, nullptr);
-  ASSERT_NE(param->TokAnd, nullptr);
   EXPECT_FALSE(param->IsOptional());
   EXPECT_EQ(TopOp(*param), spp::lex::SppTokenType::TK_GT);
   EXPECT_EQ(param->ToString(), "cmp n: USize and (n > 0_uz)");
   EXPECT_EQ(param->PosEnd(), param->CompConstraint->PosEnd());
-}
-
-// The "and" is the token as written, at its place in the source, not a default.
-TEST(TestGenericParameterCompConstraint, test_and_token_is_the_written_one) {
-  const spp::Str code = "cmp n: USize and n > 0_uz";
-  const auto param = ParseParam(code);
-  ASSERT_NE(param, nullptr);
-  ASSERT_NE(param->TokAnd, nullptr);
-  EXPECT_EQ(param->TokAnd->PosStart() - param->TokColon->PosStart(), code.find("and") - code.find(':'));
 }
 
 // The separator "and" and the boolean "and" are one: a chain is a single conjunction.

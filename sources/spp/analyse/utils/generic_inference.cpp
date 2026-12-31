@@ -32,7 +32,6 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
-import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -238,7 +237,7 @@ auto spp::analyse::utils::generic_inference::CheckCompArgConstraint(
   auto const *shown_at = &at;
   if (unmet->Element.has_value() and *unmet->Element < elements.size()) {
     shown = elements[*unmet->Element].get();
-    if (spp::utils::errors::ErrorFormatter::Owning(FromPtr(shown)) != nullptr) { shown_at = shown; }
+    if (spp::utils::errors::ErrorFormatter::Owning(*shown) != nullptr) { shown_at = shown; }
   }
   if (unmet->Enclosing == nullptr) {
     Raise<SppGenericConstraintError>(ERR_ARGS(*unmet->Atom, *shown_at, *shown, *unmet->Read));
@@ -292,7 +291,7 @@ auto spp::analyse::utils::generic_inference::NameArgs(
     RaiseIf<errors::SppOrderInvalidError>(
       keyword_before != nullptr and not param->IsVariadic(),
       ERR_ARGS(Str("kKeywordArg"), *keyword_before, Str("kPositionalArg"), *positional));
-    auto named = MakeUnique<GenericArgumentAst>(name_of(*param), nullptr, nullptr, nullptr);
+    auto named = MakeUnique<GenericArgumentAst>(name_of(*param), nullptr, nullptr);
 
     if (param->IsVariadic()) {
       for (auto j = i; j < args.size(); ++j) { analyse(*args[j]); }
@@ -1185,7 +1184,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgConstra
     auto const &val = entry->CompVals[0];
     const auto shown = _ShownCompVal(val);
     auto const &at = val.Site != nullptr ? static_cast<Ast const&>(*val.Site)
-      : spp::utils::errors::ErrorFormatter::Owning(FromPtr(shown.get())) != nullptr ? static_cast<Ast const&>(*shown)
+      : spp::utils::errors::ErrorFormatter::Owning(*shown) != nullptr ? static_cast<Ast const&>(*shown)
       : owner;
     CheckCompArgConstraint(*entry->Param, *shown, at, val.Elems, *_OwnerScope, bindings, *_Sm, *_Meta);
   }

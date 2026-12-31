@@ -9,7 +9,6 @@ import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import genex;
@@ -21,10 +20,10 @@ use_alias(spp::asts::meta, CompilerMetaData);
 SPP_MOD_BEGIN
 spp::asts::UseStatementVariableAst::UseStatementVariableAst(
   decltype(Annotations) &&annotations,
-  decltype(TokUse) &&tok_use,
+  const lex::Token tok_use,
   decltype(OldVar) old_var) :
   Annotations(std::move(annotations)),
-  TokUse(std::move(tok_use)),
+  TokUse(tok_use),
   OldVar(std::move(old_var)),
   _Conversion(nullptr) {
 }
@@ -33,7 +32,7 @@ spp::asts::UseStatementVariableAst::~UseStatementVariableAst() = default;
 
 auto spp::asts::UseStatementVariableAst::PosStart() const -> std::size_t {
   // Use the "use" token.
-  return TokUse->PosStart();
+  return TokUse.PosStart();
 }
 
 auto spp::asts::UseStatementVariableAst::PosEnd() const -> std::size_t {
@@ -45,20 +44,11 @@ auto spp::asts::UseStatementVariableAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<UseStatementVariableAst>(
     AstCloneVec(Annotations),
-    AstClone(TokUse),
+    TokUse,
     AstClone(OldVar));
   ast->_Ctx = _Ctx;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
-}
-
-auto spp::asts::UseStatementVariableAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Annotations, "\n");
-  SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
-  SPP_STRING_APPEND(TokUse).append(" ");
-  SPP_STRING_APPEND(OldVar);
-  SPP_STRING_END;
 }
 
 auto spp::asts::UseStatementVariableAst::HeldAnnotations() -> Vec<Unique<AnnotationAst>>& {
@@ -77,7 +67,7 @@ auto spp::asts::UseStatementVariableAst::DeclareNames(
   // Create the conversion.
   auto identifier = AstCloneShared(OldVar->ExprParts().back());
   _Conversion = MakeUnique<CmpStatementAst>(
-    std::move(Annotations), nullptr, std::move(identifier), nullptr, nullptr, nullptr, AstClone(OldVar));
+    std::move(Annotations), nullptr, std::move(identifier), nullptr, AstClone(OldVar));
   _Conversion->MarkFromUseStatement();
   _Conversion->DeclareNames(sm, meta);
 }

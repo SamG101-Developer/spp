@@ -22,7 +22,6 @@ import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -56,10 +55,10 @@ auto spp::asts::AsLogical(
 SPP_MOD_BEGIN
 spp::asts::LogicalExpressionAst::LogicalExpressionAst(
   decltype(Lhs) &&lhs,
-  decltype(TokOp) &&tok_op,
+  const lex::Token tok_op,
   decltype(Rhs) &&rhs) :
   Lhs(std::move(lhs)),
-  TokOp(std::move(tok_op)),
+  TokOp(tok_op),
   Rhs(std::move(rhs)) {
 }
 
@@ -79,7 +78,7 @@ auto spp::asts::LogicalExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<LogicalExpressionAst>(
     AstClone(Lhs),
-    AstClone(TokOp),
+    TokOp,
     AstClone(Rhs));
 }
 
@@ -87,7 +86,7 @@ auto spp::asts::LogicalExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
   raw_string.append("(");
   SPP_STRING_APPEND(Lhs).append(" ");
-  SPP_STRING_APPEND(TokOp).append(" ");
+  SPP_STRING_APPEND_RAW(TokOp.Text()).append(" ");
   SPP_STRING_APPEND(Rhs).append(")");
   SPP_STRING_END;
 }
@@ -122,10 +121,10 @@ auto spp::asts::LogicalExpressionAst::Analyse(
     auto lhs = AstClone(Lhs);
     auto rhs = AstClone(Rhs);
     auto first = Vec<Shared<LetStatementInitializedAst>>();
-    operator_desugaring::ExpandFold(lhs, *TokOp, rhs, first, sm, meta);
+    operator_desugaring::ExpandFold(lhs, TokOp, rhs, first, sm, meta);
     common_errors::RequirePrimary(*lhs, sm);
     common_errors::RequirePrimary(*rhs, sm);
-    const auto nested = MakeShared<LogicalExpressionAst>(std::move(lhs), AstClone(TokOp), std::move(rhs));
+    const auto nested = MakeShared<LogicalExpressionAst>(std::move(lhs), TokOp, std::move(rhs));
     nested->_NestChainRight();
     meta.Facts->Lower(*this, {nested, std::move(first)});
     nested->Analyse(sm, meta);
@@ -135,7 +134,7 @@ auto spp::asts::LogicalExpressionAst::Analyse(
   common_errors::RequirePrimary(*Rhs, sm);
 
   // An owned "Bool" each (a borrow is not one).
-  const auto what = Str("\"") + TokOp->TokenData + "\" expression";
+  const auto what = "\"" + Str(TokOp.Text()) + "\" expression";
   Lhs->Analyse(sm, meta);
   common_errors::RequireBool(*Lhs, what, sm, meta);
 
@@ -155,7 +154,7 @@ auto spp::asts::LogicalExpressionAst::Analyse(
 
 auto spp::asts::LogicalExpressionAst::_HasRhsScope(
   CompilerMetaData const &meta) const -> bool {
-  return TokOp->TokenType == lex::SppTokenType::KW_AND
+  return TokOp.Kind() == lex::SppTokenType::KW_AND
     and not analyse::utils::expr_utils::BoundWhenTrue(*Lhs, meta).empty();
 }
 
@@ -183,7 +182,7 @@ auto spp::asts::LogicalExpressionAst::_IsFold() const -> bool {
 
 auto spp::asts::LogicalExpressionAst::_InnerOfChain() const -> LogicalExpressionAst* {
   auto *const inner = Lhs->To<LogicalExpressionAst>();
-  return inner != nullptr and inner->TokOp->TokenType == TokOp->TokenType and not inner->_IsFold() ? inner : nullptr;
+  return inner != nullptr and inner->TokOp.Kind() == TokOp.Kind() and not inner->_IsFold() ? inner : nullptr;
 }
 
 auto spp::asts::LogicalExpressionAst::_NestChainRight() -> void {
@@ -194,8 +193,8 @@ auto spp::asts::LogicalExpressionAst::_NestChainRight() -> void {
   // in ("RhsTemporaries"), and "c" can read them. A fold
   // (".. and t") is one operand: its "t" is not "c"'s to take.
   while (auto *const inner = _InnerOfChain()) {
-    auto rhs = MakeUnique<LogicalExpressionAst>(std::move(inner->Rhs), std::move(TokOp), std::move(Rhs));
-    TokOp = std::move(inner->TokOp);
+    auto rhs = MakeUnique<LogicalExpressionAst>(std::move(inner->Rhs), TokOp, std::move(Rhs));
+    TokOp = inner->TokOp;
     Lhs = std::move(inner->Lhs);
     Rhs = std::move(rhs);
   }
@@ -217,7 +216,7 @@ auto spp::asts::LogicalExpressionAst::CheckMemory(
   // An "and" held where it is true is so through its right
   // operand: in "a and (b and c)", "b and c" is true just where
   // the whole is (given "a").
-  const auto held_when_true = meta.Facts->Conditions.Has(*this) and TokOp->TokenType == lex::SppTokenType::KW_AND;
+  const auto held_when_true = meta.Facts->Conditions.Has(*this) and TokOp.Kind() == lex::SppTokenType::KW_AND;
   if (held_when_true) { MarkCondition(*Rhs, meta); }
 
   const auto short_circuit = memory_state::SnapshotFlow(*sm.CurrentScope);
@@ -266,7 +265,7 @@ auto spp::asts::LogicalExpressionAst::_JoinShortCircuit(
     syms.emplace_back(const_cast<analyse::scopes::VariableSymbol*>(sym));
   }
   auto drops = drop_utils::JoinPaths(
-    syms, {{&short_circuit, Lhs.get(), Lhs.get()}, {nullptr, Rhs.get(), Rhs.get()}}, owners, sm, meta);
+    syms, {{&short_circuit, *Lhs, *Lhs}, {nullptr, *Rhs, *Rhs}}, owners, sm, meta);
   into.ShortCircuit = std::move(drops[0]);
   into.AfterRhs = std::move(drops[1]);
 }
@@ -278,7 +277,7 @@ auto spp::asts::LogicalExpressionAst::CodeGen(
   // The "and" and "or" operations cannot map from the function
   // as there is no function to map from. Instead, they have
   // manual codegen, like the "not" operator.
-  const auto is_and = TokOp->TokenType == lex::SppTokenType::KW_AND;
+  const auto is_and = TokOp.Kind() == lex::SppTokenType::KW_AND;
   const auto llvm_bool_ty = llvm::Type::getInt1Ty(*ctx.Context);
 
   // Both operands are owned booleans, so each generates as an
@@ -366,7 +365,7 @@ auto spp::asts::LogicalExpressionAst::QueryCompTime(
   // doing an "and", then we can return true already.
   Lhs->QueryCompTime(sm, meta);
   const auto lhs_is_true = meta.CompTimeResult->As<BooleanLiteralAst>()->CppVal();
-  const auto runs_rhs = lhs_is_true == (TokOp->TokenType == lex::SppTokenType::KW_AND);
+  const auto runs_rhs = lhs_is_true == (TokOp.Kind() == lex::SppTokenType::KW_AND);
   if (runs_rhs) { _InRhsScope(sm, meta, [&] { Rhs->QueryCompTime(sm, meta); }); }
 }
 

@@ -6,6 +6,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 export import spp.asts.meta.type_depth;
 import spp.codegen.llvm_coros;
+import spp.lex.tokens;
 import spp.utils.ptr;
 import spp.utils.types;
 import llvm;
@@ -21,7 +22,6 @@ use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LoopExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
@@ -124,7 +124,7 @@ SPP_EXP_CLS struct spp::asts::meta::FnContext {
 
   /// The keyword of the surrounding function ("fun", "cor"), which
   /// errors about a "ret" or "gen" in the wrong kind point at.
-  TokenAst *EnclosingFnFlavour = nullptr;
+  lex::Token EnclosingFnFlavour;
 
   /// The kind of the surrounding function ("EnterFn" sets it from
   /// the keyword).
@@ -149,7 +149,7 @@ SPP_EXP_CLS struct spp::asts::meta::FnContext {
   /// Whether the enclosing function is a "cmp" compile time
   /// function or not. Required because "cmp" functions cannot
   /// call non-"cmp" functions in their body.
-  TokenAst *EnclosingFnCmp = nullptr;
+  bool EnclosingFnCmp = false;
 };
 
 /// The place in a body, or in a declaration, being worked on, which
@@ -358,7 +358,7 @@ public:
   /// base, the generator) is set after. Pair it with a heavy
   /// "MetaGuard".
   auto EnterFn(
-    Opt<TokenAst&> flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope &scope) -> void;
+    lex::Token flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope &scope) -> void;
 
 private:
   friend struct MetaGuard;

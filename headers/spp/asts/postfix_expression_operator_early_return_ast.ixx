@@ -5,13 +5,13 @@ export module spp.asts.postfix_expression_operator_early_return_ast;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorEarlyReturnAst);
 use(spp::asts, struct InnerScopeExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -21,10 +21,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorEarlyReturnAst final : Po
   /// The "?" token that indicates an early return. The
   /// expression is checked for its result-type failure type,
   /// and if it matches, the error is lifted to the caller.
-  Unique<TokenAst> TokQst;
+  lex::Token TokQst;
 
   explicit PostfixExpressionOperatorEarlyReturnAst(
-    decltype(TokQst) &&tok_qst);
+    lex::Token tok_qst);
 
   ~PostfixExpressionOperatorEarlyReturnAst() override;
 

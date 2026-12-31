@@ -19,7 +19,6 @@ import spp.asts.case_pattern_variant_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_ast;
 import spp.asts.let_statement_initialized_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -38,12 +37,11 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::IsExpressionAst::IsExpressionAst(
   decltype(Lhs) &&lhs,
-  decltype(TokOp) &&tok_op,
+  const lex::Token tok_op,
   decltype(Rhs) &&rhs) :
   Lhs(std::move(lhs)),
-  TokOp(std::move(tok_op)),
+  TokOp(tok_op.Or(lex::SppTokenType::KW_IS)),
   Rhs(std::move(rhs)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokOp, lex::SppTokenType::KW_IS, "is");
 }
 
 spp::asts::IsExpressionAst::~IsExpressionAst() = default;
@@ -62,14 +60,14 @@ auto spp::asts::IsExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<IsExpressionAst>(
     AstClone(Lhs),
-    AstClone(TokOp),
+    TokOp,
     AstClone(Rhs));
 }
 
 auto spp::asts::IsExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(Lhs).append(" ");
-  SPP_STRING_APPEND(TokOp).append(" ");
+  SPP_STRING_APPEND_RAW(TokOp.Text()).append(" ");
   SPP_STRING_APPEND(Rhs);
   SPP_STRING_END;
 }

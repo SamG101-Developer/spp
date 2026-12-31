@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(StringLiteralAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -21,16 +20,16 @@ SPP_EXP_CLS struct spp::asts::StringLiteralAst final : LiteralAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(StringLiteralAst);
 
-  /// The optional "b" prefix, converting the string into a
+  /// Whether there is a "b" prefix, converting the string into a
   /// byte string.
-  Unique<TokenAst> BytePrefix;
+  bool BytePrefix;
 
   /// The string value represented by the literal.
-  Unique<TokenAst> Val;
+  LiteralText Val;
 
   explicit StringLiteralAst(
-    decltype(BytePrefix) &&byte_prefix,
-    decltype(Val) &&val);
+    bool byte_prefix,
+    LiteralText val);
 
   ~StringLiteralAst() override;
 
