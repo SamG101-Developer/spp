@@ -388,7 +388,7 @@ auto spp::compiler::CompilerBoot::_EntryPointLlvmName() const -> Str {
   // name.
   if (_EntryPoint == nullptr) { return {}; }
   const auto llvm_func = _EntryPoint->GetLlvmFn();
-  if (llvm_func == nullptr or llvm_func->Target == nullptr) { return {}; }
+  if (not llvm_func.has_value() or llvm_func->Target == nullptr) { return {}; }
   return llvm_func->Target->getName().str();
 }
 

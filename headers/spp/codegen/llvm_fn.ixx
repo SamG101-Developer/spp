@@ -26,9 +26,7 @@ SPP_EXP_CLS struct spp::codegen::FnParamAttrs {
   llvm::Type *Pointee = nullptr;
 };
 
-/// This wrapper is used as a shared pointer, wrapping the internal LLVM
-/// function, allowing it to be shared between cloned functions, and a
-/// one-place update mechanism too.
+/// The LLVM function a prototype was declared as, in the module that defines it.
 SPP_EXP_CLS struct spp::codegen::LlvmFnWrapper {
   llvm::Function *Target;
 

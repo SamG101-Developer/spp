@@ -80,15 +80,16 @@ auto spp::codegen::GetOrAddTargetIntoCurrentModule(
 
 auto spp::codegen::FnOf(
   asts::FunctionPrototypeAst &proto, analyse::scopes::ScopeManager const &sm, LlvmCtx &ctx) -> llvm::Function* {
-  if (proto.GetLlvmFn() == nullptr) {
+  if (not proto.GetLlvmFn().has_value()) {
     auto tm = sm.NewManagerAt(FromPtr(proto.GetAstScope()));
     const auto owner_ctx = proto.OwnerCtx();
     proto.GenerateLlvmDeclaration(tm, owner_ctx != nullptr ? *owner_ctx : ctx);
   }
-  if (proto.GetLlvmFn() == nullptr or proto.GetLlvmFn()->Target == nullptr) {
+  const auto declared = proto.GetLlvmFn();
+  if (not declared.has_value() or declared->Target == nullptr) {
     spp::Ice("a function reached by codegen has no llvm declaration: " + proto.PrintSignature(""));
   }
-  return GetOrAddTargetIntoCurrentModule(*proto.GetLlvmFn()->Target, *ctx.Module);
+  return GetOrAddTargetIntoCurrentModule(*declared->Target, *ctx.Module);
 }
 
 auto spp::codegen::GetOrAddGlobalIntoCurrentModule(

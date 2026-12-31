@@ -138,7 +138,6 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   _AnnotationInfo(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
-  _LlvmFn = MakeShared<Shared<codegen::LlvmFnWrapper>>(nullptr);
 }
 
 spp::asts::FunctionPrototypeAst::~FunctionPrototypeAst() = default;
@@ -169,7 +168,7 @@ auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
 }
 
 auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
-  ScopeManager &sm, codegen::LlvmCtx &ctx) -> Shared<codegen::LlvmFnWrapper> {
+  ScopeManager &sm, codegen::LlvmCtx &ctx) -> void {
   IMPORT_UTILS;
   // Generate the return and parameter types.
   auto [is_generic, llvm_ret_type, llvm_param_types] = _IsPureGn(sm, ctx);
@@ -230,8 +229,8 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // generics ban too.
     if (ffi_symbol.has_value()) {
       if (const auto existing = ctx.Module->getFunction(*ffi_symbol); existing != nullptr) {
-        *_LlvmFn = MakeShared<codegen::LlvmFnWrapper>(existing, signature);
-        return *_LlvmFn;
+        _LlvmFn = MakeUnique<codegen::LlvmFnWrapper>(existing, signature);
+        return;
       }
     }
 
@@ -239,27 +238,27 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // hide two functions mangling alike behind working calls.
     const auto symbol = ffi_symbol.has_value() ? *ffi_symbol : codegen::mangle::MangleFnName(*sm.CurrentScope, *this);
     if (ctx.Module->getFunction(symbol) != nullptr) { Ice(*this, "two functions mangle to \"" + symbol + "\""); }
-    const auto created_llvm_func = llvm::Function::Create(
+    const auto llvm_func = llvm::Function::Create(
       llvm_fun_type, llvm::Function::ExternalLinkage, symbol, ctx.Module.get());
-    const auto func = MakeShared<codegen::LlvmFnWrapper>(created_llvm_func, signature);
+    _LlvmFn = MakeUnique<codegen::LlvmFnWrapper>(llvm_func, signature);
 
     // Apply standard optimization flags for the function,
     // and read the inline annotation if its present. An s++
     // function never unwinds; a foreign one may (a C++ library
     // can throw), so it is marked for "ApplyFfiUnwindGuard"
     // to guard its calls rather than claimed not to.
-    if (not ffi_symbol.has_value()) { func->Target->addFnAttr(llvm::Attribute::NoUnwind); }
-    else { func->Target->addFnAttr(codegen::kFfiFnAttr); }
+    if (not ffi_symbol.has_value()) { llvm_func->addFnAttr(llvm::Attribute::NoUnwind); }
+    else { llvm_func->addFnAttr(codegen::kFfiFnAttr); }
     // What the inlining and temperature annotations ask of the function.
     for (auto const *const annotation : {InlineAnnotation, TemperatureAnnotation}) {
       if (annotation == nullptr) { continue; }
       using A = annotation_utils::BuiltinAnnotation;
       switch (annotation->Builtin) {
-        case A::kLlvmInline: func->Target->addFnAttr(llvm::Attribute::InlineHint); break;
-        case A::kLlvmAlwaysInline: func->Target->addFnAttr(llvm::Attribute::AlwaysInline); break;
-        case A::kLlvmNoInline: func->Target->addFnAttr(llvm::Attribute::NoInline); break;
-        case A::kLlvmHot: func->Target->addFnAttr(llvm::Attribute::Hot); break;
-        case A::kLlvmCold: func->Target->addFnAttr(llvm::Attribute::Cold); break;
+        case A::kLlvmInline: llvm_func->addFnAttr(llvm::Attribute::InlineHint); break;
+        case A::kLlvmAlwaysInline: llvm_func->addFnAttr(llvm::Attribute::AlwaysInline); break;
+        case A::kLlvmNoInline: llvm_func->addFnAttr(llvm::Attribute::NoInline); break;
+        case A::kLlvmHot: llvm_func->addFnAttr(llvm::Attribute::Hot); break;
+        case A::kLlvmCold: llvm_func->addFnAttr(llvm::Attribute::Cold); break;
         default: break;
       }
     }
@@ -268,7 +267,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // functions that can crash (ie overflowing "+",
     // index/slice out of bounds, etc).
     if (ReturnType.Get()->IsNeverType()) {
-      func->Target->addFnAttr(llvm::Attribute::NoReturn);
+      llvm_func->addFnAttr(llvm::Attribute::NoReturn);
     }
 
     // Todo: Captures, NoFree (in non "del" methods), NoSync, NoRecurse
@@ -291,12 +290,9 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
           TypeRef::Of(pointee_id, scope), *conv == ConventionTag::MUT, self_param != nullptr, scope, ctx);
       })
       | genex::to<Vec>();
-    codegen::ApplyFnAttrs(*func->Target, param_attrs, signature.ReturnsThroughPointer() ? 1 : 0);
-    codegen::AddAbiAttrs(*func->Target, signature);
-
-    *_LlvmFn = func;
+    codegen::ApplyFnAttrs(*llvm_func, param_attrs, signature.ReturnsThroughPointer() ? 1 : 0);
+    codegen::AddAbiAttrs(*llvm_func, signature);
   }
-  return *_LlvmFn;
 }
 
 auto spp::asts::FunctionPrototypeAst::PreProcess(
@@ -584,7 +580,7 @@ auto spp::asts::FunctionPrototypeAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
   const auto llvm_func = GetLlvmFn();
-  const auto llvm_func_target = llvm_func != nullptr ? llvm_func->Target : nullptr;
+  const auto llvm_func_target = llvm_func.has_value() ? llvm_func->Target : nullptr;
 
   // An "@ffi" function is a declaration and will receive its implementation from the linker. Nothing needs to be
   // emitted into it.
@@ -797,9 +793,8 @@ auto spp::asts::FunctionPrototypeAst::PreCodeGen(
   const auto _scope_guard = sm.Enter(*this);
 
   // This walk visits every module with that module's own context,
-  // so it is where a prototype learns which module owns it. Read
-  // back through "OwnerCtx", including by instantiations minted
-  // after this stage, which have no stamp of their own.
+  // so it is where a prototype learns which module owns it. Its
+  // instantiations read it from here too ("OwnerCtx").
   _OwnerCtx = &ctx;
 
   // Handle the main function prototype.
@@ -809,7 +804,6 @@ auto spp::asts::FunctionPrototypeAst::PreCodeGen(
   if (Instances == nullptr) { return nullptr; }
   for (auto const &made : *Instances) {
     if (not made.IsRequired or not made.IsConcrete) { continue; }
-    made.Proto->_OwnerCtx = &ctx;
     auto tm = sm.NewManagerAt(FromPtr(made.Proto->_Scope));
     made.Proto->GenerateLlvmDeclaration(tm, ctx);
   }
@@ -981,23 +975,16 @@ auto spp::asts::FunctionPrototypeAst::GetIntrinsicName() const -> Opt<Str> {
   return BuiltinAnnotation->Arg("name")->Val->As<StringLiteralAst>()->CppVal();
 }
 
-auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Shared<codegen::LlvmFnWrapper> {
-  return *_LlvmFn;
+auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Opt<codegen::LlvmFnWrapper const&> {
+  return FromPtr(const_cast<codegen::LlvmFnWrapper const*>(_LlvmFn.get()));
 }
 
 auto spp::asts::FunctionPrototypeAst::OwnerCtx() const -> codegen::LlvmCtx* {
   // Walk to the template this was substituted from, which is
-  // what carries the stamp when this is an instantiation minted
-  // after pre-codegen.
+  // what pre-codegen's walk visits.
   auto const *proto = this;
   while (proto->_OwnerCtx == nullptr and proto->_Instance != nullptr) { proto = proto->_Instance->Template; }
   return proto->_OwnerCtx;
-}
-
-auto spp::asts::FunctionPrototypeAst::DetachLlvmFnSlot() -> void {
-  // Break the slot shared with the prototype this was cloned
-  // from, so this function gets its own llvm target.
-  _LlvmFn = MakeShared<Shared<codegen::LlvmFnWrapper>>(nullptr);
 }
 
 auto spp::asts::FunctionPrototypeAst::PrintSignature(
@@ -1033,7 +1020,6 @@ auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   ast.TestAnnotation = TestAnnotation;
   ast.InlineAnnotation = InlineAnnotation;
   ast.Visibility = Visibility;
-  ast._LlvmFn = _LlvmFn;
 }
 
 auto spp::asts::FunctionPrototypeAst::SetInstance(

@@ -162,26 +162,22 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// None if this is not an intrinsic.
   SPP_ATTR_NODISCARD auto GetIntrinsicName() const -> Opt<Str>;
 
-  SPP_ATTR_NODISCARD auto GetLlvmFn() const -> Shared<LlvmFnWrapper>;
+  /// Its LLVM function, none until it is declared ("GenerateLlvmDeclaration").
+  SPP_ATTR_NODISCARD auto GetLlvmFn() const -> Opt<LlvmFnWrapper const&>;
 
   /// The llvm context of the module this prototype was written
   /// in, which is the one module its definition may be emitted
-  /// into. Stamped on during pre-codegen, whose walk visits every
-  /// module with that module's own context.
+  /// into. Pre-codegen, whose walk visits every module with that
+  /// module's own context, records it.
   ///
-  /// An instantiation minted after that walk carries no stamp
-  /// of its own, so the answer is taken from the template it
-  /// substitutes (see "Template") - the template is
-  /// what a substitution is registered against, and its
-  /// module owns the pair. Without this, an instantiation
+  /// An instantiation is written in no module, so its answer is
+  /// its template's (see "Template"). Without this, an instantiation
   /// first needed halfway through some other module's code
   /// generation would have its "llvm::Function" created in
   /// that module, making whichever caller got there first the
   /// accidental owner of the definition. Null if pre-codegen has
   /// not run yet.
   SPP_ATTR_NODISCARD auto OwnerCtx() const -> LlvmCtx*;
-
-  auto DetachLlvmFnSlot() -> void;
 
   SPP_ATTR_NODISCARD SPP_ATTR_COLD auto PrintSignature(Str const &owner) const -> Str;
 
@@ -265,10 +261,9 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   SPP_ATTR_NODISCARD auto GetAnnotationInfo() const -> analyse::utils::annotation_utils::AnnotationInfo*;
 
-  virtual auto GenerateLlvmDeclaration(
-    ScopeManager &sm,
-    LlvmCtx &ctx)
-    -> Shared<LlvmFnWrapper>;
+  /// Declare its LLVM function ("GetLlvmFn") in the module of "ctx". A template
+  /// has none.
+  auto GenerateLlvmDeclaration(ScopeManager &sm, LlvmCtx &ctx) -> void;
 
   virtual auto IsCoroutine() const -> bool = 0;
 
@@ -358,9 +353,8 @@ protected:
   /// The LLVM generated function for this prototype. This is
   /// set during the first pass of code generation, and used
   /// for further codegen in the second pass (function calls
-  /// etc). Double shared pointer for altering the value, and
-  /// updating in cloned ASTs that share this target.
-  Shared<Shared<LlvmFnWrapper>> _LlvmFn;
+  /// etc). A clone is a function of its own, so has none yet.
+  Unique<LlvmFnWrapper> _LlvmFn;
 
   /// The context of the module this prototype belongs to; read
   /// it through "OwnerCtx". Never set on a clone, because a

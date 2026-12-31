@@ -57,8 +57,8 @@ auto spp::codegen::DynVtableFor(
 
   // Each slot's copy, declared here if it is defined in another module; null for a slot the type has no copy of.
   for (auto *const slot : *slots) {
-    const auto fn = slot != nullptr ? slot->GetLlvmFn() : nullptr;
-    if (fn == nullptr or fn->Target == nullptr) {
+    const auto fn = slot != nullptr ? slot->GetLlvmFn() : Opt<LlvmFnWrapper const&>();
+    if (not fn.has_value() or fn->Target == nullptr) {
       fields.push_back(llvm::ConstantPointerNull::get(ptr_ty));
       continue;
     }

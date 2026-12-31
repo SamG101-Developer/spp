@@ -1531,13 +1531,11 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   // What is copied from here on is worked out first.
   fn_proto.QuerySignature(*fn_proto.Name, sm, meta);
 
-  // Clone the function prototype's signature (not body),
-  // and detach the llvm slot (sets it to nullptr).
+  // Clone the function prototype's signature (not body).
   spp::utils::stats::Bump(spp::utils::stats::Counter::FnInstancesMade);
   const auto _borrow_guard = MetaGuard(meta);
   meta.AllowBorrowedTypeArgs = true;
   auto new_fn_proto = fn_proto.CloneSignature();
-  new_fn_proto->DetachLlvmFnSlot();
 
   // Create the new function scope for the generic implementation.
   auto new_fn_scope_owned = CreateGnFnScope(fn_scope, FromPtr(fn_proto.GetAstScope()), id, sm, meta);

@@ -934,7 +934,7 @@ auto spp::codegen::fn_impls::CompParamU64(
 auto spp::codegen::fn_impls::DeclaredFn(
   FunctionPrototypeAst const &proto) -> llvm::Function* {
   const auto declared = proto.GetLlvmFn();
-  if (declared == nullptr or declared->Target == nullptr) {
+  if (not declared.has_value() or declared->Target == nullptr) {
     Ice(std::format("Builtin \"{}\" lowered before it was declared", proto.Name->Val));
   }
   return declared->Target;
