@@ -42,6 +42,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
+import spp.utils.per_compile;
 import spp.utils.ptr;
 import genex;
 import std;
@@ -94,7 +95,7 @@ namespace spp::analyse::utils::type_members {
 
   static auto _UnimplementedAbstractMethodsCache() -> Map<Scope const*, UnimplementedAbstractMethods>&;
 
-  /// "FindDynHeldByValue"'s answer per concrete type, for the compile ("ClearCaches").
+  /// "FindDynHeldByValue"'s answer per concrete type.
   static auto _DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>&;
 
   static auto SupMemberAsMethod(
@@ -184,8 +185,8 @@ auto spp::analyse::utils::type_members::FindDynHeldByValue(
 }
 
 auto spp::analyse::utils::type_members::_DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>& {
-  static auto cache = Map<scopes::TypeId, TypeRef>();
-  return cache;
+  static auto cache = spp::utils::PerCompile<Map<scopes::TypeId, TypeRef>>();
+  return *cache;
 }
 
 auto spp::analyse::utils::type_members::DynTargetOf(
@@ -234,8 +235,8 @@ auto spp::analyse::utils::type_members::IndexableElem(
 }
 
 auto spp::analyse::utils::type_members::_UnimplementedAbstractMethodsCache() -> Map<Scope const*, UnimplementedAbstractMethods>& {
-  static auto cache = Map<Scope const*, UnimplementedAbstractMethods>();
-  return cache;
+  static auto cache = spp::utils::PerCompile<Map<Scope const*, UnimplementedAbstractMethods>>();
+  return *cache;
 }
 
 auto spp::analyse::utils::type_members::SupMemberAsMethod(
@@ -375,12 +376,6 @@ auto spp::analyse::utils::type_members::CheckShadowedCmpAgreesInType(
         *declared.Where, own_scope),
       ERR_ARGS(cmp_member, *sym->Name));
   }
-}
-
-auto spp::analyse::utils::type_members::ClearCaches()
-  -> void {
-  _UnimplementedAbstractMethodsCache().clear();
-  _DynHeldByValueCache().clear();
 }
 
 auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(

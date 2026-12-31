@@ -13,7 +13,9 @@ import spp.analyse.scopes.symbol_table;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.operator_desugaring;
+import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -1085,6 +1087,10 @@ auto spp::analyse::scopes::Scope::FindEnclosingSelfType() const -> Shared<TypeAs
   return nullptr;
 }
 
+auto spp::analyse::scopes::Scope::_AttachSups() const -> void {
+  if (utils::on_demand::CanReadSups()) { utils::sup_attachment::AttachOnRead(*this); }
+}
+
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::GetSupScopes() const -> SupScopeList {
   // Get all super scopes, recursively, yielding each one once.
@@ -1095,10 +1101,10 @@ auto spp::analyse::scopes::Scope::GetSupScopes() const -> SupScopeList {
   if (_SupScopesCache != nullptr) {
     // Valid while nothing on it (this scope included) was edited after the walk began: a scope newly reachable is
     // reached only through one that was. With no edit anywhere since, that needs no check. A scope on it not settled
-    // yet, once attaching on read is on ("OnSupScopesRead"), is stale too: the walk is what attaches it, or notes it
+    // yet, once super scopes can be read ("CanReadSups"), is stale too: the walk is what attaches it, or notes it
     // read half matched.
     const auto unedited = [this](Scope const *s) {
-      return s->_SupsVersion <= _SupScopesGen and (s->Sups == SupsState::kSettled or not OnSupScopesRead);
+      return s->_SupsVersion <= _SupScopesGen and (s->Sups == SupsState::kSettled or not utils::on_demand::CanReadSups());
     };
     if ((_SupScopesGen == edits and not _SupScopesHalf) or (unedited(this) and genex::all_of(*_SupScopesCache, unedited))) {
       _SupScopesGen = edits;
@@ -1125,7 +1131,7 @@ auto spp::analyse::scopes::Scope::GetSupScopes() const -> SupScopeList {
   // Cache the result given we didn't use the cache if we reach
   // this point. A new list replaces the old one rather than
   // overwriting it, so the answers handed out stay intact.
-  // Stamped with the count the walk began at: a scope it attached on the way (a lazy "OnSupScopesRead") is newer, so
+  // Stamped with the count the walk began at: a scope it attached on the way ("AttachOnRead") is newer, so
   // the next call walks again. A walk finding the list it already holds keeps that one, so its "Token" stands and
   // the caches keyed on it keep their answers (most walks after an edit find the same list).
   if (_SupScopesCache == nullptr or *_SupScopesCache != scopes) {

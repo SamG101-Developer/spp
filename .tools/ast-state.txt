@@ -12,7 +12,6 @@ ClassPrototypeAst.ZeroTypeAnnotation D
 ClassPrototypeAst._FieldsPart G
 ClassPrototypeAst._HoldsNoSelfPart G
 ClassPrototypeAst._Scope X
-ClosureExpressionAst._MockFnTypes D
 CmpStatementAst.Type D
 CmpStatementAst.Value T
 CmpStatementAst._AliasSymbol D

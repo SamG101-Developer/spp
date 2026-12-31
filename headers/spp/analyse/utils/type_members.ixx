@@ -90,14 +90,6 @@ namespace spp::analyse::utils::type_members {
     CmpStatementAst const &cmp_member, Scope &cls_scope,
     Scope const &own_scope) -> void;
 
-  /**
-   * Drop everything this module has remembered for the compile: @c GetUnimplementedAbstractMethods' answers (keyed on
-   * scope addresses) and @c FindDynHeldByValue's (holding symbols). Neither may outlive the scopes and symbols it
-   * names - a later run allocating one at a freed address would otherwise be handed the old answer.
-   */
-  SPP_EXP_FUN auto ClearCaches()
-    -> void;
-
   /// Collect all the methods on a type that are abstract,
   /// which in turn indicates the type itself is abstract.
   /// Check the abstract methods don't have same signature

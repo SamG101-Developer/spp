@@ -67,6 +67,7 @@ import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
+import spp.utils.per_compile;
 import spp.utils.ptr;
 import spp.utils.types;
 import genex;
@@ -434,8 +435,8 @@ auto spp::analyse::utils::overload_resolution::EnforceFnArgNamesKnown(
 }
 
 auto spp::analyse::utils::overload_resolution::_MethodTables() -> StableMap<Scope const*, MethodTable>& {
-  static auto tables = StableMap<Scope const*, MethodTable>();
-  return tables;
+  static auto tables = spp::utils::PerCompile<StableMap<Scope const*, MethodTable>>();
+  return *tables;
 }
 
 /// [CHECKED]
@@ -607,8 +608,8 @@ auto spp::analyse::utils::overload_resolution::InjectReceiver(
 }
 
 auto spp::analyse::utils::overload_resolution::_IndirectPrototypes() -> Map<TypeId, Unique<FunctionPrototypeAst>>& {
-  static auto protos = Map<TypeId, Unique<FunctionPrototypeAst>>();
-  return protos;
+  static auto protos = spp::utils::PerCompile<Map<TypeId, Unique<FunctionPrototypeAst>>>();
+  return *protos;
 }
 
 auto spp::analyse::utils::overload_resolution::CreateIndirectPrototype(
@@ -2053,12 +2054,6 @@ auto spp::analyse::utils::overload_resolution::RequireMethodOn(
   if (found->ReachedThrough != nullptr) { solver.Give(BoundGnsOf(*found->ReachedThrough)); }
   PinSelfToReceiver(*found->FnScope, receiver_type, solver, tm, meta);
   return monomorphization::RequireFnInstance(*found->Proto, *found->FnScope, solver.SolvedArgsId(), tm, meta);
-}
-
-auto spp::analyse::utils::overload_resolution::ClearCaches()
-  -> void {
-  _MethodTables().clear();
-  _IndirectPrototypes().clear();
 }
 
 /// [CHECKED]

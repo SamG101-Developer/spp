@@ -100,13 +100,6 @@ use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 
 namespace spp::analyse::utils::monomorphization {
-  namespace {
-    /// What a read makes an instantiation through, while it can ("StartInstantiatingOnRead"): no tree is none.
-    struct InstantiatingOnRead {
-      spp::analyse::scopes::ScopeTree *Tree = nullptr;
-    };
-  }
-
   static thread_local auto instantiation_depth = 0uz;
 
   /// [CHECKED]
@@ -124,8 +117,6 @@ namespace spp::analyse::utils::monomorphization {
   /// instantiation, to prevent infinite tuple expansion from
   /// exhausting compiler memory: a function's or a class's.
   static constexpr auto kMaxInstantiationSize = 256uz;
-
-  static auto _OnRead = InstantiatingOnRead();
 
   /**
    * Type an instantiation's parameter symbols from its signature, once the signature is substituted. The symbols are
@@ -1109,29 +1100,22 @@ spp::analyse::utils::monomorphization::InstantiationDepth::InstantiationDepth(
 
 SPP_MOD_END
 
-auto spp::analyse::utils::monomorphization::StartInstantiatingOnRead(
-  ScopeTree &tree) -> void {
-  _OnRead = InstantiatingOnRead{.Tree = &tree};
-}
-
-auto spp::analyse::utils::monomorphization::StopInstantiatingOnRead() -> void {
-  _OnRead = InstantiatingOnRead();
-}
-
 auto spp::analyse::utils::monomorphization::TreeOnRead() -> Opt<ScopeTree&> {
-  return FromPtr(_OnRead.Tree);
+  const auto tree = ScopeTree::Current();
+  return tree.has_value() and tree->Reached == ScopeTree::Stage::kReading ? tree : Opt<ScopeTree&>();
 }
 
 auto spp::analyse::utils::monomorphization::InstantiateForScope(
   const TypeId id, Scope const &scope)
   -> TypeSymbol* {
-  if (_OnRead.Tree == nullptr) { return nullptr; }
+  const auto tree = TreeOnRead();
+  if (not tree.has_value()) { return nullptr; }
 
   // Made already under that identity: nothing to make.
   if (const auto made = scope.FindTypeSymbolById(id); made != nullptr) { return made; }
 
   // Made in the global scope, where the instantiation is made.
-  auto tm = ScopeManager(*_OnRead.Tree);
+  auto tm = ScopeManager(*tree);
   auto read_meta = CompilerMetaData();
   read_meta.Depth = TypeDepth::kReread;
   return MakeFromId(id, scope, tm, read_meta);
@@ -1432,7 +1416,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     if (own == nullptr or own == old_child.LinkedTypeSymbol.get()) { continue; }
     own->LinkedScope = &new_child;
     new_child.LinkedTypeSymbol = own->SharedFromThis<TypeSymbol>();
-    // Its function types are attached on its first read ("Scope::OnSupScopesRead"), as every mock's are.
+    // Its function types are attached on its first read ("sup_attachment::AttachOnRead"), as every mock's are.
   }
   for (auto const &child : new_sup_scope_ptr->Children) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(child->AstNode);

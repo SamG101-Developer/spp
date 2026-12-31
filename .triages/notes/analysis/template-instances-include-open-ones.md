@@ -1,7 +1,7 @@
 ---
 name: template-instances-include-open-ones
 description: "A template's Instances holds open instances too (a sup header's P[dyn Base, A]), so it says nothing about use; analysis is never gated on whether a type is used (the AnyDynMade gate was removed)"
-updated: 2026-12-01
+updated: 2026-12-31
 ---
 
 `TypeSymbol::Instances` holds every instance `FindOrMakeClsInstance` made, open ones included. A `sup` header written
@@ -14,7 +14,7 @@ concrete `Dyn` instance existed. Generic std code is analysed once, over open ty
 with `HasConcreteInstance`:
 - `type_predicates::IsTypeDyn` is exact and cheap: `TypeRef::Template()` (which answers a class instance from
   `InstanceOf`) against the cached `Dyn` template;
-- `type_members::FindDynHeldByValue` is memoised per concrete type (`ClearCaches`, per compile), as value checks
+- `type_members::FindDynHeldByValue` is memoised per concrete type (a `PerCompile`), as value checks
   ask it at every position ([[abstract-generic-arguments]]).
 Cost on a dyn-free std compile: +1.4% instructions (cachegrind, 21.37G to 21.66G), IR identical.
 

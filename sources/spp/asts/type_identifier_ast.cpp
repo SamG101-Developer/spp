@@ -44,6 +44,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lsp.resolution_index;
 import spp.utils.ice;
+import spp.utils.per_compile;
 import spp.utils.ptr;
 import genex;
 import std;
@@ -70,9 +71,9 @@ namespace spp::asts {
 
   /// The instances, by identity, whose arguments have passed their checks against their parameters: the type
   /// arguments' constraints and the comp arguments' types ("GenericSolver::Solve"). A check is the instance's, so a
-  /// name whose instance another name checked does not solve again ("TypeIdentifierAst::_Check"). Per compile
-  /// ("TypeIdentifierAst::ClearCompileState"). Here, not in the class: a static "Set" member ICEs GCC.
-  static auto ArgsChecked = Set<analyse::scopes::TypeId>();
+  /// name whose instance another name checked does not solve again ("TypeIdentifierAst::_Check"). Here, not in the
+  /// class: a static "Set" member ICEs GCC.
+  static auto ArgsChecked = spp::utils::PerCompile<Set<analyse::scopes::TypeId>>();
 
   namespace {
     /// Puts the arguments of "group" back as they were written if it is left by
@@ -354,7 +355,7 @@ auto spp::asts::TypeIdentifierAst::Analyse(
   if (GnArgGroup->Args.empty() and _StampedTypeId == nullptr) { type_resolution::StampTypeParts(*this, *scope); }
 
   // Its instance is known now: the checks the solve made are its.
-  if (done == State::kChecked and _StampedTypeId != nullptr) { ArgsChecked.insert(_StampedTypeId); }
+  if (done == State::kChecked and _StampedTypeId != nullptr) { (*ArgsChecked).insert(_StampedTypeId); }
   _State = done;
   _CachedStringification.clear();
 }
@@ -511,7 +512,7 @@ auto spp::asts::TypeIdentifierAst::_Check(
   // Then its arguments against their parameters, by solving again over what the first analysis resolved: a copy named as
   // the first solve was given them (naming stamps each comp argument with its parameter), not analysed again, as the
   // copy keeps their stamps. Given every argument, the solver infers nothing, and only checks ("GenericSolver::Solve").
-  if (_StampedTypeId != nullptr and ArgsChecked.contains(_StampedTypeId)) { return; }
+  if (_StampedTypeId != nullptr and (*ArgsChecked).contains(_StampedTypeId)) { return; }
   auto const *const gn_params = _ResolvedSym->GnParams();
   if (gn_params != nullptr and not gn_params->Params.empty() and not GnArgGroup->Args.empty()) {
     const auto _meta_guard = MetaGuard(meta);
@@ -522,7 +523,7 @@ auto spp::asts::TypeIdentifierAst::_Check(
     solver.Give(std::move(named->Args));
     solver.Solve(*this);
   }
-  if (_StampedTypeId != nullptr) { ArgsChecked.insert(_StampedTypeId); }
+  if (_StampedTypeId != nullptr) { (*ArgsChecked).insert(_StampedTypeId); }
 }
 
 auto spp::asts::TypeIdentifierAst::IsNeverType() const noexcept -> bool {
@@ -637,10 +638,6 @@ auto spp::asts::TypeIdentifierAst::_CheckVisibility(
   else {
     visibility_utils::CheckModuleTypeVisibility(type_sym, *this, *type_sym.ScopeDefinedIn, sm, meta);
   }
-}
-
-auto spp::asts::TypeIdentifierAst::ClearCompileState() -> void {
-  ArgsChecked.clear();
 }
 
 SPP_MOD_END

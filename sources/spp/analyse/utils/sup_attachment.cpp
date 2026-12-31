@@ -788,31 +788,27 @@ auto spp::analyse::utils::sup_attachment::QueryHeadersFor(
   }
 }
 
+auto spp::analyse::utils::sup_attachment::AttachOnRead(
+  Scope const &read) -> void {
+  auto const *const sym = read.LinkedTypeSymbol.get();
+  auto &tree = *ScopeTree::Current();
+  if (read.Sups == Scope::SupsState::kPending and sym->Kind == TypeKind::GnTypeParam) {
+    AttachGnConstraintScopes(const_cast<Scope&>(read));
+  }
+  if (read.Sups == Scope::SupsState::kPending) {
+    auto attach_sm = ScopeManager(tree);
+    auto attach_meta = CompilerMetaData();
+    attach_meta.Depth = asts::meta::TypeDepth::kReread;
+    ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, attach_meta);
+  }
+  if (read.Sups == Scope::SupsState::kMatching) {
+    tree.SupMatching.Read.emplace_back(HalfRead{&read, read.SupsVersion()});
+  }
+}
+
 auto spp::analyse::utils::sup_attachment::StartReading(
   ScopeTree &tree) -> void {
-  monomorphization::StartInstantiatingOnRead(tree);
-
-  // Attached on first read, from now until the tree goes; one being matched already is noted ("Matching"). A
-  // read can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is
-  // not part of it: it has a manager and a clean context of its own, as the stage it belongs to.
-  // A scope that can never attach (no type symbol: a block, function or module scope) is asked here on every read, so it
-  // answers before any manager or context is made: "AttachSpecificSuperScopes"' own guard.
-  Scope::OnSupScopesRead = [tree = &tree](Scope const &read) {
-    auto const *const sym = read.LinkedTypeSymbol.get();
-    if (sym == nullptr) { return; }
-    if (read.Sups == Scope::SupsState::kPending and sym->Kind == TypeKind::GnTypeParam) {
-      AttachGnConstraintScopes(const_cast<Scope&>(read));
-    }
-    if (read.Sups == Scope::SupsState::kPending) {
-      auto attach_sm = ScopeManager(*tree);
-      auto attach_meta = CompilerMetaData();
-      attach_meta.Depth = asts::meta::TypeDepth::kReread;
-      ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, attach_meta);
-    }
-    if (read.Sups == Scope::SupsState::kMatching) {
-      tree->SupMatching.Read.emplace_back(HalfRead{&read, read.SupsVersion()});
-    }
-  };
+  tree.Reached = ScopeTree::Stage::kReading;
 
   // An instance is attached as it is made, so those the headers made are now:
   // a clash only one of them has is not left for whoever reads it.
@@ -881,8 +877,4 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
     MatchWaiting(sm, meta);
   }
   return true;
-}
-
-auto spp::analyse::utils::sup_attachment::StopAttachingOnRead() -> void {
-  Scope::OnSupScopesRead = nullptr;
 }

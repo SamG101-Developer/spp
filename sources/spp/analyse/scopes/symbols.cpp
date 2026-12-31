@@ -36,6 +36,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
+import spp.utils.per_compile;
 import spp.utils.ptr;
 import genex;
 
@@ -397,8 +398,8 @@ auto spp::analyse::scopes::CanHoldBorrowsRec(
 }
 
 auto spp::analyse::scopes::Gns() -> GnRegistry& {
-  static auto registry = GnRegistry();
-  return registry;
+  static auto registry = spp::utils::PerCompile<GnRegistry>();
+  return *registry;
 }
 
 template <typename S, typename Next>
@@ -516,10 +517,6 @@ auto spp::analyse::scopes::RegisterGnCompParam(VariableSymbol &param) -> void {
 auto spp::analyse::scopes::FindGnCompParamById(const std::uint64_t id) -> VariableSymbol* {
   const auto hit = Gns().CompParams.find(id);
   return hit != Gns().CompParams.end() ? hit->second : nullptr;
-}
-
-auto spp::analyse::scopes::ClearGnParams() -> void {
-  Gns() = GnRegistry();
 }
 
 auto spp::analyse::scopes::GnPackParamId(

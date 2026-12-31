@@ -51,3 +51,4 @@
 - [Values being built](values-being-built.md) — parts move into a call/object/literal in order; an early exit gets them back (`ValueBuild`)
 - [Function types are asked for](function-types-are-asked-for.md) — QueryTypes before comparing or copying a signature; never for a whole block: valid programs fail
 - [Paths look outwards once](paths-look-outwards-once.md) — only the first part of `a::b::T`; `TypeAnalysisTypeScope` is cleared as the name it qualifies is read
+- [Statics belong to a compile](statics-belong-to-a-compile.md) — a cache naming scopes, symbols or ids is a `PerCompile<T>`, emptied with the tree; no Clear functions

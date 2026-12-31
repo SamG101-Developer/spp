@@ -24,25 +24,14 @@ use_alias(spp::asts, Ast);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, TypeDepth);
 
-namespace spp::analyse::utils::on_demand {
-  /// What "TreeToQuery" gives.
-  static thread_local ScopeTree *tree_to_query = nullptr;
-}
-
-auto spp::analyse::utils::on_demand::StartQueryingOnRead(ScopeTree &tree) -> void {
-  tree_to_query = &tree;
-}
-
-auto spp::analyse::utils::on_demand::StopQueryingOnRead() -> void {
-  tree_to_query = nullptr;
-}
-
 auto spp::analyse::utils::on_demand::TreeToQuery() -> Opt<ScopeTree&> {
-  return FromPtr(tree_to_query);
+  const auto tree = ScopeTree::Current();
+  return tree.has_value() and tree->Reached >= ScopeTree::Stage::kDeclared ? tree : Opt<ScopeTree&>();
 }
 
 auto spp::analyse::utils::on_demand::CanReadSups() -> bool {
-  return static_cast<bool>(Scope::OnSupScopesRead);
+  const auto tree = ScopeTree::Current();
+  return tree.has_value() and tree->Reached >= ScopeTree::Stage::kReading;
 }
 
 auto spp::analyse::utils::on_demand::WaitForReading() -> void {

@@ -15,13 +15,9 @@ use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::meta, enum class TypeDepth);
 
 namespace spp::analyse::utils::on_demand {
-  /// Let a read with no manager of its own (a symbol's) ask for a declaration's
-  /// part, through "tree": from when every name is declared, until the tree
-  /// goes.
-  SPP_EXP_FUN auto StartQueryingOnRead(scopes::ScopeTree &tree) -> void;
-  SPP_EXP_FUN auto StopQueryingOnRead() -> void;
-
-  /// The tree such a read asks through; none before and after.
+  /// The tree a read with no manager of its own (a symbol's) asks for a
+  /// declaration's part through: from when every name is declared, until the
+  /// tree goes; none before and after.
   SPP_EXP_FUN auto TreeToQuery() -> Opt<scopes::ScopeTree&>;
 
   /// Thrown by "WaitForReading", for "DeclPart" alone to catch.

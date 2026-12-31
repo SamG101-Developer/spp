@@ -58,7 +58,7 @@ SPP_EXP_CLS struct spp::analyse::utils::sup_attachment::Matching {
 /// manager walking it.
 namespace spp::analyse::utils::sup_attachment {
   /// From now until the tree goes, once every block is filed and its header asked for: reading a type's super
-  /// scopes attaches them first ("Scope::OnSupScopesRead"), reading an instance makes it, and a value can be
+  /// scopes attaches them first ("AttachOnRead"), reading an instance makes it, and a value can be
   /// worked out ("comp_generics::CanReadValues").
   SPP_EXP_FUN auto StartReading(scopes::ScopeTree &tree) -> void;
 
@@ -73,10 +73,11 @@ namespace spp::analyse::utils::sup_attachment {
   SPP_EXP_FUN auto QueryHeadersFor(
     Scope const &scope, asts::Ast const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
-  /// Stop attaching super scopes on their first read
-  /// ("Scope::OnSupScopesRead"), as the scope tree they belong to is
-  /// going away.
-  SPP_EXP_FUN auto StopAttachingOnRead() -> void;
+  /// Before "read"'s super scopes are read, once they can be ("on_demand::CanReadSups"): attach them if they are not
+  /// yet, or note that they were read half matched ("Matching::Read"). The one door such reads go through is
+  /// "Scope::GetDirectSupScopes". It can be reached from the middle of any analysis (keying a type, a lookup inside a
+  /// qualified name), and is not part of it, so it has a manager and a clean context of its own.
+  SPP_EXP_FUN auto AttachOnRead(Scope const &read) -> void;
 
   /// Attach the super scopes to one type, once ("Scope::Sups"),
   /// returning whether it attached them now. Called when they are

@@ -145,11 +145,6 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   auto InferFrom(
     analyse::utils::generic_inference::Evidence &&evidence) -> void;
 
-  /// Forget what a compile kept, as one starts: the instances
-  /// checked ("ArgsChecked"), whose identities are the old
-  /// compile's.
-  static auto ClearCompileState() -> void;
-
 private:
   /// Copy what a clone keeps beyond its constructor's arguments.
   auto _CopyStateTo(TypeIdentifierAst &t) const -> void;

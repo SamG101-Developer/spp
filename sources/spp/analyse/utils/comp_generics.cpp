@@ -143,7 +143,7 @@ auto spp::analyse::utils::comp_generics::SettleValueType(
 }
 
 auto spp::analyse::utils::comp_generics::CanReadValues() -> bool {
-  if (not Scope::OnSupScopesRead) { return false; }
+  if (not on_demand::CanReadSups()) { return false; }
   const auto tree = on_demand::TreeToQuery();
   return not tree.has_value() or tree->RunningParts.empty() or not tree->RunningParts.back().HoldsValues;
 }

@@ -1,7 +1,7 @@
 ---
 name: spp-perf-hot-path
 description: "spp compiler time has moved from type analysis to monomorphization; what's already optimised"
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 Updated 2026-08-22 after a round of optimisation. Profile with a debug-build flamegraph over ./project;
@@ -34,7 +34,7 @@ rather than one per level (`ShiftForNamespacedType` 15.5% -> 8.0%, worth 7.5% of
 **2026-09-29 (TypeId migration regressions, profiled with `perf record --call-graph dwarf` + a perf-script aggregator):**
 - **Nothing keyed on `TypeStructureGeneration` hits during stages 5.5 and 7.** Every instantiation bumps it. Validate a cached answer against the inputs instead: the abstract-methods memo now stores its `GetSupScopes` list and revalidates by comparing it (since 2026-12-04, by
 the list's token: [[getsupscopes-snapshot]]).
-- **`OnSupScopesRead` must return before `MetaGuard`** when the scope is already attached. `GetSupScopes()` now uses its cache during 5.5 as well.
+- **`AttachOnRead` must return before a context is made** when the scope is already attached. `GetSupScopes()` now uses its cache during 5.5 as well.
 - **`FindInSupScopesByParam` re-walked diamonds without a seen set.** It now uses `GetSupScopes()`.
 - **`CheckConflictingTypeOrCmpStatements`** returns early for a block with no `type`/`cmp`.
 - **`HeaderOf`/`ParamsOf`/`BareTypeId` are cached on the interned `InstanceKey`**, via mutable pointer fields. A map memo was still about 6% self time.

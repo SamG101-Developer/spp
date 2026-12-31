@@ -219,10 +219,6 @@ namespace spp::analyse::utils::overload_resolution {
     MethodEntry const &method, TypeSymbol const &receiver,
     ScopeManager &sm, CompilerMetaData &meta) -> FunctionPrototypeAst*;
 
-  /// Forget every scope's method table ("GetAllFnScopes") and
-  /// every indirect callee's prototype, at the end of a compile.
-  SPP_EXP_FUN auto ClearCaches() -> void;
-
   /// What "scope" and the scopes around it bind their generics to, by identity:
   /// each parameter bound there (an instantiated "sup" block's, its class's) to
   /// its argument. Nearest first, so an inner binding of a parameter wins.

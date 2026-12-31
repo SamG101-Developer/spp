@@ -28,6 +28,7 @@ import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
+import spp.utils.per_compile;
 import genex;
 import std;
 
@@ -76,13 +77,13 @@ auto spp::analyse::utils::dyn_dispatch::TemplateOf(FunctionPrototypeAst const &p
 }
 
 auto spp::analyse::utils::dyn_dispatch::Vtables() -> Map<TypeId, Map<TypeId, VtableRecord>>& {
-  static auto vtables = Map<TypeId, Map<TypeId, VtableRecord>>();
-  return vtables;
+  static auto vtables = spp::utils::PerCompile<Map<TypeId, Map<TypeId, VtableRecord>>>();
+  return *vtables;
 }
 
 auto spp::analyse::utils::dyn_dispatch::Upcasts() -> Map<TypeId, Vec<TypeRef>>& {
-  static auto upcasts = Map<TypeId, Vec<TypeRef>>();
-  return upcasts;
+  static auto upcasts = spp::utils::PerCompile<Map<TypeId, Vec<TypeRef>>>();
+  return *upcasts;
 }
 
 auto spp::analyse::utils::dyn_dispatch::RequireVtableFor(
@@ -273,9 +274,4 @@ auto spp::analyse::utils::dyn_dispatch::VtableSlots(
   if (by_concrete == vtables.end()) { return nullptr; }
   const auto hit = by_concrete->second.find(scopes::BareOf(w.Id));
   return hit != by_concrete->second.end() ? &hit->second.Slots : nullptr;
-}
-
-auto spp::analyse::utils::dyn_dispatch::ClearVtables() -> void {
-  Vtables().clear();
-  Upcasts().clear();
 }

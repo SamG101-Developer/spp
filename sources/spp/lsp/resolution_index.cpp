@@ -8,6 +8,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_signatures;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.ast;
@@ -546,7 +547,8 @@ auto spp::lsp::resolution_index::RecordTypeMembers(
   CompilerMetaData const &meta) -> void {
   // Get the members of a type and create a member list containing
   // them, assigned against the owner type (pre-serialized).
-  if (owner.empty() or not WantsMembersYet(meta) or not (type_scope.Sups != Scope::SupsState::kPending or Scope::OnSupScopesRead)) { return; }
+  const auto readable = type_scope.Sups != Scope::SupsState::kPending or analyse::utils::on_demand::CanReadSups();
+  if (owner.empty() or not WantsMembersYet(meta) or not readable) { return; }
   if (not Current().SeenOwners.insert(KeyOf("type", owner)).second) { return; }
   auto members = MembersOfTypeScope(type_scope, sm, meta);
   Current().Members.emplace_back(MemberList{

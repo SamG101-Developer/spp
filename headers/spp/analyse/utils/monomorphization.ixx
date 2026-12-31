@@ -93,33 +93,22 @@ namespace spp::analyse::utils::monomorphization {
 
   // Instantiating on read.
 
-  /// Let reading a type ("TypeRef::Of") make an instantiation not
-  /// made yet ("InstantiateForScope"), made through "tree",
-  /// until "StopInstantiatingOnRead": from when the "sup" blocks
-  /// are attached to the end of analysis, as one made after that
-  /// would never be generated.
-  SPP_EXP_FUN auto StartInstantiatingOnRead(
-    ScopeTree &tree) -> void;
-
-  /// Stop the TypeRef::Of and other type reads from creating any
-  /// not-existing instantiations.
-  SPP_EXP_FUN auto StopInstantiatingOnRead() -> void;
-
   /// Give each class instance waiting for its template's attributes that "of"
   /// accepts its own ("InstanceStore::AwaitingFields"), once the template's are
   /// worked out.
   SPP_EXP_FUN auto ReadAwaitingFields(
     ScopeManager const &sm, FuncRef<bool(Scope const &)> of) -> void;
 
-  /// The tree a read analyses what it needs through, while it can
-  /// ("StartInstantiatingOnRead"); none before and after.
+  /// The tree a read ("TypeRef::Of") makes an instantiation not made yet through ("InstantiateForScope"), from when the
+  /// "sup" blocks are filed to the end of analysis, as one made after that would never be generated; none before and
+  /// after ("ScopeTree::Stage::kReading").
   SPP_EXP_FUN auto TreeOnRead() -> Opt<ScopeTree&>;
 
   /// Make the instantiation "id" names where "scope" reads it (already
   /// read there). A class's is made from the identity itself, its
   /// arguments already named and solved; an alias's or a variant's
   /// name is analysed, as a name written there would be. Null when
-  /// reading makes nothing now ("StartInstantiatingOnRead"), or that
+  /// reading makes nothing now ("TreeOnRead"), or that
   /// fails.
   SPP_EXP_FUN auto InstantiateForScope(
     TypeId id, Scope const &scope) -> TypeSymbol*;

@@ -358,10 +358,6 @@ namespace spp::analyse::scopes {
   /// The generic type parameter filed under "id", if any.
   SPP_EXP_CLS SPP_ATTR_HOT auto FindGnTypeParamById(std::uint64_t id) -> TypeSymbol*;
 
-  /// Forget every registered parameter, of both kinds: they belong to one compilation's scopes, which are freed
-  /// after it ("ScopeTree"). Ids are not reused, so nothing later asks for one.
-  SPP_EXP_CLS auto ClearGnParams() -> void;
-
   /// As "RegisterGnTypeParam", for a comp parameter.
   SPP_EXP_CLS auto RegisterGnCompParam(VariableSymbol &param) -> void;
 

@@ -18,8 +18,8 @@ use(spp::asts, struct Ast);
 /// tree, and the lists built while walking it. One per compile,
 /// owned by the compiler; every scope manager over it points here
 /// ("ScopeManager::Tree"). Destroying it ends the compile: the
-/// caches elsewhere that are keyed by its scopes are cleared, and
-/// then its scopes are freed.
+/// caches elsewhere that are keyed by its scopes are emptied
+/// ("PerCompile"), and then its scopes are freed.
 SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
   /// Every generic instance made. First, so it is freed last: scopes in the
   /// tree point into the instances' prototypes.
@@ -62,8 +62,28 @@ SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
   /// The default values being analysed now, each taken by the one before it.
   Vec<utils::default_values::RunningDefault> RunningDefaults;
 
+  /// What a read can have worked out by now, as the stages come to each.
+  enum class Stage {
+    /// Nothing: names are being declared.
+    kDeclaring,
+    /// A declaration's part, by whatever reads it first
+    /// ("on_demand::TreeToQuery").
+    kDeclared,
+    /// Super scopes, instances and values too: every "sup" block is filed
+    /// ("sup_attachment::StartReading").
+    kReading,
+    /// As before, but no instance: one made now would never be generated.
+    kGenerating,
+  };
+
+  Stage Reached = Stage::kDeclaring;
+
   explicit ScopeTree(Shared<Scope> global);
   ~ScopeTree();
+
+  /// The compile's tree, for a read with no scope or manager in reach; none
+  /// between compiles.
+  SPP_ATTR_NODISCARD static auto Current() -> Opt<ScopeTree&>;
 
   ScopeTree(ScopeTree const &) = delete;
   auto operator=(ScopeTree const &) -> ScopeTree& = delete;

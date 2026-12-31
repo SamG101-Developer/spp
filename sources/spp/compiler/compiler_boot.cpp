@@ -10,6 +10,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
@@ -141,7 +142,6 @@ auto spp::compiler::CompilerBoot::Declare(
   analyse::scopes::ScopeManager &sm) -> void {
   // Declare every name there is, opening the scopes of the classes, functions
   // and superimpositions.
-  asts::TypeIdentifierAst::ClearCompileState();
   _EachModule(
     tree, sm, asts::meta::TypeDepth::kNames, bar,
     [&](const auto i, auto &meta) {
@@ -152,7 +152,7 @@ auto spp::compiler::CompilerBoot::Declare(
   // whatever reads it first. The templates that keys compare against are
   // recorded before that, as reading an alias keys its target.
   analyse::utils::type_resolution::StampPrecompiledTemplates(*sm.GlobalScope());
-  analyse::utils::on_demand::StartQueryingOnRead(sm.Tree());
+  sm.Tree().Reached = analyse::scopes::ScopeTree::Stage::kDeclared;
 
   // Each annotation is found and applied: visibility, virtual and abstract
   // methods, a class's markers.
@@ -225,7 +225,7 @@ auto spp::compiler::CompilerBoot::PreCodeGen(
   analyse::scopes::ScopeManager &sm) -> void {
   // An instantiation made from here on would never be generated, so lookups
   // stop making them.
-  analyse::utils::monomorphization::StopInstantiatingOnRead();
+  sm.Tree().Reached = analyse::scopes::ScopeTree::Stage::kGenerating;
 
   // Give every module a context to build into, all in this compile's LLVM
   // context.

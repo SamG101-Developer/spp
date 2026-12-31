@@ -67,9 +67,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  /// Forget the closure types minted by this compile ("MockFnType").
-  static auto ClearMockFnTypes() -> void;
-
   /// The function type the closure type named "mock_name" ("$closure$<n>") superimposes, which an error shows in place
   /// of the name; null for any other name.
   SPP_ATTR_NODISCARD static auto MockFnType(StrView mock_name) -> TypeAst const*;
@@ -103,7 +100,4 @@ private:
     llvm::Function &closure_fn, llvm::StructType *env_ty,
     ScopeManager &sm, CompilerMetaData &meta,
     codegen::LlvmCtx &ctx) const -> llvm::Function*;
-
-  /// Each minted closure type's function type, by the type's name ("MockFnType").
-  inline static Map<Str, Shared<TypeAst>> _MockFnTypes = {};
 };

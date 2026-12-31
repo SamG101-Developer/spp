@@ -54,6 +54,7 @@ import spp.utils.functions;
 import spp.utils.ice;
 import spp.utils.interner;
 import spp.utils.numbers;
+import spp.utils.per_compile;
 import spp.utils.ptr;
 import spp.utils.stats;
 import genex;
@@ -155,13 +156,13 @@ namespace spp::analyse::scopes {
 }
 
 auto spp::analyse::scopes::OpaqueValues() -> spp::Map<spp::analyse::scopes::CompId, OpaqueValue>& {
-  static auto values = spp::Map<spp::analyse::scopes::CompId, OpaqueValue>();
-  return values;
+  static auto values = spp::utils::PerCompile<spp::Map<spp::analyse::scopes::CompId, OpaqueValue>>();
+  return *values;
 }
 
 auto spp::analyse::scopes::OpaqueNodes() -> spp::Map<spp::asts::NodeId, spp::analyse::scopes::CompId>& {
-  static auto nodes = spp::Map<spp::asts::NodeId, spp::analyse::scopes::CompId>();
-  return nodes;
+  static auto nodes = spp::utils::PerCompile<spp::Map<spp::asts::NodeId, spp::analyse::scopes::CompId>>();
+  return *nodes;
 }
 
 auto spp::analyse::scopes::ReadBackKey(ExpressionAst const &expr, Scope const &scope) -> Opt<CompKey> {
@@ -174,8 +175,8 @@ auto spp::analyse::scopes::ReadBackKey(ExpressionAst const &expr, Scope const &s
 }
 
 auto spp::analyse::scopes::OpaqueIdentities() -> spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>& {
-  static auto identities = spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>();
-  return identities;
+  static auto identities = spp::utils::PerCompile<spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>>();
+  return *identities;
 }
 
 auto spp::analyse::scopes::SelfOwnerIn(
@@ -632,14 +633,6 @@ auto spp::analyse::scopes::Scope::CompIdOfSymbol(VariableSymbol const &sym) cons
   if (sym.BoundCompId != nullptr) { return sym.BoundCompId; }
   if (const auto bound = sym.BoundCompVal(); bound != nullptr) { return CompIdOf(*bound); }
   return ParamCompId(sym.ParamId());
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::ClearOpaqueCompValues() -> void {
-  // Clear the opaque values, and the nodes and spellings keyed to them.
-  OpaqueValues().clear();
-  OpaqueNodes().clear();
-  OpaqueIdentities().clear();
 }
 
 auto spp::analyse::scopes::Scope::SubstituteOpaque(const CompId id, GenericSubst const &subst) -> CompId {

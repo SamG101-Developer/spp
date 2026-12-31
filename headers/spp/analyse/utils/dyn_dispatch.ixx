@@ -102,7 +102,4 @@ namespace spp::analyse::utils::dyn_dispatch {
   /// such coercion was analysed.
   SPP_EXP_FUN auto VtableSlots(
     TypeRef const &concrete, TypeRef const &w) -> Vec<FunctionPrototypeAst*> const*;
-
-  /// Forget every recorded vtable, with the compile's scopes.
-  SPP_EXP_FUN auto ClearVtables() -> void;
 }

@@ -201,21 +201,11 @@ public:
   /// copied: an instantiation's body opens its own.
   std::uint32_t OpenedBy = 0;
 
-  /// Called with a scope whose super scopes are not settled yet,
-  /// before they are read ("GetDirectSupScopes", the one door the
-  /// reads go through), from when every "sup" block is known
-  /// ("sup_attachment::StartReading") until the scope tree is
-  /// destroyed: it attaches them first, or notes that they were read
-  /// half matched. It can run from the middle of
-  /// any analysis (keying a type, a lookup inside a qualified name),
-  /// so it starts from a clean context of its own.
-  inline static Func<void(Scope const &)> OnSupScopesRead;
-
   /// "DirectSupScopes", attached first if they are not yet
-  /// ("OnSupScopesRead"): what every read of the super-scope graph
-  /// reaches them through.
+  /// ("sup_attachment::AttachOnRead"): what every read of the super-scope
+  /// graph reaches them through. A scope of no type has none to attach.
   SPP_ATTR_NODISCARD auto GetDirectSupScopes() const -> Vec<Scope*> const& {
-    if (Sups != SupsState::kSettled and OnSupScopesRead) { OnSupScopesRead(*this); }
+    if (Sups != SupsState::kSettled and LinkedTypeSymbol != nullptr) { _AttachSups(); }
     return _DirectSupScopes;
   }
 
@@ -572,15 +562,14 @@ public:
   /// visitor pattern on the possible variant member scope names.
   SPP_ATTR_NODISCARD auto NameAsString() const -> Str;
 
-  /// Clear the map of opaque comp values recorded as they were
-  /// keyed. They are freed in the cleanup process.
-  static auto ClearOpaqueCompValues() -> void;
-
   /// The identity of what an opaque key ("CompKey::Part::Opaque") stands for once "subst" is applied: its expression
   /// read with it, keyed where it was first.
   static auto SubstituteOpaque(CompId id, GenericSubst const &subst) -> CompId;
 
 private:
+  /// Attach the super scopes, if they can be by now ("GetDirectSupScopes").
+  auto _AttachSups() const -> void;
+
   /// The sup-scopes directly attached to this type, changed only through "EditSups". To recursively find the super
   /// scopes, use "GetSupScopes()".
   Vec<Scope*> _DirectSupScopes;
