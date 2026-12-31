@@ -88,12 +88,16 @@ version = "18.1"
 sha256 = "cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f"
 
 [pin.qemu-user]
-tag = "spp-2026.12.26"
-sha256 = "0a87257b62a5d561026affd6ffa4687391acc720c5e15bc032256a77e8ea95f1"
+tag = "spp-2026.12.31"
+sha256 = "ef64a1992a7098e23243e20d770d3a93b40f4b2644cb39a1ae99cbe1439e9a90"
 
 [pin.arm-gnu]
 version = "16.2.rel1"
 sha256-aarch64-be = "0d4aea2972618b77aa9898120ebe9598912c327f4e4960f87a067c0f27ef0afb"
+
+[pin.hexagon]
+version = "23.1.6"
+sha256 = "cfa906c906478b4a60ebb75cf6912470960d35086f075d3db4af7016481cd2d1"
 
 [pin.alpine]
 version = "3.25.1"

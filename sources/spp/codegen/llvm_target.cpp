@@ -4,6 +4,7 @@ module;
 module spp.codegen.llvm_target;
 import spp.utils.ice;
 import spp.utils.types;
+import genex;
 import llvm;
 import std;
 
@@ -15,6 +16,7 @@ namespace spp::codegen {
     "x86_64-unknown-linux-gnu",
     "aarch64-apple-darwin",
     "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
     "i686-unknown-linux-gnu",
     "s390x-unknown-linux-gnu",
     "riscv64-unknown-linux-gnu",
@@ -36,6 +38,7 @@ namespace spp::codegen {
     "m68k-unknown-linux-gnu",
     "x86_64-pc-windows-gnu",
     "wasm32-unknown-wasip1",
+    "hexagon-unknown-linux-musl",
     "x86_64-unknown-freebsd",
     "aarch64-unknown-freebsd",
     "x86_64-apple-darwin",
@@ -286,6 +289,25 @@ auto spp::codegen::TargetTriple() -> llvm::Triple const& {
   return triple;
 }
 
+auto spp::codegen::UnsupportedTargetReason(
+  llvm::Triple const &triple) -> Opt<StrView> {
+  if (triple.isGPU() or triple.isDXIL()) {
+    return StrView("it is a GPU, and s++ programs need an operating system to run on");
+  }
+  if (triple.isArch16Bit()) {
+    return StrView("its pointers are 16 bits wide, and std needs 32 or 64");
+  }
+  return Nullopt;
+}
+
+auto spp::codegen::IsTargetTested(
+  llvm::Triple const &triple) -> bool {
+  const auto folder = FolderOf(triple);
+  return genex::any_of(kSuggestedTriples, [&](auto const *candidate) {
+    return FolderOf(llvm::Triple(llvm::Triple::normalize(candidate))) == folder;
+  });
+}
+
 /// [CHECKED]
 auto spp::codegen::SelectTarget(char const *triple) -> bool {
   // If the triple is empty. then the target platform is the host platform,
@@ -298,6 +320,15 @@ auto spp::codegen::SelectTarget(char const *triple) -> bool {
   InitializeAllBackends();
   const auto normalized = llvm::Triple::normalize(requested);
   const auto normalized_triple = llvm::Triple(normalized);
+
+  // Refuse what can never work before looking for its backend, so the answer
+  // is the same whichever backends this build has.
+  if (const auto reason = UnsupportedTargetReason(normalized_triple); reason.has_value()) {
+    llvm::errs()
+      << "s++ does not support the target '" << requested << "' (normalised: "
+      << normalized << "): " << *reason << ".\n";
+    return false;
+  }
 
   // If the lookup for the normalized triple fails, display an error and then
   // print the supported triples based on the usable backends.
@@ -330,6 +361,11 @@ auto spp::codegen::SelectTarget(char const *triple) -> bool {
     Ice(
       "the target was read before '" + requested +
       "' was selected, and fixed to '" + TargetTriple().str() + "'");
+  }
+  if (not IsTargetTested(normalized_triple)) {
+    llvm::errs()
+      << "Warning: s++ is not tested on the target '" << requested << "' (normalised: "
+      << normalized << "), so it may not build or run correctly.\n";
   }
   SelectedTriple() = normalized;
   return true;

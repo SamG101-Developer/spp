@@ -302,6 +302,21 @@ else
     "$(https_get "${arm_api}/packages/generic/gnu-toolchain/${arm_version}/${arm_tar}.sha256asc" | cut -d ' ' -f 1)"
 fi
 
+# HEXAGON TOOLCHAIN (Qualcomm's; sppc's _build.yaml pins the same)
+echo
+echo "hexagon (${MANIFEST})"
+hexagon_version="$(latest_tag qualcomm/toolchain_for_hexagon)"
+hexagon_version="${hexagon_version#v}"
+if [ -z "$hexagon_version" ]; then
+  echo "::error::could not read the latest Hexagon toolchain release"
+  status=1
+else
+  hexagon_tar="clang+llvm-${hexagon_version}-cross-hexagon-unknown-linux-musl_x86_64-linux-gnu.tar.zst"
+  hexagon_url="https://artifacts.codelinaro.org/artifactory/codelinaro-toolchain-for-hexagon/${hexagon_version}"
+  set_pin pin.hexagon.version "$hexagon_version"
+  set_pin pin.hexagon.sha256 "$(https_get "${hexagon_url}/${hexagon_tar}.sha256" | cut -c 1-64)"
+fi
+
 # LLVM (WINDOWS): the newest final release of the major
 # that [pin.llvm-lib] names, so a new major is never taken here.
 # Both pins (x64, ARM64) move together, and only once every value

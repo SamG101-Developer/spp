@@ -1,7 +1,7 @@
 ---
 name: ffi-struct-params-c-abi
 description: "!ffi calls take the target's C form, worked out from the whole signature: structs coerced to registers, byval, by pointer or sret; small integers signext/zeroext; transparent classes as their field"
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 LLVM passes a value as it is: a struct as its fields, a register each, and an integer with whatever is above it in its
@@ -22,7 +22,9 @@ register. C does neither, so `CAbiImpl::SignatureOf` (`../sources/spp/codegen/ll
   S++ values like any function value. Attributes go on the call as well as the declaration: `BasicAA` reads `byval`
   from the call alone, and without it DSE deletes the stores filling the copy (open bug 87, 2026-12-26).
 - **Refused:** a value C has no type for (`CTypeProblem`, E143: an ordinary class, a variant, an array by itself), and
-  a struct on a target with no rule, but for two pointer-sized integers (`CClosure`), which every target passes alike.
+  a struct on a target with no rule, but for two pointer-sized integers (`CClosure`), passed a register each. That is
+  not right everywhere: Hexagon's C puts them in an aligned pair (`r3:2`, skipping `r1`), so it got a rule, `PassHexagon`
+  (2026-12-31). Compare `CClosure` with clang before trusting a new target's default.
 - **Functions the compiler declares itself** (`getOrInsertFunction`: `sppc_set_args`, `exit`, `sppc_check_failed`) go
   through no `!ffi` declaration and take only scalars, so they need just `AddCExtends`.
 - **gcc and clang disagree on MIPS64:** gcc takes a four byte struct argument to be sign-extended, clang does not extend

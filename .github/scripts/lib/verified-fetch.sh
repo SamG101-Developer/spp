@@ -49,15 +49,16 @@ verified_fetch() {
 }
 
 # verified_extract <url> <sha256> <dest> [strip-components]: fetch, verify and unpack a
-# .tar.xz/.tar.bz2/.tar.gz into <dest>, which starts empty.
+# .tar.xz/.tar.bz2/.tar.gz/.tar.zst into <dest>, which starts empty.
 verified_extract() {
   local url="$1" want="$2" dest="$3" strip="${4:-0}"
   local archive="${RUNNER_TEMP}/${url##*/}" flag
   # tar cannot sniff the compression on stdin.
   case "$archive" in
-    *.tar.xz) flag=J ;;
-    *.tar.bz2) flag=j ;;
-    *.tar.gz | *.tgz) flag=z ;;
+    *.tar.xz) flag=--xz ;;
+    *.tar.bz2) flag=--bzip2 ;;
+    *.tar.gz | *.tgz) flag=--gzip ;;
+    *.tar.zst) flag=--zstd ;;
     *)
       echo "::error::no known compression for ${archive##*/}"
       return 1
@@ -69,7 +70,7 @@ verified_extract() {
   rm -rf "${dest:?}"
   mkdir -p "$dest"
   # On stdin: GNU tar reads Windows' "D:\..." as a remote "host:path".
-  tar "-x${flag}f" - -C "$dest" --strip-components="$strip" < "$archive"
+  tar -x "$flag" -f - -C "$dest" --strip-components="$strip" < "$archive"
 }
 
 # verified_install_bin <url> <sha256> <name> [tar-member]: fetch, verify and put <name> on PATH.

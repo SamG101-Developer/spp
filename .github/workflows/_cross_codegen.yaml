@@ -51,6 +51,7 @@ jobs:
           - { triple: "mips64el-unknown-linux-gnuabi64", arch: "64-bit LSB.*MIPS", layout: "e-m:e-i8:8:32", off: "sls scrub cfi bti", qemu: "mips64el", sysroot: "mips64el-linux-gnuabi64", os: "ubuntu-24.04" }
           - { triple: "loongarch64-unknown-linux-gnu", arch: "64-bit LSB.*LoongArch", layout: "e-m:e-p:64:64", off: "sls scrub cfi bti", qemu: "loongarch64", sysroot: "loongarch64-linux-gnu", toolchain: "gcc-14-loongarch64-linux-gnu" }
           - { triple: "m68k-unknown-linux-gnu", arch: "32-bit MSB.*m68k", layout: "i32:16:32", off: "sls scrub cfi bti ffi_unwind_guard", qemu: "m68k", sysroot: "m68k-linux-gnu" }
+          - { triple: "hexagon-unknown-linux-musl", arch: "32-bit LSB.*QUALCOMM DSP6", layout: "e-m:e-p:32:32:32", off: "sls scrub cfi bti", qemu: "hexagon", sysroot: "hexagon-linux-musl", toolchain: "hexagon" }
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -72,7 +73,8 @@ jobs:
           artifact: ${{ needs.build.outputs.artifact }}
           spp-sha256: ${{ needs.build.outputs.spp-sha256 }}
 
-      # "toolchain" is the gcc package, where it is not gcc-<sysroot>, or "arm-gnu" for Arm's own release.
+      # "toolchain" is the gcc package, where it is not gcc-<sysroot>, "arm-gnu" for Arm's own release, or
+      # "hexagon" for Qualcomm's clang.
       - name: Install cross gcc
         if: matrix.target.qemu
         run: bash .github/scripts/setup/install-cross-gcc-linux.sh '${{ matrix.target.sysroot }}' '${{ matrix.target.toolchain }}'

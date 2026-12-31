@@ -101,6 +101,7 @@ namespace spp::codegen {
   static auto PassPpc64(CStruct const &st, bool is_ret, bool elf_v2) -> AbiPass;
   static auto PassS390x(CStruct const &st, bool is_ret) -> AbiPass;
   static auto PassMips64(CStruct const &st, bool is_ret, llvm::DataLayout const &dl) -> AbiPass;
+  static auto PassHexagon(CStruct const &st, bool is_ret) -> AbiPass;
 
   /// The rule of the target being compiled for.
   static auto PassCStruct(CStruct const &st, bool is_ret, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass;
@@ -390,6 +391,13 @@ auto spp::codegen::PassMips64(
   return Coerced(st, llvm::StructType::get(llvm_ctx, words), true);
 }
 
+auto spp::codegen::PassHexagon(CStruct const &st, const bool is_ret) -> AbiPass {
+  // One integer, floats too. One over four bytes goes in an aligned pair of
+  // registers, so its fields cannot be passed a register each.
+  if (st.Size > 8) { return InMemory(st, is_ret ? AbiPass::Kind::Indirect : AbiPass::Kind::ByVal); }
+  return Coerced(st, IntWord(st, 0, std::bit_ceil(st.Size)));
+}
+
 auto spp::codegen::PassCStruct(
   CStruct const &st, const bool is_ret, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass {
   const auto &triple = TargetTriple();
@@ -405,6 +413,7 @@ auto spp::codegen::PassCStruct(
     case llvm::Triple::ppc64le: return PassPpc64(st, is_ret, true);
     case llvm::Triple::systemz: return PassS390x(st, is_ret);
     case llvm::Triple::mips64el: return PassMips64(st, is_ret, dl);
+    case llvm::Triple::hexagon: return PassHexagon(st, is_ret);
 
     // Every struct is in memory. MIPS splits a "byval" one between its
     // registers and the stack, as its C convention does.
@@ -416,8 +425,9 @@ auto spp::codegen::PassCStruct(
     // GCC returns a small one in registers here, by a rule not checked.
     case llvm::Triple::m68k: return InMemory(st, is_ret ? AbiPass::Kind::Unsupported : memory);
 
-    // No rule, but for what goes in a register a field on every target:
-    // two integers as wide as one ("CClosure").
+    // No rule, but for what goes in a register a field on most targets: two
+    // integers as wide as one ("CClosure"). One that wants an aligned pair
+    // (Hexagon) needs a rule of its own.
     default: {
       const auto word = dl.getPointerSize();
       const auto words = st.Size <= 2 * word and genex::all_of(st.Leaves, [&](auto const &leaf) {
