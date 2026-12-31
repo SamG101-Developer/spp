@@ -540,3 +540,112 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let b = Holder[Bool]::Inner(v=true)
   }
 )");
+
+// What the other arguments leave open is inferred from "..base".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_generic_inferred_from_the_default, R"(
+  cls P[T] {
+    !public a: T
+    !public b: U32
+  }
+
+  fun f() -> Void {
+    let base = P(a=1_u32, b=2_u32)
+    let over = P(b=20_u32, ..base)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_generics_inferred_from_an_argument_and_the_default, R"(
+  cls P[T, U] {
+    !public a: T
+    !public b: U
+  }
+
+  fun want(p: P[Bool, U32]) -> Void { }
+
+  fun f() -> Void {
+    let base = P(a=true, b=2_u32)
+    want(P(a=false, ..base))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_comp_generic_inferred_from_the_default, R"(
+  cls P[T, cmp n: USize] {
+    !public a: [T; n]
+    !public b: U32
+  }
+
+  fun f() -> Void {
+    let base = P(a=[1_u32, 2_u32], b=2_u32)
+    let over = P(b=20_u32, ..base)
+    let x: [U32; 2_uz] = over.a
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_generic_of_an_alias_inferred_from_the_default, R"(
+  cls P[T, U] {
+    !public a: T
+    !public b: U
+    !public c: U32
+  }
+  type Twice[A] = P[A, A]
+
+  fun f() -> Void {
+    let base = Twice[Bool](a=true, b=false, c=1_u32)
+    let over = Twice(c=20_u32, ..base)
+    let x: Bool = over.b
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_generic_inferred_from_the_default_in_a_generic_function, R"(
+  cls P[T] {
+    !public a: T
+    !public b: U32
+  }
+
+  fun with_b[T](p: P[T], b: U32) -> P[T] { ret P(b=b, ..p) }
+
+  fun f() -> Void {
+    let x = with_b(P(a=true, b=1_u32), 2_u32)
+    let y = with_b(P(a=Str::from("a"), b=1_u32), 2_u32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_default_of_another_instance_than_an_argument_gives,
+  SppTypeMismatchError, R"(
+  cls P[T] {
+    !public a: T
+    !public b: U32
+  }
+
+  fun f() -> Void {
+    let base = P(a=1_u32, b=2_u32)
+    let over = P(a=true, ..base)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_default_of_another_instance_than_written,
+  SppTypeMismatchError, R"(
+  cls P[T] {
+    !public a: T
+    !public b: U32
+  }
+
+  fun f() -> Void {
+    let base = P(a=1_u32, b=2_u32)
+    let over = P[Bool](b=20_u32, ..base)
+  }
+)");

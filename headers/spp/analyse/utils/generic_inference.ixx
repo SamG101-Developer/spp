@@ -253,7 +253,8 @@ SPP_EXP_CLS struct spp::analyse::utils::generic_inference::Evidence {
   /// the type it is declared with ("Box(val=1)" is a "Box[S32]").
   Vec<Pair<Shared<TypeAst>, Shared<TypeAst>>> Equations;
 
-  /// A destructure's: the type of the value taken apart, whose
-  /// members of the class are the candidates ("let Box(v) = b").
+  /// The type of a value of the class: the one a destructure takes
+  /// apart ("let Box(v) = b"), or an object's default ("Box(..b)").
+  /// Its members of the class are the candidates.
   Shared<TypeAst> Subject;
 };

@@ -1680,3 +1680,109 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
   fun g() -> Void { f([Str::from("a"), Str::from("b")]) }
 )");
+
+// "..base" gives an object the attributes its other arguments leave out, at compile time as at run time.
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_from_a_constant, R"(
+  cls P {
+    !public a: U32
+    !public b: U32
+    !public c: U32
+  }
+  cmp base: P = P(a=1_u32, b=2_u32, c=3_u32)
+  cmp over: P = P(b=20_u32, ..base)
+  cmp x: U32 = over.a
+  cmp y: U32 = over.b
+  cmp z: U32 = over.c
+  cmp kept: U32 = base.b
+)", {"x", "1_u32"}, {"y", "20_u32"}, {"z", "3_u32"}, {"kept", "2_u32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_from_a_parameter, R"(
+  cls P {
+    !public a: U32
+    !public b: U32
+  }
+  cmp fun with_b(p: P, b: U32) -> P { ret P(b=b, ..p) }
+  cmp one: P = with_b(P(a=1_u32, b=2_u32), 20_u32)
+  cmp two: P = with_b(P(a=5_u32, b=6_u32), 30_u32)
+  cmp w: U32 = one.a
+  cmp x: U32 = one.b
+  cmp y: U32 = two.a
+  cmp z: U32 = two.b
+)", {"w", "1_u32"}, {"x", "20_u32"}, {"y", "5_u32"}, {"z", "30_u32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_in_a_generic_argument, R"(
+  cls P {
+    !public a: U32
+    !public b: U32
+  }
+  sup P ext Copy { }
+  cmp base: P = P(a=1_u32, b=2_u32)
+  cmp fun first[cmp p: P]() -> U32 { ret p.a }
+  cmp fun second[cmp p: P]() -> U32 { ret p.b }
+  cmp x: U32 = first[P(b=20_u32, ..base)]()
+  cmp y: U32 = second[P(b=20_u32, ..base)]()
+)", {"x", "1_u32"}, {"y", "20_u32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_with_an_inherited_attribute, R"(
+  cls Q {
+    !public a: U32
+  }
+  cls P {
+    !public b: U32
+  }
+  sup P ext Q { }
+  cmp base: P = P(a=1_u32, b=2_u32)
+  cmp over: P = P(b=20_u32, ..base)
+  cmp x: U32 = over.a
+  cmp y: U32 = over.b
+)", {"x", "1_u32"}, {"y", "20_u32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_of_a_generic_class, R"(
+  cls P[T] {
+    !public a: T
+    !public b: U32
+  }
+  cmp base: P[U32] = P[U32](a=1_u32, b=2_u32)
+  cmp over: P[U32] = P[U32](b=20_u32, ..base)
+  cmp x: U32 = over.a
+  cmp y: U32 = over.b
+)", {"x", "1_u32"}, {"y", "20_u32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_giving_the_generics, R"(
+  cls P[T] {
+    !public a: T
+    !public b: U32
+  }
+  cmp base: P[U32] = P(a=1_u32, b=2_u32)
+  cmp over: P[U32] = P(b=20_u32, ..base)
+  cmp x: U32 = over.a
+  cmp y: U32 = over.b
+)", {"x", "1_u32"}, {"y", "20_u32"});
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_object_default_of_another_class,
+  SppTypeMismatchError, R"(
+  cls P {
+    !public a: U32
+    !public b: U32
+  }
+  cls Q {
+    !public a: U32
+    !public b: U32
+  }
+  cmp base: Q = Q(a=1_u32, b=2_u32)
+  cmp over: P = P(b=20_u32, ..base)
+)");

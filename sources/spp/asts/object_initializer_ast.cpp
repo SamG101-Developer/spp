@@ -26,6 +26,7 @@ import spp.asts.identifier_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_argument_keyword_ast;
+import spp.asts.object_initializer_argument_shorthand_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -182,7 +183,13 @@ auto spp::asts::ObjectInitializerAst::Analyse(
     }
   }
 
-  const auto type = type_resolution::AnalyseInferredType(written_type, {.Equations = std::move(equations)}, sm, meta);
+  // An "..other" is a value of the type itself, so what the arguments leave open is read from it, as a destructure
+  // reads the value it takes apart.
+  auto const *const other = ArgGroup->GetAutoFillArg();
+  auto subject = other != nullptr ? other->Val->InferType(sm, meta) : nullptr;
+
+  const auto type = type_resolution::AnalyseInferredType(
+    written_type, {.Equations = std::move(equations), .Subject = std::move(subject)}, sm, meta);
 
   // A value of the type is made here: none of an abstract type, or one holding a "dyn" type, can be, a generic
   // parameter's included once it is bound ("T()" in an instance).

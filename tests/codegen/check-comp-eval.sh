@@ -6,7 +6,8 @@
 # returned the compile-time call's values. A "cmp" object with a variant field ("Opt[S32]" given "Some(val=5)") is read
 # at run time too: its constant held the bare "Some" where the variant belongs, so the field read back as "None". So
 # did a constant of a variant type held by a tuple constant ("(n, 1)", open bug 81). The unit tests only build, so that
-# is only seen by running it.
+# is only seen by running it. An object taking a default ("Plain(b=b, ..p)") generates its other arguments, which must
+# not be left holding the evaluated values either.
 #
 #   tests/codegen/check-comp-eval.sh [path/to/spp]
 
@@ -28,6 +29,14 @@ cls Holder {
 }
 
 cmp h: Holder = Holder(o=Some(val=5), n=7)
+
+cls Plain {
+    !public a: S32
+    !public b: S32
+}
+
+cmp fun with_b(p: Plain, b: S32) -> Plain { ret Plain(b=b, ..p) }
+cmp plain: Plain = with_b(Plain(a=1, b=2), 20)
 
 cmp o: Opt[S32] = Some(val=8)
 cmp in_tuple: (Opt[S32], S32) = (o, 1)
@@ -67,6 +76,11 @@ fun main() -> Void {
     let copies = in_repeat
     show_opt(copies.0)
     show_opt(copies.1)
+    show(plain.a)
+    show(plain.b)
+    let q = with_b(Plain(a=5, b=6), 30)
+    show(q.a)
+    show(q.b)
 }
 SPP
 
@@ -83,6 +97,10 @@ read -r -d '' WANT <<'OUT'
 1
 8
 8
+1
+20
+5
+30
 OUT
 
 for mode in dev rel; do
