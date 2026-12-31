@@ -49,9 +49,20 @@ run_all() {
     wait
 }
 
+# Cloned once, before the builds that share it start side by side.
+std_vcs > /dev/null
+
 programs=()
 for dir in "${gen}"/*/; do programs+=("$(basename "${dir}")"); done
 run_all "${programs[@]}"
+
+# If nothing builds, the cause is no case's: running all 1500 alone would only
+# repeat it, for over an hour.
+unbuilt="$(grep -l '^build-failed' "${gen}"/*.status | wc -l)"
+if (( unbuilt == ${#programs[@]} )); then
+    fail "no program built; the first one's build" "${gen}/${programs[0]}.log"
+    finish
+fi
 
 # A program that failed says nothing of its other cases, so each is run alone.
 again="$(python3 "${HERE}/value_types.py" split "${gen}")"

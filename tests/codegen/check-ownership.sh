@@ -34,6 +34,9 @@ run_one() {
     echo "${RC}" > "${gen}/${prog}.${mode}.status"
 }
 
+# Cloned once, before the builds that share it start side by side.
+std_vcs > /dev/null
+
 jobs=0
 for source in "${gen}"/*.spp; do
     prog="$(basename "${source}" .spp)"
