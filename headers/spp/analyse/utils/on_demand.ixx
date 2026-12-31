@@ -2,17 +2,18 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.on_demand;
+import spp.asts.meta.compiler_meta_data;
 import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
-use(spp::analyse::scopes, class ScopeTree);
+use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::utils::on_demand, class DeclPart);
 use(spp::analyse::utils::on_demand, struct Running);
 use(spp::asts, struct Ast);
-use(spp::asts::meta, struct CompilerMetaData);
-use(spp::asts::meta, enum class TypeDepth);
+use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, TypeDepth);
 
 namespace spp::analyse::utils::on_demand {
   /// The tree a read with no manager of its own (a symbol's) asks for a

@@ -324,7 +324,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Elements() const -> Vec<Expressi
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::Count() const -> std::size_t {
-  return Size.Get()->As<IntegerLiteralAst>()->CppVal<std::size_t>();
+  return Size.Get()->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::WrittenOut() const -> Unique<ArrayLiteralExplicitElementsAst> {

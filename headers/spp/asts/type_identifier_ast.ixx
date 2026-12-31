@@ -24,7 +24,6 @@ use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::analyse::utils::generic_inference, struct Evidence);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts::meta, enum class TypeDepth);
 
 /// A type expression represented by a single type name; the
 /// type analogue of the expression IdentifierAst.

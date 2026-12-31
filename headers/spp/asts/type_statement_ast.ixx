@@ -9,6 +9,7 @@ import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.type_ast;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.declared_type;
 import spp.utils.types;
@@ -22,9 +23,9 @@ use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts, struct UseStatementAst);
-use(spp::asts::meta, enum class TypeDepth);
 
 use_alias(spp::asts, TypeAst);
+use_alias(spp::asts::meta, TypeDepth);
 
 /// Aliases a type to a new name in this scope. Generic
 /// parameters allow aliasing more complex types, such as
