@@ -2,7 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.on_demand;
-import spp.asts.meta.compiler_meta_data;
+import spp.asts.meta.type_depth;
 import spp.utils.types;
 import std;
 
@@ -12,7 +12,7 @@ use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::utils::on_demand, class DeclPart);
 use(spp::analyse::utils::on_demand, struct Running);
 use(spp::asts, struct Ast);
-use_alias(spp::asts::meta, CompilerMetaData);
+use(spp::asts::meta, struct CompilerMetaData);
 use_alias(spp::asts::meta, TypeDepth);
 
 namespace spp::analyse::utils::on_demand {

@@ -8,7 +8,8 @@ An opaque enum declaration (`use(ns, enum class E : std::uint8_t);`) in one modu
 
 MSVC 19.51 breaks on the same shape at link time, in Release. Despite `extern "C++"`, it mangles the enum as attached to the declaring module (`W4CompilerStage@$$_Aspp.compiler.compiler_boot@@...`), so a function taking the enum by value, called from that module and defined in another, is an undefined symbol (2026-11-01, `CompilerStage`, since replaced by `TypeDepth`, in `compiler_boot.ixx`, `StartInstantiatingOnRead`). GCC and clang build it fine in Release.
 
-It came back with `TypeDepth` in three interfaces (2026-12-31), beside a second MSVC link error of the same kind: a
+It came back with `TypeDepth` in three interfaces (2026-12-31; it has its own module now, `spp.asts.meta.type_depth`, as
+importing all of `compiler_meta_data` there is the ICE in [[gcc-module-forward-decl-chain]]), beside a second MSVC link error of the same kind: a
 forward declaration as `class` of what is defined as a `struct` (`ScopeTree` in `on_demand.ixx`), which are two manglings
 to MSVC and a `-Wmismatched-tags` warning to clang.
 

@@ -4,6 +4,7 @@ module;
 export module spp.asts.meta.compiler_meta_data;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
+export import spp.asts.meta.type_depth;
 import spp.codegen.llvm_coros;
 import spp.utils.ptr;
 import spp.utils.types;
@@ -22,7 +23,6 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LoopExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
-use(spp::asts::meta, enum class TypeDepth);
 use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
 use(spp::asts::meta, struct CleanContextGuard);
@@ -32,26 +32,6 @@ use(spp::asts::meta, struct FnContext);
 use(spp::asts::meta, struct CompTimeCallArgs);
 use(spp::asts::meta, struct LlvmLoopInfo);
 use(spp::asts::meta, struct MetaGuard);
-
-/// How much is wanted of a type as it is analysed, each with what
-/// is before it.
-SPP_EXP_CLS enum class spp::asts::meta::TypeDepth {
-  /// What its name is only: names are still being brought in, or an
-  /// alias is being read as it is looked up.
-  kNames,
-
-  /// What a substituted type is: it was resolved and checked where
-  /// it is written, whose names may not be found where it is read.
-  kReread,
-
-  /// What a type written here is, its values worked out: whatever
-  /// asks for that comes back to check it ("on_demand::DeclPart").
-  kResolve,
-
-  /// That it is allowed: its arguments' constraints, and no borrow,
-  /// pack or abstract type where there can be none.
-  kCheck,
-};
 
 /// What a "case" branch's match edge does with the subject, once
 /// its patterns (and guard) have matched: take it (a pattern binds

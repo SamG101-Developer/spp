@@ -9,7 +9,7 @@ import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.type_ast;
-import spp.asts.meta.compiler_meta_data;
+import spp.asts.meta.type_depth;
 import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.declared_type;
 import spp.utils.types;
