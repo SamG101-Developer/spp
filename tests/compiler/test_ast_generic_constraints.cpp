@@ -843,11 +843,20 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// Open bug 161: a chain is asked for whole, not as its pairs.
+// A chain is implied by its pairs, each on its own.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAstGenericConstraints,
-  DISABLED_test_valid_chain_implied_by_its_halves, R"(
+  test_valid_chain_implied_by_its_halves, R"(
   fun f[cmp k: U32 and 0_u32 < k < 4_u32]() -> U32 { ret k }
   fun h[cmp k: U32 and k > 0_u32 and k < 4_u32]() -> U32 { ret f[k]() }
+  fun g() -> U32 { ret h[3_u32]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_chain_with_one_half_implied,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun f[cmp k: U32 and 0_u32 < k < 4_u32]() -> U32 { ret k }
+  fun h[cmp k: U32 and k > 0_u32]() -> U32 { ret f[k]() }
   fun g() -> U32 { ret h[3_u32]() }
 )");

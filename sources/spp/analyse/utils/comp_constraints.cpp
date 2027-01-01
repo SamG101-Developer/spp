@@ -255,6 +255,11 @@ auto spp::analyse::utils::comp_constraints::IsAtomImplied(
   const auto needed = canonical(atom);
   if (needed == nullptr) { return false; }
   if (auto const *const truth = needed->AsBool(); truth != nullptr) { return *truth; }
+
+  // Both sides of an "and", which a chain is ("0_u32 < k < 4_u32"), each implied on its own.
+  if (needed->Kind == CompKey::Part::Op and needed->Op == SppTokenType::KW_AND) {
+    return genex::all_of(needed->Kids, [&](const CompId side) { return IsAtomImplied(side, facts); });
+  }
   const auto known = facts
     | genex::views::transform(canonical)
     | genex::views::filter([](const CompId fact) { return fact != nullptr; })
