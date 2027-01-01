@@ -18,6 +18,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
 import spp.asts.utils.visibility;
+import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.types;
 import genex;
@@ -114,7 +115,7 @@ auto spp::analyse::utils::packs::DeclareHiddenPack(
   return hidden;
 }
 
-auto spp::analyse::utils::packs::PackElementName(
-  IdentifierAst const &pack_name, const std::size_t index) -> Str {
-  return pack_name.Val + "#" + std::to_string(index);
+auto spp::analyse::utils::packs::PackElementNameId(
+  IdentifierAst const &pack_name, const std::size_t index) -> spp::utils::InternedId {
+  return spp::utils::Intern(pack_name.Val + "#" + std::to_string(index));
 }

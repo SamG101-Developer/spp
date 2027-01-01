@@ -960,7 +960,7 @@ auto spp::analyse::utils::overload_resolution::SplitPackSlot(
     // argument ("MatchRank::Bound"), and the instantiation's parameters are matched by name and position.
     auto slot = ParamSlot{};
     slot.Param = pack->Param;
-    slot.Name = MakeShared<IdentifierAst>(fn_args.Args[arg]->PosStart(), packs::PackElementName(pack_name, i));
+    slot.Name = MakeShared<IdentifierAst>(fn_args.Args[arg]->PosStart(), packs::PackElementNameId(pack_name, i));
     slot.Args = {arg};
     slot.Type = fn_args.Args[arg]->InferType(sm, meta);
     elements.emplace_back(std::move(slot));

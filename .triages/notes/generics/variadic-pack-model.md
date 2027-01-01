@@ -66,7 +66,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   (`overload_resolution::CreateIndirectPrototype`, from `type_compare::IsOpenTuple`), so `f(..xs)` / `f(..t)` bind the
   pack; no per-pack instance is made for it (`is_indirect`: it has no function scope). Was E51 until 2026-12-01.
 - **Helpers.** `packs::GivenPack`, `CompPackElements`, `BoundCompPackElements`, `DoesTypeNameAnUnboundPack` (a
-  pack bound to a list counts as bound), `DeclareHiddenPack`, `PackElementName`, `FnVariadicParamName`;
+  pack bound to a list counts as bound), `DeclareHiddenPack`, `PackElementNameId`, `FnVariadicParamName`;
   `TupleLiteralAst::ElementTypes` (what a tuple of some values holds, a spread of an open tuple as its elements).
 
 **Parser rule.** A closure's expression body must start on its parameter list's line (`AfterNewline` of its first token, like a call's

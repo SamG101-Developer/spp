@@ -499,7 +499,8 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
   if (BuiltinAnnotation) {
     // The builtin is resolved once, here, and kept on the lowered
     // implementation; every later stage reads it from there.
-    const auto name = *GetIntrinsicName();
+    const auto name = BuiltinAnnotation->Arg("name")->Val->As<StringLiteralAst>()->CppVal();
+    IntrinsicName = spp::utils::Intern(name);
     const auto builtin = codegen::builtins::kBuiltinFuncs.find(name);
     const auto err1 = "compiler_builtin function '" + name + "' is not registered in kBuiltinFuncs";
     if (builtin == codegen::builtins::kBuiltinFuncs.end()) { Ice(*Name, *sm.CurrentScope, err1); }
@@ -951,11 +952,6 @@ auto spp::asts::FunctionPrototypeAst::OnceYieldType() const -> Shared<TypeAst> {
   return nullptr;
 }
 
-auto spp::asts::FunctionPrototypeAst::GetIntrinsicName() const -> Opt<Str> {
-  if (BuiltinAnnotation == nullptr) { return Nullopt; }
-  return BuiltinAnnotation->Arg("name")->Val->As<StringLiteralAst>()->CppVal();
-}
-
 auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Opt<codegen::LlvmFnWrapper const&> {
   return FromPtr(const_cast<codegen::LlvmFnWrapper const*>(_LlvmFn.get()));
 }
@@ -998,6 +994,7 @@ auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   ast.FfiAnnotation = FfiAnnotation;
   ast.DeclaredAbi = DeclaredAbi;
   ast.BuiltinAnnotation = BuiltinAnnotation;
+  ast.IntrinsicName = IntrinsicName;
   ast.TestAnnotation = TestAnnotation;
   ast.InlineAnnotation = InlineAnnotation;
   ast.Visibility = Visibility;

@@ -96,6 +96,7 @@ import spp.lex.tokens;
 import spp.lsp.resolution_index;
 import spp.utils.functions;
 import spp.utils.ice;
+import spp.utils.interner;
 import spp.utils.uid;
 import genex;
 import llvm;
@@ -493,10 +494,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
   common_errors::RequireNoDynByValue(*proto.ReturnType.Get(), *this, "return value", scope, true);
 
   // "size_of[T]"/"align_of[T]" of a "dyn" type, or of anything holding one by value, has no answer.
-  const auto intrinsic = proto.GetIntrinsicName();
-  if (intrinsic == "std.mem.ops.size_of" or intrinsic == "std.mem.ops.align_of") {
+  static const auto size_of = spp::utils::Intern("std.mem.ops.size_of");
+  static const auto align_of = spp::utils::Intern("std.mem.ops.align_of");
+  if (proto.IntrinsicName == size_of or proto.IntrinsicName == align_of) {
     const auto t_ast = TypeIdentifierAst::FromString("T");
-    common_errors::RequireNoDynByValue(*t_ast, *this, intrinsic->substr(intrinsic->rfind('.') + 1), scope, true);
+    const auto what = proto.IntrinsicName == size_of ? "size_of" : "align_of";
+    common_errors::RequireNoDynByValue(*t_ast, *this, what, scope, true);
   }
 }
 
@@ -778,10 +781,16 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
   // as the instantiation's parameter for it ("xs#0"): so the pack is bound to the tuple of its elements' values.
   auto const *const variadic = fn_proto->FnParamGroup->GetVariadicParam();
   auto pack_elems = Vec<Unique<ExpressionAst>>();
+  const auto elem_name = [&] {
+    return variadic != nullptr
+      ? packs::PackElementNameId(*variadic->ExtractName(), pack_elems.size())
+      : spp::utils::InternedId::Empty;
+  };
+  auto next_elem = elem_name();
   for (auto &&[name, val] : args) {
-    if (variadic != nullptr
-      and name->Val == analyse::utils::packs::PackElementName(*variadic->ExtractName(), pack_elems.size())) {
+    if (name->NameId() == next_elem) {
       pack_elems.emplace_back(std::move(val));
+      next_elem = elem_name();
       continue;
     }
     fn_arg_map[name] = std::move(val);

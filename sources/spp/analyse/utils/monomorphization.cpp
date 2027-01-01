@@ -503,7 +503,7 @@ auto spp::analyse::utils::monomorphization::ExpandClosedPack(
   auto elements = Vec<Unique<FunctionParameterAst>>();
   auto ptm = tm.NewManagerAt(params_scope);
   for (auto const &[i, element] : element_types | genex::views::enumerate) {
-    auto name = MakeShared<IdentifierAst>(pack_name->PosStart(), packs::PackElementName(*pack_name, i));
+    auto name = MakeShared<IdentifierAst>(pack_name->PosStart(), packs::PackElementNameId(*pack_name, i));
     auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
     auto param = MakeUnique<FunctionParameterRequiredAst>(
       std::move(var), element->WithConvention(AstClone(conv)));

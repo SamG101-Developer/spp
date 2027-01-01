@@ -261,7 +261,8 @@ auto spp::analyse::utils::drop_utils::EndsArgument(
   ScopeManager &sm, CompilerMetaData &meta) -> bool {
   // Only a value given as it is can be ended, not a borrow of one.
   if (arg.Conv != nullptr) { return false; }
-  if (proto.GetIntrinsicName() == "std.mem.ops.drop") { return true; }
+  static const auto drop_name = spp::utils::Intern("std.mem.ops.drop");
+  if (proto.IntrinsicName == drop_name) { return true; }
   if (not is_receiver) { return false; }
   const auto receiver = arg.Val->InferTypeRef(sm, meta);
   if (receiver.Symbol == nullptr or receiver.IsBorrowed()) { return false; }

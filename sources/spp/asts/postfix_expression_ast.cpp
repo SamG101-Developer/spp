@@ -90,7 +90,7 @@ auto spp::asts::PostfixExpressionAst::Clone() const -> Unique<Ast> {
     const auto index = access != nullptr ? access->ElementIndex() : Nullopt;
     if (pack != pack_elements.end() and index.has_value()) {
       if (*index < pack->second) {
-        return MakeUnique<IdentifierAst>(id->PosStart(), analyse::utils::packs::PackElementName(*id, *index));
+        return MakeUnique<IdentifierAst>(id->PosStart(), analyse::utils::packs::PackElementNameId(*id, *index));
       }
     }
   }

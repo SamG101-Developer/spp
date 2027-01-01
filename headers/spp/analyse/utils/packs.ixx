@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.packs;
+import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
@@ -56,6 +57,6 @@ namespace spp::analyse::utils::packs {
 
   /// The name of the parameter an instance has for a closed pack's "index"th element ("xs#0"): no name a user can
   /// write, and as long as "xs.0", which it stands for. The one place it is spelled.
-  SPP_EXP_FUN auto PackElementName(
-    IdentifierAst const &pack_name, std::size_t index) -> Str;
+  SPP_EXP_FUN auto PackElementNameId(
+    IdentifierAst const &pack_name, std::size_t index) -> spp::utils::InternedId;
 }

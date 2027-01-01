@@ -16,6 +16,7 @@ import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_fn;
 import spp.lex.tokens;
+import spp.utils.interner;
 import spp.utils.types;
 import llvm;
 import std;
@@ -75,6 +76,12 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// specially implemented with llvm, so the usual type
   /// checking rules can be suspended.
   AnnotationAst *BuiltinAnnotation;
+
+  /// The name an "!intrinsic" function is registered under
+  /// ("std.mem.ops.drop"), as its annotation's "name" writes it.
+  /// Set with its signature ("_InstallLoweredImpl"), so before any
+  /// call of it is chosen; empty if this is not an intrinsic.
+  spp::utils::InternedId IntrinsicName = spp::utils::InternedId::Empty;
 
   /// Optional "!test" annotation, marking the function as a
   /// unit test. This forces extra analysis and makes it
@@ -152,11 +159,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// the function's own name without one. None if this is not
   /// an ffi function.
   SPP_ATTR_NODISCARD auto GetFfiSymbolName() const -> Opt<Str>;
-
-  /// The name an "!intrinsic" function is registered under
-  /// ("std.mem.ops.drop"), as its annotation's "name" writes it.
-  /// None if this is not an intrinsic.
-  SPP_ATTR_NODISCARD auto GetIntrinsicName() const -> Opt<Str>;
 
   /// Its LLVM function, none until it is declared ("GenerateLlvmDeclaration").
   SPP_ATTR_NODISCARD auto GetLlvmFn() const -> Opt<LlvmFnWrapper const&>;

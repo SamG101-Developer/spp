@@ -86,7 +86,7 @@ private:
 };
 
 /// While it lives, a clone of "xs.N", for "xs" a closed pack it names, is the identifier of that element's parameter
-/// ("xs#N", "analyse::utils::packs::PackElementName"): an instantiation's body is cloned from its template's under
+/// ("xs#N", "analyse::utils::packs::PackElementNameId"): an instantiation's body is cloned from its template's under
 /// one, so each element is a name of its own to every check (pack-design.md phase 4). An index past the pack is left
 /// as written, an out-of-bounds access (E11). Keyed by the pack's name, to its element count; nests by replacing.
 SPP_EXP_CLS struct spp::asts::PackElementCloneGuard {

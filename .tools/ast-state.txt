@@ -45,6 +45,7 @@ FunctionPrototypeAst.DeclaredAbi D
 FunctionPrototypeAst.FfiAnnotation D
 FunctionPrototypeAst.InlineAnnotation D
 FunctionPrototypeAst.Instances D
+FunctionPrototypeAst.IntrinsicName D
 FunctionPrototypeAst.ReturnType D
 FunctionPrototypeAst.TemperatureAnnotation D
 FunctionPrototypeAst.TestAnnotation D
