@@ -1262,6 +1262,42 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun f(a: X[&Str]) -> Void { }
 )");
 
+// Open bug 165: a zero type named alone is read as a type argument, though the parameter it is for is a comp one.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  DISABLED_test_valid_zero_type_by_position, R"(
+  !zero_type cls Red { }
+  sup Red ext Copy { }
+  cls Box[cmp k: Red] { }
+  fun f[cmp k: Red]() -> Void { }
+  fun h[T, cmp k: Red]() -> Void { }
+  fun g() -> Void {
+    f[Red]()
+    h[U32, Red]()
+    let b = Box[Red]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  DISABLED_test_valid_none_by_position, R"(
+  fun f[cmp k: Opt[U32]]() -> Void { }
+  fun g() -> Void { f[None]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_zero_type_by_keyword, R"(
+  !zero_type cls Red { }
+  sup Red ext Copy { }
+  fun f[cmp k: Red]() -> Void { }
+  fun h[cmp k: Opt[U32]]() -> Void { }
+  fun g() -> Void {
+    f[k=Red]()
+    h[k=None]()
+  }
+)");
+
 // What a block in a comp value declares with "type" stands for what it names:
 // a parameter there is one the value names.
 #define BLOCK_TYPE_DECLS R"(
