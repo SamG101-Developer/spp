@@ -85,7 +85,7 @@ namespace spp::analyse::utils::comp_generics {
       At(const_cast<Scope&>(scope)), Sm(ScopeManager(*At.Tree()).NewManagerAt(At)) {}
   };
 
-  /// Off while a key is asked for what it names only ("IsOpen").
+  /// Off while a key is asked for what it names only ("IsOpen"), or is of what may not run ("ConditionId").
   static auto is_evaluating = true;
 
   /// "SettleValueType", for a value held in a slot of "slot".
@@ -166,6 +166,16 @@ auto spp::analyse::utils::comp_generics::IsEvaluatingKeys() -> bool {
   return is_evaluating and CanReadValues();
 }
 
+auto spp::analyse::utils::comp_generics::ConditionId(
+  const StrView op, const CompId lhs, const FuncRef<CompId()> rhs) -> CompId {
+  if (auto const *const truth = lhs->AsBool(); truth != nullptr) {
+    return *truth == (op == "and") ? rhs() : lhs;
+  }
+  const auto _unevaluated = spp::utils::functions::ScopedAssign(is_evaluating, false);
+  const auto right = rhs();
+  return right != nullptr ? InternCompKey(CompKey::OfOp(op, lhs, right)) : nullptr;
+}
+
 auto spp::analyse::utils::comp_generics::AnalyseKeyed(
   ObjectInitializerAst const &object, Scope const &scope) -> Unique<ObjectInitializerAst> {
   if (not CanReadValues()) { return nullptr; }
@@ -191,7 +201,7 @@ auto spp::analyse::utils::comp_generics::IsOpen(
 auto spp::analyse::utils::comp_generics::ConstantCompId(
   VariableSymbol const &sym, Scope const &in) -> CompId {
   // Its value as written, unless that holds a call: its type can choose the overload ("cmp x: S32 = f()"), so the
-  // constant is evaluated rather than its value on its own.
+  // constant is evaluated rather than its value on its own. Only then: its statement may be what is running.
   auto const &value = *sym.CompTimeValue;
   const auto has_call = expr_parts::AnyCompPart(
     value, nullptr, nullptr, [](ExpressionAst const &part) { return asts::IsFuncCall(part); });
@@ -205,7 +215,8 @@ auto spp::analyse::utils::comp_generics::ConstantCompId(
 }
 
 auto spp::analyse::utils::comp_generics::EvaluateKeyed(
-  const CompId id, ExpressionAst const &value, Scope const &scope) -> Shared<ExpressionAst> {
+  const CompId id, ExpressionAst const &value, Scope const &scope) -> Unique<ExpressionAst> {
+  IMPORT_UTILS;
   if (not IsEvaluatingKeys()) { return nullptr; }
 
   // Evaluating it keys it again, which is not to evaluate it.
@@ -217,7 +228,17 @@ auto spp::analyse::utils::comp_generics::EvaluateKeyed(
   auto with = KeyedAnalysis(scope);
   auto &own_scope = *with.At.Tree()->TempScopes.emplace_back(MakeUnique<Scope>(
     scopes::ScopeBlockName::FromParts("cmp-value", {}, value.PosStart()), with.At, FromPtr(scope.AstNode)));
-  return EvaluateIn(*AstClone(&value), own_scope, with.Sm, with.Meta, true);
+  auto result = EvaluateIn(*AstClone(&value), own_scope, with.Sm, with.Meta, true);
+  RaiseIf<SppCompTimeConstantError>(result == nullptr, ERR_ARGS(value));
+  return result;
+}
+
+auto spp::analyse::utils::comp_generics::EvaluateOperation(const CompId id) -> CompId {
+  const auto tree = on_demand::TreeToQuery();
+  if (not tree.has_value() or not IsEvaluatingKeys()) { return nullptr; }
+  auto const &global = *tree->Global;
+  const auto value = EvaluateKeyed(id, *global.CompAstOf(id), global);
+  return value != nullptr ? global.CompIdOf(*value) : nullptr;
 }
 
 auto spp::analyse::utils::comp_generics::FindCompMemberId(
@@ -338,31 +359,6 @@ auto spp::analyse::utils::comp_generics::MemberCompId(
     if (read != nullptr) { return read; }
   }
   return scopes::InternCompKey(CompKey::OfMember(scopes::TypeIdWord(owner), name));
-}
-
-auto spp::analyse::utils::comp_generics::FoldCompCall(
-  ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst> {
-  IMPORT_UTILS;
-  // One naming a parameter still open is left for each instantiation, and one with no call or operation in it is a value
-  // already, kept as written for errors to point at. One that does not fold is evaluated for the error it raises.
-  const auto is_worked_out = [](ExpressionAst const &part) {
-    return part.To<ArrayLiteralRepeatedElementAst>() != nullptr or (part.To<LiteralAst>() == nullptr
-      and part.To<IdentifierAst>() == nullptr and part.To<ObjectInitializerAst>() == nullptr);
-  };
-  if (not IsEvaluatingKeys() or not expr_parts::AnyCompPart(value, nullptr, nullptr, is_worked_out)) {
-    return nullptr;
-  }
-  const auto id = sm.CurrentScope->CompIdOf(value);
-  if (not scopes::IsConcreteCompId(id)) { return nullptr; }
-  if (scopes::IsValueCompId(id)) { return sm.CurrentScope->CompAstOf(id); }
-  if (not id->HasUnread and not id->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Op; })) {
-    return nullptr;
-  }
-
-  // Folded where it is written.
-  auto folded = EvaluateIn(value, *sm.CurrentScope, sm, meta);
-  RaiseIf<SppCompTimeConstantError>(folded == nullptr, ERR_ARGS(value));
-  return folded;
 }
 
 auto spp::analyse::utils::comp_generics::EvaluateIn(

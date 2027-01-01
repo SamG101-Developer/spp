@@ -1,14 +1,14 @@
 ---
 name: stage-9-walk-removed
 description: No comp-time stage (it was Stage 9) since N7.11; constants fold in analysis (CmpStatementAst::QueryValue); the QueryCompTime methods are the evaluator
-updated: 2026-12-30
+updated: 2027-01-01
 ---
 
 Since 2026-10-26 (N7.11) there is no Stage 9 walk over the modules: no `kCompTimeResolve`, no
 `CompilerBoot::Stage9_CompTimeResolve`, and no overrides on declaration nodes. The remaining methods were renamed
 `QueryCompTime` (declared and defined after `CodeGen`), and its base is on `Ast` rather than the
 `CompilerStages` mixin, since it is no stage: the default raises E77. They are the comp-time **evaluator** that the
-folds call (`FoldCompCall`, a call's `QueryCompTime`, the `cmp` fold). The evaluator walks a `cmp fun` body, so
+folds call (`FoldedCompAstOf`, a call's `QueryCompTime`, the `cmp` fold). The evaluator walks a `cmp fun` body, so
 `TypeStatementAst::QueryCompTime` stays, to step over a local `type` statement's scope. After the memory check comes
 monomorphisation.
 

@@ -1088,7 +1088,6 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
       _Meta->ClearAssignmentTarget();
       if (expected != nullptr) { _Meta->AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
       comp->Analyse(*_Sm, *_Meta);
-      if (auto folded = comp_generics::FoldCompCall(*comp, *_Sm, *_Meta); folded != nullptr) { comp = std::move(folded); }
     }
     entry->CompVals.clear();
     entry->CompVals.emplace_back(_CompVal{.Val = std::move(comp), .Site = nullptr});

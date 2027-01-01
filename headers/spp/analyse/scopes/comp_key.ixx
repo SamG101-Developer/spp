@@ -59,7 +59,7 @@ namespace spp::analyse::scopes {
     Str Text;
 
     /// "Opaque": how the expression is built, in the order its parts are
-    /// walked ("expr_parts::OpaqueKeyOf"), each a "Mark" and its detail.
+    /// walked ("KeyWalk"), each a "Mark" and its detail.
     Vec<std::uint64_t> Words;
 
     /// "Param": the comp parameter's "ParamId"
@@ -103,7 +103,7 @@ namespace spp::analyse::scopes {
     TypeIdParams Named;
     bool HasSelf = false;
 
-    /// Derived too: whether this node or any below it "IsUnread".
+    /// Derived too: whether this node or any below it that runs "IsUnread".
     bool HasUnread = false;
 
     /// Create a comp key part for an integer literal, using its big int
@@ -140,7 +140,7 @@ namespace spp::analyse::scopes {
       return {.Kind = Part::Literal, .Text = std::move(decoded)};
     }
 
-    /// The fallback for an expression with no part of its own, to be filled in ("expr_parts::OpaqueKeyOf").
+    /// The fallback for an expression with no part of its own, to be filled in ("KeyWalk").
     static auto OfOpaque() -> CompKey {
       return {.Kind = Part::Opaque};
     }
@@ -179,6 +179,11 @@ namespace spp::analyse::scopes {
     /// operator as the text.
     static auto OfOp(const StrView op, CompKey const *lhs, CompKey const *rhs) -> CompKey {
       return {.Kind = Part::Op, .Text = Str(op), .Kids = {lhs, rhs}};
+    }
+
+    /// Whether this is an "and" or an "or", whose left says if its right runs.
+    SPP_ATTR_NODISCARD auto IsCondition() const -> bool {
+      return Kind == Part::Op and (Text == "and" or Text == "or");
     }
 
     /// The reverse integer creator - extract the integer value from a node.
@@ -269,8 +274,8 @@ namespace spp::analyse::scopes {
   SPP_EXP_FUN auto FoldCompValues(
     StrView op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
 
-  /// The operation "op" on two identities: folded into one value when both are values ("FoldCompValues"), else kept
-  /// as the operation ("CompKey::OfOp").
+  /// The operation "op" on two identities: one value when both are values, folded ("FoldCompValues") or evaluated
+  /// ("comp_generics::EvaluateOperation"), else kept as the operation ("CompKey::OfOp").
   SPP_EXP_FUN auto FoldOrOp(
     StrView op, CompId lhs, CompId rhs) -> CompKey;
 

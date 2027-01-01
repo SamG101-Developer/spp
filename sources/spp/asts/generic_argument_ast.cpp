@@ -15,6 +15,7 @@ import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.type_resolution;
+import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.binary_expression_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
@@ -23,6 +24,7 @@ import spp.asts.expression_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
+import spp.asts.literal_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.type_ast;
@@ -177,16 +179,6 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   auto &target = *CompVal.Get();
   common_errors::RequirePrimary(target, sm);
 
-  // One naming nothing open that still did not fold is evaluated
-  // for the error it raises.
-  if (auto folded = comp_generics::FoldCompCall(target, sm, meta); folded != nullptr) {
-    if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
-      lit->ValidateBounds(*CompVal.Get());
-    }
-    CompVal.Settle(std::move(folded));
-    return;
-  }
-
   // Stamp every comp parameter named here - nested ones too
   // ("n + 1") - with that parameter, so a copy of this argument
   // carried into another scope keeps naming it there, where the
@@ -213,15 +205,16 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   const auto has_parts = value->To<ElementsLiteralAst>() != nullptr
     or value->To<ObjectInitializerAst>() != nullptr;
   const auto needs_sups = analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get());
-  if (not has_parts and needs_sups) {
-    if (auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal.Get()); folded != nullptr) {
-      if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
-        lit->ValidateBounds(*CompVal.Get());
-      }
-      CompVal.Settle(std::move(folded));
-      return;
+  const auto settle_folded = [&] {
+    auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal.Get());
+    if (folded == nullptr) { return false; }
+    if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
+      lit->ValidateBounds(*CompVal.Get());
     }
-  }
+    CompVal.Settle(std::move(folded));
+    return true;
+  };
+  if (not has_parts and needs_sups and settle_folded()) { return; }
 
   // A comp argument is an expression of its own: nothing the
   // enclosing one set up - the return type a "ret" resolves
@@ -249,6 +242,15 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
     CompVal.Get()->Analyse(sm, meta);
   }
   CompVal.ShareFrom(*sm.CurrentScope, std::move(facts));
+
+  // One of literals alone is a value already, kept as written for
+  // errors to point at.
+  const auto is_worked_out = [](ExpressionAst const &part) {
+    return part.To<ArrayLiteralRepeatedElementAst>() != nullptr or (part.To<LiteralAst>() == nullptr
+      and part.To<IdentifierAst>() == nullptr and part.To<ObjectInitializerAst>() == nullptr);
+  };
+  if (has_parts and comp_generics::IsEvaluatingKeys()
+    and expr_parts::AnyCompPart(*CompVal.Get(), nullptr, nullptr, is_worked_out)) { settle_folded(); }
 }
 
 SPP_MOD_END

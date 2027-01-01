@@ -205,8 +205,13 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
       // operator. Intern the result.
       case CompKey::Part::Op: {
         const auto lhs = RewriteCompId(id->Kids[0], subst, subst_id);
+        if (lhs == nullptr) { return nullptr; }
+        if (id->IsCondition()) {
+          return utils::comp_generics::ConditionId(
+            id->Text, lhs, [&] { return RewriteCompId(id->Kids[1], subst, subst_id); });
+        }
         const auto rhs = RewriteCompId(id->Kids[1], subst, subst_id);
-        if (lhs == nullptr or rhs == nullptr) { return nullptr; }
+        if (rhs == nullptr) { return nullptr; }
         if (id->Text == ".") {
           const auto index = U64Of(rhs);
           if (const auto element = index.has_value() ? CompElementOf(lhs, *index) : nullptr; element != nullptr) {

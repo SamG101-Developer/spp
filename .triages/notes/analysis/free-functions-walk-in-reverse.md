@@ -1,7 +1,7 @@
 ---
 name: free-functions-walk-in-reverse
 description: Free functions are walked last-written-first in every stage; analysis folds analyse the callee ahead (QueryBody)
-updated: 2026-12-24
+updated: 2027-01-01
 ---
 
 `FunctionPrototypeAst` pre-processing replaces each free function with a mock `sup $f ext FunRef...` block inserted at the
@@ -10,7 +10,7 @@ sites). Each one is prepended in turn, so the functions end up in reverse source
 them in that order: `g, twice, main` is analysed `main, twice, g`. The user's module was also analysed before std in a
 probe.
 
-A comp-time fold run during analysis (`[x; n]` sizes, comp generic arguments via `comp_generics::FoldCompCall`) calls
+A comp-time fold run during analysis (`[x; n]` sizes, comp generic arguments via `Scope::FoldedCompAstOf`) calls
 `QueryCompTime` on the callee's body. If the callee's analysis has not run yet, nodes that desugar in analysis
 are empty. `BinaryExpressionAst::_MappedFn` is null, so the fold segfaults in `PostfixExpressionAst::QueryCompTime`. A `cmp
 fun` written *after* its use works and one written *before* crashes (`cmp fun twice() -> USize { ret 2_uz * 2_uz }`
@@ -23,6 +23,6 @@ finds it done on reaching it. A body that folds a call to itself raises E3.
 
 **Why:** a fold assumes the callee's body is analysed, and the walk order doesn't make that true.
 
-**How to apply:** any new fold in analysis goes through the call's `QueryCompTime` (or `comp_generics::FoldCompCall`), so it
+**How to apply:** any new fold in analysis goes through the call's `QueryCompTime` (or `Scope::FoldedCompAstOf`), so it
 gets the callee analysed. Don't assume source order when reasoning about which body a stage reaches first. The
 walk that waited for callee bodies is gone (N7.11): see [[stage-9-walk-removed]].

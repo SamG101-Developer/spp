@@ -51,6 +51,10 @@ auto spp::analyse::scopes::Summarise(
     node.HasSelf = node.HasSelf or kid->HasSelf;
     node.HasUnread = node.HasUnread or kid->HasUnread;
   }
+
+  // The right of an "and" waits for nothing while the left is open: it is
+  // read if it comes to run ("comp_generics::ConditionId").
+  if (node.IsCondition()) { node.HasUnread = node.Kids[0]->HasUnread; }
 }
 
 auto spp::analyse::scopes::InternCompKey(
@@ -66,8 +70,16 @@ auto spp::analyse::scopes::FoldOrOp(
   const StrView op, const CompId lhs, const CompId rhs) -> CompKey {
   if (lhs->Kind == CompKey::Part::Value and rhs->Kind == CompKey::Part::Value) {
     if (auto folded = FoldCompValues(op, *lhs, *rhs); folded.has_value()) { return std::move(*folded); }
+    return CompKey::OfOp(op, lhs, rhs);
   }
-  return CompKey::OfOp(op, lhs, rhs);
+
+  // On any other values ("P(x=1) + P(x=2)") it is a call of their type's
+  // operator, so is what that gives.
+  auto key = CompKey::OfOp(op, lhs, rhs);
+  if (not IsValueCompId(lhs) or not IsValueCompId(rhs)) { return key; }
+  key.IsUnread = true;
+  const auto value = utils::comp_generics::EvaluateOperation(InternCompKey(CompKey(key)));
+  return value != nullptr ? *value : key;
 }
 
 /// [CHECKED]

@@ -80,20 +80,6 @@ namespace spp::analyse::utils::comp_generics {
     GenericArgumentGroupAst const &args, GenericParameterGroupAst const &params,
     Scope const &params_scope) -> void;
 
-  /// A comp value with a function call in it ("ct()", "n + ct()"),
-  /// evaluated as a "cmp" statement's value is: the literal it
-  /// folds to, running any "cmp fun" it calls, or an E3 for one
-  /// that is no comp-time value (a runtime function's call). A
-  /// call's key is its value already ("EvaluateKeyed"); one that
-  /// is not, or an operation its key leaves unfolded
-  /// ("1_uz / 0_uz"), is evaluated for the error it raises.
-  /// Nullptr for anything else, before analysis, or for a value
-  /// naming a parameter still open, which each instantiation
-  /// folds for itself.
-  /// "value" is analysed already.
-  SPP_EXP_FUN auto FoldCompCall(
-    ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
-
   /// Whether a value can be worked out: once every "sup" block is known, as all
   /// it needs from there on is asked for ("sup_attachment::StartReading"), but
   /// not by a part that holds them back.
@@ -105,8 +91,14 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto HoldValuesBack() -> void;
 
   /// Whether calls are evaluated as they are keyed: once values can be read,
-  /// but not while a key is only asked what it names ("IsOpen").
+  /// but not while a key is only asked what it names ("IsOpen"), or is of what
+  /// may not run ("ConditionId").
   SPP_EXP_FUN auto IsEvaluatingKeys() -> bool;
+
+  /// "lhs and rhs", or "lhs or rhs": "lhs" if it decides, "rhs" if it is the
+  /// other value, else the operation. "rhs" is only asked for when needed, and
+  /// nothing in it is evaluated while "lhs" is open, as it may never run.
+  SPP_EXP_FUN auto ConditionId(StrView op, CompId lhs, FuncRef<CompId()> rhs) -> CompId;
 
   /// Whether "id" holds a value that cannot be read yet ("Box[own(3_u32)]" in a
   /// signature). Such a type is not made, as what it is made under would not be
@@ -127,9 +119,13 @@ namespace spp::analyse::utils::comp_generics {
   /// The identity of the constant "sym"'s value, declared in "in".
   SPP_EXP_FUN auto ConstantCompId(VariableSymbol const &sym, Scope const &in) -> CompId;
 
-  /// The value of a call naming nothing open, keyed as "id" in "scope"; null before calls can be evaluated, or while
-  /// this one is being.
-  SPP_EXP_FUN auto EvaluateKeyed(CompId id, ExpressionAst const &value, Scope const &scope) -> Shared<ExpressionAst>;
+  /// What a value naming nothing open, keyed as "id" in "scope", comes to: an E3 if nothing. Null before values can be
+  /// evaluated, or while this one is being.
+  SPP_EXP_FUN auto EvaluateKeyed(CompId id, ExpressionAst const &value, Scope const &scope) -> Unique<ExpressionAst>;
+
+  /// What an operation on values that are no numbers ("P(x=1) + P(x=2)") comes to, as "EvaluateKeyed". It names
+  /// nothing, so is evaluated in no scope in particular.
+  SPP_EXP_FUN auto EvaluateOperation(CompId id) -> CompId;
 
   /// "value" evaluated with a walk of its own over "scope" (analysed first if "analyse"), as a "cmp" statement's value,
   /// an array's repeat count and a call folded in place are: a "case" takes the first branch that matches, leaving the

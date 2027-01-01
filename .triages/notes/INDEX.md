@@ -3,7 +3,7 @@
 Paths are relative to this folder. Read a note before relying on its one-line summary.
 
 ## Conventions
-- [Prefer proper fixes](conventions/prefer-proper-fixes.md) — map every path to the crash, fix at the one root they share, unit test each path; remove other workarounds
+- [Prefer proper fixes](conventions/prefer-proper-fixes.md) — map every path to the crash, fix at the one root they share, unit test each path; 2-3 bugs of a family: find the deeper cause
 - [Add tests even if failing](conventions/add-tests-even-if-failing.md) — red tests for known bugs wanted, plus a Todo at the site
 - [Code reduction means functions](conventions/code-reduction-means-functions.md) — remove dead/duplicate fns; not macros; single-use utils stay (de-bloat ASTs)
 - [Split at natural seams](conventions/split-functions-at-natural-seams.md) — no line target; private if one AST uses it, else utils/codegen module; dedupe siblings

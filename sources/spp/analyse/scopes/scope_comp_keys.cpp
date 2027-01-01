@@ -20,14 +20,18 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
+import spp.asts.ast_kind;
 import spp.asts.binary_expression_ast;
 import spp.asts.case_expression_ast;
 import spp.asts.char_literal_ast;
+import spp.asts.closure_expression_ast;
 import spp.asts.elements_literal_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
+import spp.asts.is_expression_ast;
 import spp.asts.literal_ast;
+import spp.asts.logical_expression_ast;
 import spp.asts.loop_expression_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_group_ast;
@@ -120,7 +124,37 @@ namespace spp::analyse::scopes {
   /// are. One that is no value (a number its type cannot hold, 'ab') is kept as written, for its own check to report.
   static auto RecordedLiteral(spp::asts::LiteralAst const &lit) -> CompKey;
 
-  /// A value with no part of its own ("f(n)"), keyed as how it is built ("expr_parts::OpaqueKeyOf"), with the value
+  /// How a value with no part of its own ("f(n)") is built, as an "Opaque" key: each node's kind and details, and what
+  /// each name, type and value in it is where "In" is. So two written differently that mean the same are one, and two
+  /// written alike that do not are two.
+  struct KeyWalk final : utils::expr_parts::PartVisitor {
+    Scope const &In;
+
+    /// Whether a part is keyed by itself ("RawCompKey"), so "1 + 2" in "f(k, 1 + 2)" is "3", or only described.
+    bool Splits;
+    CompKey Key = CompKey::OfOpaque();
+
+    KeyWalk(Scope const &in, const bool splits) : In(in), Splits(splits) {}
+
+    /// "part" as how it is built, whatever it comes to.
+    auto Describe(ExpressionAst &part) -> void;
+
+    auto OnExpr(ExpressionAst &part, ReplaceExpr replace) -> bool override;
+    auto OnCallee(ExpressionAst &part, ReplaceExpr replace) -> bool override;
+    auto OnType(TypeAst const &type, ReplaceType replace) -> bool override;
+    auto OnMark(CompKey::Mark mark, std::uint64_t detail) -> void override;
+
+  private:
+    /// Whether the walk is in a block, a "case", a loop or a closure. What is there may never run, so must not be
+    /// evaluated to be keyed.
+    bool _MayNotRun = false;
+  };
+
+  /// Whether "expr" has an "is", which binds names for what comes after it ("k is Some(n) and n > 1"): the two have no
+  /// key apart.
+  static auto BindsNames(ExpressionAst const &expr) -> bool;
+
+  /// A value with no part of its own ("f(n)"), keyed as how it is built ("KeyWalk"), with the value
   /// recorded under it: the only way back to it ("Scope::CompAstOf"). A call naming nothing open is its result.
   static auto RecordedOpaque(ExpressionAst const &expr, Scope const &scope) -> CompKey;
 
@@ -202,6 +236,78 @@ auto spp::analyse::scopes::RecordedLiteral(spp::asts::LiteralAst const &lit) -> 
   return key;
 }
 
+auto spp::analyse::scopes::KeyWalk::Describe(ExpressionAst &part) -> void {
+  using namespace spp::asts;
+  using Mark = CompKey::Mark;
+  if (part.Kind() == AstKind::kOperandRefAst) { return Describe(*part.Referred()->As<ExpressionAst>()); }
+  if (auto *const paren = part.To<ParenthesisedExpressionAst>(); paren != nullptr) { return Describe(*paren->Expr); }
+  if (auto const *const type = part.To<TypeAst>(); type != nullptr) {
+    OnType(*type, [](auto) {});
+    return;
+  }
+
+  // A name is what it means, however it is written: "far" after "use m::far", or "m::far".
+  auto const *const access = part.To<PostfixExpressionAst>();
+  const auto is_name = part.Kind() == AstKind::kIdentifierAst
+    or (IsStaticMemberAccess(part) and access->Operand().To<TypeAst>() == nullptr);
+  auto const *const sym = is_name ? In.FindVarSymbolOutermost(part).first : nullptr;
+  if (is_name and sym == nullptr) {
+    OnMark(Mark::Unresolved, static_cast<std::uint64_t>(spp::utils::Intern(part.ToString())));
+  }
+  else if (is_name and not sym->IsGn()) {
+    OnMark(Mark::Symbol, static_cast<std::uint64_t>(spp::utils::Intern(sym->UseTarget()->FqName()->ToString())));
+  }
+
+  // A parameter or a literal is a value wherever it is.
+  else if (is_name or (part.To<LiteralAst>() != nullptr and part.To<ElementsLiteralAst>() == nullptr)) {
+    OnMark(Mark::Kid, 0);
+    Key.Kids.push_back(In.CompIdOf(part));
+  }
+  else {
+    const auto _may_not_run = spp::utils::functions::ScopedAssign(
+      _MayNotRun, _MayNotRun or part.To<InnerScopeExpressionAst>() != nullptr
+      or part.To<CaseExpressionAst>() != nullptr or part.To<LoopExpressionAst>() != nullptr
+      or part.To<ClosureExpressionAst>() != nullptr);
+    Parts(part);
+  }
+}
+
+auto spp::analyse::scopes::KeyWalk::OnExpr(ExpressionAst &part, ReplaceExpr) -> bool {
+  // One using a name declared around it means nothing by itself.
+  if (not Splits or _MayNotRun or not _Own.empty() or BindsNames(part)) { Describe(part); }
+  else {
+    OnMark(CompKey::Mark::Kid, 0);
+    Key.Kids.push_back(In.CompIdOf(part));
+  }
+  return false;
+}
+
+auto spp::analyse::scopes::KeyWalk::OnCallee(ExpressionAst &part, ReplaceExpr) -> bool {
+  Describe(part);
+  return false;
+}
+
+auto spp::analyse::scopes::KeyWalk::OnType(TypeAst const &type, ReplaceType) -> bool {
+  const auto id = In.TypeIdOf(type);
+  if (id == nullptr) {
+    OnMark(CompKey::Mark::Unresolved, static_cast<std::uint64_t>(spp::utils::Intern(type.ToString())));
+    return false;
+  }
+  OnMark(CompKey::Mark::Type, 0);
+  Key.Types.push_back(TypeIdWord(id));
+  return false;
+}
+
+auto spp::analyse::scopes::KeyWalk::OnMark(const CompKey::Mark mark, const std::uint64_t detail) -> void {
+  Key.Words.push_back(CompKey::WordOf(mark, detail));
+}
+
+auto spp::analyse::scopes::BindsNames(ExpressionAst const &expr) -> bool {
+  return utils::expr_parts::AnyCompPart(expr, nullptr, nullptr, [](ExpressionAst const &part) {
+    return part.To<spp::asts::IsExpressionAst>() != nullptr;
+  });
+}
+
 auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const &scope) -> CompKey {
   // In this scope's terms first: a parameter bound here is its value, so only those still open are left to name.
   // A name on its own is no parameter ("RawCompKey" keys those), and reading one keys it.
@@ -212,13 +318,16 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
 
   const auto runs_code = utils::expr_parts::AnyCompPart(*read, nullptr, nullptr, [](ExpressionAst const &part) {
     return spp::asts::IsFuncCall(part) or part.To<spp::asts::UnaryExpressionAst>() != nullptr
+      or part.To<spp::asts::IsExpressionAst>() != nullptr
       or part.To<spp::asts::InnerScopeExpressionAst>() != nullptr
       or part.To<spp::asts::CaseExpressionAst>() != nullptr or part.To<spp::asts::LoopExpressionAst>() != nullptr;
   });
   const auto reads_object = utils::expr_parts::AnyCompPart(*read, nullptr, nullptr, [](ExpressionAst const &part) {
     return part.To<spp::asts::ObjectInitializerAst>() != nullptr or IsRuntimeMemberAccess(part);
   });
-  auto key = utils::expr_parts::OpaqueKeyOf(*read, scope);
+  auto walk = KeyWalk(scope, true);
+  walk.Describe(const_cast<ExpressionAst&>(*read));
+  auto key = std::move(walk.Key);
   key.IsUnread = (runs_code and IsConcreteCompId(InternCompKey(CompKey(key))))
     or (reads_object and not utils::comp_generics::CanReadValues());
   const auto id = InternCompKey(CompKey(key));
@@ -245,7 +354,7 @@ auto spp::analyse::scopes::ObjectCompKey(
   // One whose own type names it ("cls A { b: B[A()] }") has no end to its attributes, so is opaque inside itself.
   static auto reading = Set<Pair<CompId, Scope const*>>();
   const auto entry = spp::utils::functions::ScopedInsert(
-    reading, {InternCompKey(utils::expr_parts::OpaqueKeyOf(object, scope)), &scope});
+    reading, {InternCompKey(scope.BuiltKeyOf(object)), &scope});
   if (not entry.Inserted()) { return Nullopt; }
 
   const auto key_of = [&scope](spp::asts::ObjectInitializerAst const &read) -> Opt<CompKey> {
@@ -294,7 +403,10 @@ auto spp::analyse::scopes::ConstantCompKey(ExpressionAst const &expr, VariableSy
 
 auto spp::analyse::scopes::IsBoolOperand(ExpressionAst const &expr, CompKey const &key, Scope const &scope) -> bool {
   using Part = CompKey::Part;
-  if (key.AsBool() != nullptr) { return true; }
+  if (auto const *const paren = expr.To<spp::asts::ParenthesisedExpressionAst>(); paren != nullptr) {
+    return IsBoolOperand(*paren->Expr, key, scope);
+  }
+  if (key.AsBool() != nullptr or expr.To<spp::asts::LogicalExpressionAst>() != nullptr) { return true; }
   if (key.Kind == Part::Op) {
     const auto op = spp::lex::BinaryOperatorOf(key.Text);
     return op.has_value() and spp::lex::IsBoolYieldingOperator(*op);
@@ -438,27 +550,28 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // lowered: "a < b < c" is "a < b and b < c".
   if (auto const *const binary = expr.To<BinaryExpressionAst>(); binary != nullptr) {
     if (const auto chain = utils::operator_desugaring::ComparisonChainOf(*binary->Lhs, binary->TokOp, *binary->Rhs)) {
-      const auto operand_ids = chain->Operands
-        | genex::views::transform([&scope](auto const *operand) { return InternCompKey(RawCompKey(*operand, scope)); })
-        | genex::to<Vec>();
-      const auto pair = [&](const std::size_t k) {
-        return FoldOrOp(spp::lex::TokToString(chain->Ops[k].Kind()), operand_ids[k], operand_ids[k + 1]);
+      const auto from = [&](this auto const &self, const std::size_t k, const CompId lhs_id) -> CompId {
+        const auto rhs_id = InternCompKey(RawCompKey(*chain->Operands[k + 1], scope));
+        const auto pair = InternCompKey(FoldOrOp(spp::lex::TokToString(chain->Ops[k].Kind()), lhs_id, rhs_id));
+        if (k + 1 == chain->Ops.size()) { return pair; }
+        return utils::comp_generics::ConditionId("and", pair, [&] { return self(k + 1, rhs_id); });
       };
-      auto key = pair(chain->Ops.size() - 1);
-      for (auto k = chain->Ops.size() - 1; k > 0; --k) {
-        key = FoldOrOp("and", InternCompKey(pair(k - 1)), InternCompKey(std::move(key)));
-      }
-      return key;
+      return *from(0, InternCompKey(RawCompKey(*chain->Operands[0], scope)));
     }
   }
 
   // Create a node for a binary expression, creating nodes
   // for the two operands and keeping the token, folded into
-  // one value when both operands are values.
+  // one value when both operands are values. Not when the
+  // right uses names the left binds: that is one value.
   if (const auto op = utils::operator_desugaring::OperationOf(expr);
-    op.has_value()) {
+    op.has_value() and not (expr.To<LogicalExpressionAst>() != nullptr and BindsNames(op->Lhs))) {
     // The operands keyed in order, left then right (as arguments, their order would be unspecified).
     const auto lhs_id = InternCompKey(RawCompKey(op->Lhs, scope));
+    if (expr.To<LogicalExpressionAst>() != nullptr) {
+      return *utils::comp_generics::ConditionId(
+        spp::lex::TokToString(op->Op), lhs_id, [&] { return InternCompKey(RawCompKey(op->Rhs, scope)); });
+    }
     const auto rhs_id = InternCompKey(RawCompKey(op->Rhs, scope));
     return FoldOrOp(spp::lex::TokToString(op->Op), lhs_id, rhs_id);
   }
@@ -591,7 +704,13 @@ auto spp::analyse::scopes::Scope::FoldedCompAstOf(
   // Key the value (folding it), and read back only a value: an
   // identity naming anything open would read back as itself.
   const auto id = CompIdOf(value);
-  return IsValueCompId(id) ? CompAstOf(id) : nullptr;
+  if (IsValueCompId(id)) { return CompAstOf(id); }
+
+  // One naming nothing open that is no value yet ("1_uz / 0_uz")
+  // is evaluated, for the error it raises where it is written.
+  const auto is_unfolded = id->HasUnread
+    or id->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Op; });
+  return is_unfolded and IsConcreteCompId(id) ? utils::comp_generics::EvaluateKeyed(id, value, *this) : nullptr;
 }
 
 /// [CHECKED]
@@ -599,6 +718,12 @@ auto spp::analyse::scopes::Scope::CompIdOf(ExpressionAst const &value) const -> 
   // Convert the comp into a comp node, and then intern that into
   // the CompId.
   return InternCompKey(RawCompKey(value, *this));
+}
+
+auto spp::analyse::scopes::Scope::BuiltKeyOf(ExpressionAst const &value) const -> CompKey {
+  auto walk = KeyWalk(*this, false);
+  walk.Describe(const_cast<ExpressionAst&>(value));
+  return std::move(walk.Key);
 }
 
 /// [CHECKED]

@@ -179,8 +179,8 @@ namespace spp_test {
   }
 
   /// Where two different values would be one: each token of each body in "code" is taken out, and swapped for others,
-  /// in turn, and what that makes, if it parses, must have another key ("OpaqueKeyOf"). A part of an ast its walk does
-  /// not visit is found this way, or a detail it does not say.
+  /// in turn, and what that makes, if it parses, must have another key ("Scope::BuiltKeyOf"). A part of an ast its walk
+  /// does not visit is found this way, or a detail it does not say.
   inline auto KeyProblems(spp::Str const &code) -> spp::Vec<spp::Str> {
     using namespace spp::analyse;
     const auto scope = scopes::Scope(scopes::ScopeBlockName::FromParts("test", {}, 0), spp::Nullopt);
@@ -189,7 +189,7 @@ namespace spp_test {
         auto parser = spp::parse::ParserSpp(text);
         const auto ast = parser.ParseExpression();
         if (ast == nullptr or parser.ParseEof() == nullptr) { return spp::Nullopt; }
-        return utils::expr_parts::OpaqueKeyOf(*ast, scope);
+        return scope.BuiltKeyOf(*ast);
       }
       catch (spp::parse::errors::SppSyntaxError const &) { return spp::Nullopt; }
     };

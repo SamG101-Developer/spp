@@ -11,7 +11,7 @@ A type on the left of a postfix expression (`A::f`, `Self::n`, a zero type's `No
 - `ToString` prints `Operand()`, not `Lhs`.
 
 **Why:** a comp value with no value yet (`A::f()`) is named in a symbol by its `ToString` (`MangleCompId`). Printed as
-written, two modules' different `A`s would read alike. Its key no longer depends on this (`OpaqueKeyOf`, 2026-12-31).
+written, two modules' different `A`s would read alike. Its key no longer depends on this (`KeyWalk`, 2026-12-31).
 
 **How to apply:** before making any expression print as written, check whether it can be part of a symbol's name.
 

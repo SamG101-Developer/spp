@@ -477,9 +477,10 @@ public:
   /// A comp value folded to its literal here ("CompIdOf", then
   /// "CompAstOf"), when it folds to a value all the way down
   /// ("IsValueCompId": a literal, or a pack of them, "cmp ..ns"
-  /// being a tuple of values). Null when it does not: it names
-  /// an unbound parameter, a constant that cannot be read, or
-  /// something opaque, or an operation does not fold.
+  /// being a tuple of values). Null when it names an unbound
+  /// parameter, a constant that cannot be read, or something
+  /// opaque. One naming nothing open that has no value raises
+  /// the error that says why ("1_uz / 0_uz").
   SPP_ATTR_NODISCARD auto FoldedCompAstOf(ExpressionAst const &value) const -> Unique<ExpressionAst>;
 
   /// What a type, which is allowed to be unresolved, resolves
@@ -501,6 +502,10 @@ public:
   /// What an expression resolves to here, interned. Handles
   /// comp folding to intern the expression.
   SPP_ATTR_NODISCARD auto CompIdOf(ExpressionAst const &value) const -> CompId;
+
+  /// How "value" is built, with no part of it folded or evaluated: a key for
+  /// telling two expressions apart, not the identity of what they come to.
+  SPP_ATTR_NODISCARD auto BuiltKeyOf(ExpressionAst const &value) const -> CompKey;
 
   /// The "TypeId" of a type already resolved to "sym" - what
   /// a "TypeRef" is one type with.

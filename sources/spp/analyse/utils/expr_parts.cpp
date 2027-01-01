@@ -5,7 +5,6 @@ module spp.analyse.utils.expr_parts;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
-import spp.analyse.scopes.type_key;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -101,34 +100,30 @@ import std;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, CompKey);
 use_alias(spp::analyse::scopes, ExprSubst);
-use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, TypeAst);
 
 namespace {
-  using ReplaceExpr = spp::FuncRef<void(spp::Unique<spp::asts::ExpressionAst>)>;
-  using ReplaceType = spp::FuncRef<void(spp::Shared<spp::asts::TypeAst>)>;
+  using spp::analyse::utils::expr_parts::PartVisitor;
+  using ReplaceExpr = PartVisitor::ReplaceExpr;
+  using ReplaceType = PartVisitor::ReplaceType;
 
-  /// Goes through an expression's parts in the order they run. What is done at
-  /// each is the walk's own: "OnExpr" for a value, which goes on into it with
-  /// "Parts", and "OnType" for a type. Either answers true to stop. "OnMark" is
-  /// told what else sets a node apart: its kind, a "mut", an operator, a name it
-  /// declares, how many parts it has, or that one is missing.
+  /// What each node is made of, for "PartVisitor::Parts": the visitor is asked
+  /// for each part, in the order they run.
   struct PartWalk {
-    virtual ~PartWalk() = default;
-    virtual auto OnExpr(spp::asts::ExpressionAst &part, ReplaceExpr replace) -> bool = 0;
-    virtual auto OnType(spp::asts::TypeAst const &type, ReplaceType replace) -> bool = 0;
-    virtual auto OnMark(CompKey::Mark, std::uint64_t) -> void {}
+    PartVisitor &By;
+
+    /// The names the expression declares itself, in effect where the walk is.
+    spp::Vec<spp::utils::InternedId> &Own;
 
     /// Each part directly in "node", which has none of its own if it is a
     /// literal, a name or a token.
     auto Parts(spp::asts::Ast &node) -> bool;
 
-  protected:
     /// A value held in "slot", if there is one.
     template <typename T>
-    auto Expr(T &slot) -> bool;
+    auto Expr(T &slot, bool is_callee = false) -> bool;
 
     /// "on_each" for each of "parts", after how many there are.
     auto Each(auto &parts, auto const &on_each) -> bool;
@@ -156,9 +151,6 @@ namespace {
     auto Inside(spp::Unique<T> const &node) -> bool;
 
   private:
-    /// The names the expression declares itself, in effect where the walk is.
-    spp::Vec<spp::utils::InternedId> _Own;
-
     auto _Mark(auto const &detail) -> void;
 
     auto _Postfix(spp::asts::PostfixExpressionAst &postfix) -> bool;
@@ -166,7 +158,7 @@ namespace {
     auto _Loop(spp::asts::LoopExpressionAst &loop, spp::FuncRef<bool()> head) -> bool;
     auto _TypeStatement(spp::asts::TypeStatementAst &statement) -> bool;
 
-    /// Whether "type" names anything in "_Own", at any depth.
+    /// Whether "type" names anything in "Own", at any depth.
     SPP_ATTR_NODISCARD auto _NamesOwn(spp::asts::TypeAst const &type) const -> bool;
 
     /// "walk", with what it declares gone after it.
@@ -174,7 +166,7 @@ namespace {
   };
 
   /// "AnyCompPart".
-  struct FindWalk final : PartWalk {
+  struct FindWalk final : PartVisitor {
     spp::Func<bool(spp::asts::IdentifierAst const &)> const &Name;
     spp::Func<bool(spp::asts::TypeAst const &)> const &Owner;
     spp::Func<bool(spp::asts::ExpressionAst const &)> const &Value;
@@ -187,7 +179,7 @@ namespace {
   };
 
   /// "ReadExpr", in a copy.
-  struct ReadWalk final : PartWalk {
+  struct ReadWalk final : PartVisitor {
     spp::analyse::scopes::ExprSubst const &Sub;
 
     explicit ReadWalk(decltype(Sub) sub) : Sub(sub) {}
@@ -200,17 +192,6 @@ namespace {
     auto _ReadTupleElems(spp::asts::TupleLiteralAst &tuple) -> void;
   };
 
-  /// "OpaqueKeyOf".
-  struct KeyWalk final : PartWalk {
-    Scope const &In;
-    CompKey Key = CompKey::OfOpaque();
-
-    explicit KeyWalk(Scope const &in) : In(in) {}
-
-    auto OnExpr(spp::asts::ExpressionAst &part, ReplaceExpr replace) -> bool override;
-    auto OnType(spp::asts::TypeAst const &type, ReplaceType replace) -> bool override;
-    auto OnMark(CompKey::Mark mark, std::uint64_t detail) -> void override;
-  };
 }
 
 auto PartWalk::_Mark(auto const &detail) -> void {
@@ -218,15 +199,15 @@ auto PartWalk::_Mark(auto const &detail) -> void {
   using T = std::remove_cvref_t<decltype(detail)>;
   const auto as_word = [](auto const x) { return static_cast<std::uint64_t>(x); };
   if constexpr (std::same_as<T, spp::Shared<spp::asts::IdentifierAst>>) {
-    if (detail != nullptr) { return OnMark(Mark::Name, as_word(detail->NameId())); }
-    OnMark(Mark::None, 0);
+    if (detail != nullptr) { return By.OnMark(Mark::Name, as_word(detail->NameId())); }
+    By.OnMark(Mark::None, 0);
   }
   else if constexpr (std::same_as<T, spp::Unique<spp::asts::ConventionAst>>) {
-    OnMark(Mark::Detail, detail != nullptr ? as_word(detail->Tag()) : 0);
+    By.OnMark(Mark::Detail, detail != nullptr ? as_word(detail->Tag()) : 0);
   }
-  else if constexpr (std::same_as<T, spp::utils::InternedId>) { OnMark(Mark::Name, as_word(detail)); }
-  else if constexpr (std::same_as<T, spp::lex::Token>) { OnMark(Mark::Detail, as_word(detail.Kind())); }
-  else { OnMark(Mark::Detail, as_word(detail)); }
+  else if constexpr (std::same_as<T, spp::utils::InternedId>) { By.OnMark(Mark::Name, as_word(detail)); }
+  else if constexpr (std::same_as<T, spp::lex::Token>) { By.OnMark(Mark::Detail, as_word(detail.Kind())); }
+  else { By.OnMark(Mark::Detail, as_word(detail)); }
 }
 
 auto PartWalk::Marks(auto const &... details) -> bool {
@@ -256,16 +237,16 @@ auto PartWalk::Args(auto &args) -> bool {
 }
 
 template <typename T>
-auto PartWalk::Expr(T &slot) -> bool {
+auto PartWalk::Expr(T &slot, const bool is_callee) -> bool {
   auto *const part = slot.get();
   if (part == nullptr) { return Marks(false); }
   if (part->Kind() == spp::asts::AstKind::kIdentifierAst) {
     const auto name = part->template As<spp::asts::IdentifierAst>()->NameId();
-    if (genex::contains(_Own, name)) { return Marks(name); }
+    if (genex::contains(Own, name)) { return Marks(name); }
   }
-  return OnExpr(
-    *part->template As<spp::asts::ExpressionAst>(),
-    [&slot](spp::Unique<spp::asts::ExpressionAst> with) { slot = std::move(with); });
+  const auto replace = [&slot](spp::Unique<spp::asts::ExpressionAst> with) { slot = std::move(with); };
+  auto &expr = *part->template As<spp::asts::ExpressionAst>();
+  return is_callee ? By.OnCallee(expr, replace) : By.OnExpr(expr, replace);
 }
 
 auto PartWalk::Type(spp::Shared<spp::asts::TypeAst> &slot) -> bool {
@@ -281,13 +262,13 @@ auto PartWalk::Type(spp::asts::utils::DeclaredType &slot) -> bool {
 }
 
 auto PartWalk::Type(spp::asts::TypeAst const &type, const ReplaceType replace) -> bool {
-  if (_Own.empty() or not _NamesOwn(type)) { return OnType(type, replace); }
+  if (Own.empty() or not _NamesOwn(type)) { return By.OnType(type, replace); }
 
   // What it is made from is only asked about: it is found
   // where the arguments are, so it stays as written.
   const auto bare = AstCloneShared(&type);
   for (auto const *part : bare->TypeParts()) { part->GnArgGroup->Args.clear(); }
-  if (not _NamesOwn(*bare) and OnType(*bare, [](auto) {})) { return true; }
+  if (not _NamesOwn(*bare) and By.OnType(*bare, [](auto) {})) { return true; }
   auto const *const conv = type.GetConvention();
   Marks(conv != nullptr ? conv->Tag() : spp::asts::ConventionTag::MOV);
   const auto parts = type.TypeParts();
@@ -299,13 +280,13 @@ auto PartWalk::Type(spp::asts::TypeAst const &type, const ReplaceType replace) -
 auto PartWalk::GnArg(spp::asts::GenericArgumentAst &arg) -> bool {
   Marks(arg.KeywordName() != nullptr ? arg.KeywordName()->LastTypePart()->NameId() : spp::utils::InternedId::Empty);
   if (arg.IsTypeArg()) { return Type(arg.TypeVal); }
-  return OnExpr(*arg.CompVal.Get(), [&arg](spp::Unique<spp::asts::ExpressionAst> with) {
+  return By.OnExpr(*arg.CompVal.Get(), [&arg](spp::Unique<spp::asts::ExpressionAst> with) {
     arg.CompVal = spp::asts::utils::CompValue(std::move(with));
   });
 }
 
 auto PartWalk::_NamesOwn(spp::asts::TypeAst const &type) const -> bool {
-  const auto own = [this](auto const &name) { return genex::contains(_Own, name.NameId()); };
+  const auto own = [this](auto const &name) { return genex::contains(Own, name.NameId()); };
   return spp::analyse::utils::type_predicates::AnyTypePart(type, own, own);
 }
 
@@ -315,9 +296,9 @@ auto PartWalk::Inside(spp::Unique<T> const &node) -> bool {
 }
 
 auto PartWalk::_Within(const spp::FuncRef<bool()> walk) -> bool {
-  const auto outside = _Own.size();
+  const auto outside = Own.size();
   const auto stop = walk();
-  _Own.resize(outside);
+  Own.resize(outside);
   return stop;
 }
 
@@ -332,7 +313,7 @@ auto PartWalk::_Postfix(spp::asts::PostfixExpressionAst &postfix) -> bool {
 
   // The name on the left of a "::" is a namespace, not a value.
   else if (not IsStaticMemberAccess(postfix) or postfix.Lhs->Kind() != AstKind::kIdentifierAst) {
-    if (Expr(postfix.Lhs)) { return true; }
+    if (Expr(postfix.Lhs, IsFuncCall(postfix))) { return true; }
   }
   return Parts(*postfix.Op);
 }
@@ -360,7 +341,7 @@ auto PartWalk::_TypeStatement(spp::asts::TypeStatementAst &statement) -> bool {
   // seen from it (E14), so neither hides an outer one.
   auto &params = statement.GnParamGroup->Params;
   const auto in_target = [&] {
-    for (auto const &param : params) { _Own.emplace_back(param->Name->LastTypePart()->NameId()); }
+    for (auto const &param : params) { Own.emplace_back(param->Name->LastTypePart()->NameId()); }
     return Each(params, [this](auto &param) {
       // A copy of the statement shares what stays as written.
       const auto written = [this](spp::Shared<spp::asts::ExpressionAst> const &value) {
@@ -377,7 +358,7 @@ auto PartWalk::_TypeStatement(spp::asts::TypeStatementAst &statement) -> bool {
     }) or Type(statement.OldType);
   };
   if (_Within(in_target)) { return true; }
-  _Own.emplace_back(statement.NewType->NameId());
+  Own.emplace_back(statement.NewType->NameId());
   return Marks(statement.NewType->NameId());
 }
 
@@ -385,7 +366,7 @@ auto PartWalk::Parts(spp::asts::Ast &node) -> bool {
   using namespace spp::asts;
   const auto inside = [this](auto const &part) { return Inside(part); };
   const auto declare = [this](IdentifierAst const &name) {
-    _Own.emplace_back(name.NameId());
+    Own.emplace_back(name.NameId());
     return Marks(name.NameId());
   };
   const auto expr = [this](auto &slot) { return Expr(slot); };
@@ -449,7 +430,7 @@ auto PartWalk::Parts(spp::asts::Ast &node) -> bool {
     }
     case AstKind::kArrayLiteralRepeatedElementAst: {
       auto &array = *node.As<ArrayLiteralRepeatedElementAst>();
-      return Expr(array.Elem) or OnExpr(*array.Size.Get(), [&array](spp::Unique<ExpressionAst> with) {
+      return Expr(array.Elem) or By.OnExpr(*array.Size.Get(), [&array](spp::Unique<ExpressionAst> with) {
         array.Size = spp::asts::utils::CompValue(std::move(with));
       });
     }
@@ -507,7 +488,7 @@ auto PartWalk::Parts(spp::asts::Ast &node) -> bool {
     }
     case AstKind::kCmpStatementAst: {
       auto &constant = *node.As<CmpStatementAst>();
-      return Type(constant.Type) or OnExpr(*constant.Value.Get(), [&constant](spp::Unique<ExpressionAst> with) {
+      return Type(constant.Type) or By.OnExpr(*constant.Value.Get(), [&constant](spp::Unique<ExpressionAst> with) {
         constant.Value = spp::asts::utils::CompValue(std::move(with));
       }) or declare(*constant.Name);
     }
@@ -565,7 +546,7 @@ auto PartWalk::Parts(spp::asts::Ast &node) -> bool {
       return Expr(node.As<CasePatternVariantExpressionAst>()->Expr);
     }
     case AstKind::kCasePatternVariantLiteralAst: {
-      return OnExpr(*node.As<CasePatternVariantLiteralAst>()->Literal, [](auto) {});
+      return By.OnExpr(*node.As<CasePatternVariantLiteralAst>()->Literal, [](auto) {});
     }
     case AstKind::kCasePatternVariantElseCaseAst: {
       return Inside(node.As<CasePatternVariantElseCaseAst>()->CaseExpr);
@@ -574,6 +555,12 @@ auto PartWalk::Parts(spp::asts::Ast &node) -> bool {
     default: { return false; }
   }
 }
+
+SPP_MOD_BEGIN
+auto spp::analyse::utils::expr_parts::PartVisitor::Parts(asts::Ast &node) -> bool {
+  return PartWalk{*this, _Own}.Parts(node);
+}
+SPP_MOD_END
 
 auto FindWalk::OnExpr(spp::asts::ExpressionAst &part, const ReplaceExpr replace) -> bool {
   // One held by reference is what it refers to.
@@ -624,7 +611,7 @@ auto ReadWalk::_ReadTupleElems(spp::asts::TupleLiteralAst &tuple) -> void {
     auto const *const name = elem->To<IdentifierAst>();
     auto const *const sym = name != nullptr ? Sub.Written->FindVarSymbol(*name) : nullptr;
     const auto is_pack = sym != nullptr and sym->IsVariadic;
-    Expr(elem);
+    PartWalk{*this, _Own}.Expr(elem);
 
     auto const *const spread = elem->To<SpreadExpressionAst>();
     auto const *const spread_tuple = spread != nullptr ? spread->Expr->To<TupleLiteralAst>() : nullptr;
@@ -639,60 +626,6 @@ auto ReadWalk::_ReadTupleElems(spp::asts::TupleLiteralAst &tuple) -> void {
     else { elems.emplace_back(std::move(elem)); }
   }
   tuple.Elems = std::move(elems);
-}
-
-auto KeyWalk::OnMark(const CompKey::Mark mark, const std::uint64_t detail) -> void {
-  Key.Words.push_back(CompKey::WordOf(mark, detail));
-}
-
-auto KeyWalk::OnExpr(spp::asts::ExpressionAst &part, const ReplaceExpr replace) -> bool {
-  using namespace spp::asts;
-  using Mark = CompKey::Mark;
-  if (part.Kind() == AstKind::kOperandRefAst) { return OnExpr(*part.Referred()->As<ExpressionAst>(), replace); }
-  if (part.Kind() == AstKind::kParenthesisedExpressionAst) {
-    return OnExpr(*part.As<ParenthesisedExpressionAst>()->Expr, replace);
-  }
-  if (auto const *const type = part.To<TypeAst>(); type != nullptr) { return OnType(*type, [](auto) {}); }
-
-  // A name is what it means, however it is written: "far" after
-  // "use m::far", or "m::far".
-  auto const *const access = part.To<PostfixExpressionAst>();
-  const auto is_name = part.Kind() == AstKind::kIdentifierAst
-    or (IsStaticMemberAccess(part) and access->Operand().To<TypeAst>() == nullptr);
-  auto const *const sym = is_name ? In.FindVarSymbolOutermost(part).first : nullptr;
-  if (is_name and sym == nullptr) {
-    OnMark(Mark::Unresolved, static_cast<std::uint64_t>(spp::utils::Intern(part.ToString())));
-  }
-  else if (is_name and not sym->IsGn()) {
-    const auto name = sym->UseTarget()->FqName()->ToString();
-    OnMark(Mark::Symbol, static_cast<std::uint64_t>(spp::utils::Intern(name)));
-  }
-
-  // A parameter or a literal is a value with a key of its own.
-  else if (is_name or (part.To<LiteralAst>() != nullptr and part.To<ElementsLiteralAst>() == nullptr)) {
-    OnMark(Mark::Kid, 0);
-    Key.Kids.push_back(In.CompIdOf(part));
-  }
-  else { Parts(part); }
-  return false;
-}
-
-auto KeyWalk::OnType(spp::asts::TypeAst const &type, ReplaceType) -> bool {
-  const auto id = In.TypeIdOf(type);
-  if (id == nullptr) {
-    OnMark(CompKey::Mark::Unresolved, static_cast<std::uint64_t>(spp::utils::Intern(type.ToString())));
-    return false;
-  }
-  OnMark(CompKey::Mark::Type, 0);
-  Key.Types.push_back(spp::analyse::scopes::TypeIdWord(id));
-  return false;
-}
-
-auto spp::analyse::utils::expr_parts::OpaqueKeyOf(
-  ExpressionAst const &expr, Scope const &scope) -> CompKey {
-  auto walk = KeyWalk(scope);
-  walk.OnExpr(const_cast<ExpressionAst&>(expr), [](auto) {});
-  return std::move(walk.Key);
 }
 
 auto spp::analyse::utils::expr_parts::AnyCompPart(

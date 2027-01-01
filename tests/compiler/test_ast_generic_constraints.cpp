@@ -842,3 +842,12 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     b.like()
   }
 )");
+
+// Open bug 161: a chain is asked for whole, not as its pairs.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  DISABLED_test_valid_chain_implied_by_its_halves, R"(
+  fun f[cmp k: U32 and 0_u32 < k < 4_u32]() -> U32 { ret k }
+  fun h[cmp k: U32 and k > 0_u32 and k < 4_u32]() -> U32 { ret f[k]() }
+  fun g() -> U32 { ret h[3_u32]() }
+)");

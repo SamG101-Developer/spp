@@ -1,7 +1,7 @@
 ---
 name: comp-key-structural-parts
-description: A comp value without a structural CompKey part is Opaque, keyed by how it is built and what its names mean (OpaqueKeyOf), never its text; substituted by reading its recorded ast, and a closed call is its value from analysis on, an object its type and every attribute
-updated: 2026-12-31
+description: A comp value without a structural CompKey part is Opaque, keyed by how it is built and what its names mean (KeyWalk), never its text; substituted by reading its recorded ast, and a closed call is its value from analysis on, an object its type and every attribute
+updated: 2027-01-01
 ---
 
 `RawCompKey` (`sources/spp/analyse/scopes/scope_comp_keys.cpp`) gives a comp value a structural key only for the shapes it knows:
@@ -23,7 +23,7 @@ An object (since 2026-12-25) is its type and **every** attribute's value in decl
   not checked: a private default must not raise E83 where the value is only passed on.
 
 An `Opaque` key:
-- is a flat list of words (`CompKey::Words`), built by the walk that finds a value's parts (`expr_parts::OpaqueKeyOf`):
+- is a flat list of words (`CompKey::Words`), built by `KeyWalk` beside `RawCompKey`, over `expr_parts::PartVisitor`:
   each node's kind and details, and each name as what it means, so `far(k)` and `m::far(k)` are one value and `x::h()`
   in two modules is two. Comp parameters and literals are `Kids`, types are `Types`. By its text, two modules' values
   were one, silently, and an array was read past its end (open-bugs #153, #154);
@@ -35,8 +35,18 @@ An `Opaque` key:
   (`OpaqueNodes`), and a clone keys as the identity it was read back from, evaluated where it was written
   (`ReadBackKey`). Looked up again in a block of `std` a type was carried into, its functions are not there (E26,
   open-bugs #104);
-- never binds a pattern's parameter, and folds no operation inside a call: `add(k, 1_u32 + 2_u32)` and `add(k, 3_u32)`
-  are two keys. That is a bug, not a rule (the maintainer's decision, 2026-12-31; open-bugs #156).
+- never binds a pattern's parameter;
+- keys each part that always runs as its value, so `add(k, 1_u32 + 2_u32)` is `add(k, 3_u32)` (#156).
+
+Keying a closed call evaluates it, so what may not run is described instead: a block, a `case`, a loop or a closure in an opaque
+value, and the right of an `and` or `or` whose left is open. That last rule is in one place, `comp_generics::ConditionId`, for
+`RawCompKey` and `RewriteCompId` both: `k != 0 and div(4, k) > 1` is `false` once `k` is 0, with nothing divided (#160).
+`HasUnread` leaves that right side out (`CompKey::IsCondition`), or the type would never settle. Do not evaluate it in a
+`try` instead: a caught error can leave a function's body failed, hiding a mistake in it.
+
+An `and` or `or` whose left has an `is` is keyed whole (`BindsNames`): its right may use what the `is` binds (#160). An operator on
+values that are no numbers (`P(x=1) + P(x=2)`) is evaluated by `FoldOrOp` (`comp_generics::EvaluateOperation`). `Scope::FoldedCompAstOf`
+is the one way to ask for a value's result; it raises the error of a closed value that has none.
 
 A literal that is no number or bool (a char or string, or a number its type cannot hold) is `Part::Literal`: a value, so a
 constant holding one keys as it (`Own::aa` is `'p'`). As `Opaque` it stayed a constant of its class, whose type was a

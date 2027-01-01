@@ -18,10 +18,11 @@ use_alias(spp::asts, Ast);
 namespace spp::analyse::utils::loan_utils {
   /// What a borrow is compared by across paths: its place (the
   /// root variable and steps, so a shadowed name is another
-  /// place), or what it was written as if it names none. Each
+  /// place), or where it is written if it names none ("&f()"):
+  /// two of those are two borrows, even written alike. Each
   /// branch of a "case" builds its own asts, so the same borrow
   /// written in two branches is two pointers but one place.
-  using BorrowKey = Variant<regions::Place, Str>;
+  using BorrowKey = Variant<regions::Place, Pair<std::size_t, std::size_t>>;
 
   static auto BorrowKeyOf(
     regions::PlaceAt const &borrow) -> BorrowKey;
@@ -47,7 +48,7 @@ auto spp::analyse::utils::loan_utils::BorrowKeyOf(
   regions::PlaceAt const &borrow) -> BorrowKey {
   return borrow.Of.has_value()
     ? BorrowKey(*borrow.Of)
-    : BorrowKey(borrow.Site.ToString());
+    : BorrowKey(MakePair(borrow.Site.PosStart(), borrow.Site.PosEnd()));
 }
 
 auto spp::analyse::utils::loan_utils::KeyOf(

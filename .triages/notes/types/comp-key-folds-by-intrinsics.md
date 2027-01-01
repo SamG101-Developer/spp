@@ -1,7 +1,7 @@
 ---
 name: comp-key-folds-by-intrinsics
 description: Comp keys fold operators through the intrinsics' comp-time impls (FoldBinaryOp); one arithmetic, two entry points
-updated: 2026-10-26
+updated: 2027-01-01
 ---
 
 Comp values are folded in two places, and both now run the same arithmetic:
@@ -17,7 +17,7 @@ Comp values are folded in two places, and both now run the same arithmetic:
 `FoldBinaryOp` is a table from each operator to the intrinsic that std's method for it calls (`kBinaryOps`, with int,
 float and Bool columns). `and`/`or` are built in, not methods. It refuses exactly what the call raises
 (`IsZeroDivisor` → E90, `IsShiftTooWide` → E91), and `ValueKeyOf` refuses a non-finite float, which the call raises
-as E16. A refused key stays an `Op` key. `comp_generics::FoldCompCall` then folds that operator through the call, so
+as E16. A refused key stays an `Op` key. `Scope::FoldedCompAstOf` then evaluates it through the call, so
 the error is raised: `A[7_uz / 0_uz]` gives E90, not an opaque type's E1. `ValueKeyOf`/`LiteralOf` are the one
 literal-to-key conversion, used by `RawCompKey` and `CompAstOf` too.
 

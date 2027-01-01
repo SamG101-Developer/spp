@@ -759,4 +759,190 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun h() -> Void { g[4_u32, 5_u32](Box[9_u32]()) }
 )");
 
+// An argument is its value, as it is outside a call (open bug 156).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_argument_folded, OPEN_CALL_DECLS R"(
+  cmp three: U32 = 3_u32
+  fun f[cmp k: U32](b: Box[add(k, 3_u32)]) -> Void { }
+  fun g[cmp k: U32](b: Box[add(k, 1_u32 + 2_u32)]) -> Void { f[k](b) }
+  fun i[cmp k: U32](b: Box[add(k, far(2_u32))]) -> Void { f[k](b) }
+  fun j[cmp k: U32](b: Box[add(k, three)]) -> Void { f[k](b) }
+  fun h() -> Void {
+    g[4_u32](Box[7_u32]())
+    i[4_u32](Box[7_u32]())
+    j[4_u32](Box[7_u32]())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_argument_folded_in_a_nested_call, OPEN_CALL_DECLS R"(
+  fun f[cmp k: U32](b: Box[add(far(add(k, 3_u32)), 1_u32)]) -> Void { }
+  fun g[cmp k: U32](b: Box[add(far(add(k, 1_u32 + 2_u32)), 1_u32)]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[9_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_object_argument_with_its_default_written, OPEN_CALL_DECLS R"(
+  cls P {
+    !public x: U32
+    !public y: U32 = 2_u32
+  }
+  cmp fun px(p: P) -> U32 { ret p.x + p.y }
+  fun f[cmp k: U32](b: Box[px(P(x=k))]) -> Void { }
+  fun g[cmp k: U32](b: Box[px(P(y=2_u32, x=k))]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[6_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_argument_folded_to_another,
+  SppFunctionCallNoValidSignaturesError, OPEN_CALL_DECLS R"(
+  fun f[cmp k: U32](b: Box[add(k, 4_u32)]) -> Void { }
+  fun g[cmp k: U32](b: Box[add(k, 1_u32 + 2_u32)]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[7_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_object_argument_with_another_value,
+  SppFunctionCallNoValidSignaturesError, OPEN_CALL_DECLS R"(
+  cls P {
+    !public x: U32
+    !public y: U32 = 2_u32
+  }
+  cmp fun px(p: P) -> U32 { ret p.x + p.y }
+  fun f[cmp k: U32](b: Box[px(P(x=k))]) -> Void { }
+  fun g[cmp k: U32](b: Box[px(P(x=k, y=3_u32))]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[7_u32]()) }
+)");
+
+// What a branch holds is not evaluated to key it, as it may never run.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_branch_never_taken_is_not_evaluated, OPEN_CALL_DECLS R"(
+  cmp fun div(a: U32, b: U32) -> U32 { ret a / b }
+  fun f[cmp k: U32](b: Box[add(k, case k == 0_u32 { div(1_u32, 0_u32) } else { 1_u32 })]) -> Void { }
+  fun g[cmp k: U32](b: Box[add(k, case k == 0_u32 { div(1_u32, 0_u32) } else { 1_u32 })]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[5_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_condition_not_reached_is_not_evaluated, OPEN_CALL_DECLS R"(
+  cmp fun div(a: U32, b: U32) -> U32 { ret a / b }
+  cmp fun pick(b: Bool) -> U32 { ret case b { 1_u32 } else { 2_u32 } }
+  fun f[cmp k: U32](b: Box[pick(k != 0_u32 and div(4_u32, k) > 1_u32)]) -> Void { }
+  fun g[cmp k: U32](b: Box[pick(0_u32 < k < div(4_u32, k))]) -> Void { }
+  fun h() -> Void {
+    f[0_u32](Box[2_u32]())
+    g[0_u32](Box[2_u32]())
+    f[2_u32](Box[1_u32]())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_condition_using_what_is_binds, OPEN_CALL_DECLS R"(
+  cmp fun pick(b: Bool) -> U32 { ret case b { 1_u32 } else { 2_u32 } }
+  fun f[cmp k: Opt[U32]](b: Box[pick(k is Some(val) and val > 1_u32)]) -> Void { }
+  fun g[cmp k: Opt[U32]](b: Box[pick(k is Some(val) and val > 1_u32)]) -> Void { f[k](b) }
+  fun h() -> Void { g[Some(val=4_u32)](Box[1_u32]()) }
+)");
+
+// What an "and" or an "or" does not reach is not evaluated, outside a call
+// either, as written and once a parameter is bound.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_bare_condition_not_reached, OPEN_CALL_DECLS R"(
+  cls Flag[cmp b: Bool] { }
+  cmp fun div(a: U32, b: U32) -> U32 { ret a / b }
+  fun f[cmp k: U32](b: Flag[k != 0_u32 and div(4_u32, k) > 1_u32]) -> Void { }
+  fun g[cmp k: U32](b: Flag[k == 0_u32 or div(4_u32, k) > 1_u32]) -> Void { }
+  fun i[cmp k: U32](b: Flag[0_u32 < k < div(4_u32, k)]) -> Void { }
+  fun h() -> Void {
+    f[0_u32](Flag[false]())
+    f[2_u32](Flag[true]())
+    f[4_u32](Flag[false]())
+    g[0_u32](Flag[true]())
+    g[4_u32](Flag[false]())
+    i[0_u32](Flag[false]())
+    i[1_u32](Flag[true]())
+    let a: Flag[false] = Flag[1_u32 > 2_u32 and div(1_u32, 0_u32) > 1_u32]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_bare_condition_reached,
+  SppDivisionByZeroError, OPEN_CALL_DECLS R"(
+  cls Flag[cmp b: Bool] { }
+  cmp fun div(a: U32, b: U32) -> U32 { ret a / b }
+  fun h() -> Void {
+    let a: Flag[false] = Flag[2_u32 > 1_u32 and div(1_u32, 0_u32) > 1_u32]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_bare_condition_decided_is_its_other_side, OPEN_CALL_DECLS R"(
+  cls Flag[cmp b: Bool] { }
+  fun f[cmp a: Bool, cmp b: Bool](x: Flag[a and b]) -> Void { }
+  fun g[cmp b: Bool](x: Flag[b]) -> Void { f[true, b](x) }
+  fun h() -> Void { g[false](Flag[false]()) }
+)");
+
+// The right of an "and" can use what an "is" on its left binds: one value.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_bare_condition_using_what_is_binds, OPEN_CALL_DECLS R"(
+  cls Flag[cmp b: Bool] { }
+  fun f[cmp k: Opt[U32]](b: Flag[k is Some(val) and val > 1_u32]) -> Void { }
+  fun g[cmp k: Opt[U32]](b: Flag[k is Some(val) and val > 1_u32]) -> Void { f[k](b) }
+  fun h() -> Void {
+    g[Some(val=4_u32)](Flag[true]())
+    g[Some(val=1_u32)](Flag[false]())
+  }
+)");
+
+// Open bug 162: a "None" read in place of "k" does not say of what, so "Some" has no "T" to infer.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  DISABLED_test_valid_bare_condition_using_what_is_binds_of_none, OPEN_CALL_DECLS R"(
+  cmp nothing: Opt[U32] = None
+  cls Flag[cmp b: Bool] { }
+  fun f[cmp k: Opt[U32]](b: Flag[k is Some(val) and val > 1_u32]) -> Void { }
+  fun g() -> Void { f[nothing](Flag[false]()) }
+)");
+
+// An operator of a class's own is a call: its value is what that gives.
+#define OPEN_OPERATOR_DECLS R"(
+  use std::ops::add::Add
+  cls P { !public x: U32 }
+  sup P ext std::copy::Copy { }
+  sup P ext Add { cmp fun add(self, that: P) -> P { ret P(x=self.x + that.x) } }
+  cls W[cmp p: P] { }
+)"
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_operator_on_objects, OPEN_OPERATOR_DECLS R"(
+  fun f[cmp p: P](w: W[p + P(x=2_u32)]) -> Void { }
+  fun g(w: W[P(x=1_u32) + P(x=2_u32)]) -> Void { }
+  fun h() -> Void {
+    f[P(x=1_u32)](W[P(x=3_u32)]())
+    g(W[P(x=3_u32)]())
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_operator_on_objects_another_value, SppFunctionCallNoValidSignaturesError, OPEN_OPERATOR_DECLS R"(
+  fun f[cmp p: P](w: W[p + P(x=2_u32)]) -> Void { }
+  fun h() -> Void { f[P(x=1_u32)](W[P(x=4_u32)]()) }
+)");
+#undef OPEN_OPERATOR_DECLS
+
 #undef OPEN_CALL_DECLS
