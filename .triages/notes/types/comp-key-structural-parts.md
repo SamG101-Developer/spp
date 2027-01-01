@@ -48,6 +48,10 @@ An `and` or `or` whose left has an `is` is keyed whole (`BindsNames`): its right
 values that are no numbers (`P(x=1) + P(x=2)`) is evaluated by `FoldOrOp` (`comp_generics::EvaluateOperation`). `Scope::FoldedCompAstOf`
 is the one way to ask for a value's result; it raises the error of a closed value that has none.
 
+A call already being evaluated stays `Opaque` when it is keyed again inside that (`EvaluateKeyed`'s `evaluating` set). A type can need
+it there: with `f() -> A[f(1)]` and `f(k)`, choosing the overload of `f(1)` reads `A[f(1)]`. By then the argument is analysed, so
+`GenericArgumentAst::AnalyseCompValInPlace` evaluates it itself. Left out, it was an internal error ("no fact was recorded").
+
 A literal that is no number or bool (a char or string, or a number its type cannot hold) is `Part::Literal`: a value, so a
 constant holding one keys as it (`Own::aa` is `'p'`). As `Opaque` it stayed a constant of its class, whose type was a
 false E109 (open-bugs #78). `RecordedLiteral` keys it by what it decodes to, so `'A'` and `'\x41'` are one identity; one
@@ -55,7 +59,8 @@ that is no value stays as written. It must agree with the literal's own `Equals`
 
 **Why:** a spelling is not a value, and the type system compares comp arguments by key.
 
-**How to apply:** a new comp-value shape that must unify, substitute or compare by value needs a part in all of
+**How to apply:** after a change to keying or evaluation, run the suites `*Comp*`, `*Cmp*`, `*Generic*`, `*OnQuery*`, `TestOverload*` and
+`FunctionTypeRunsAFunction`; the last was missed once (2027-01-01) and only CI caught it. A new comp-value shape that must unify, substitute or compare by value needs a part in all of
 `CompKey::Part` plus an `Of*` constructor, `RawCompKey`, the comp `Unify` (`substitution_unify.cpp`), `RewriteCompId`,
 `CompAstOf` and `IsValueCompId`. Copy `Part::Array`, which shares the tuple's case labels. A shape
 `expr_parts::AnyCompPart` doesn't walk is also invisible to `DoesTypeNameAGnParam` (E65 on the `sup`) and to

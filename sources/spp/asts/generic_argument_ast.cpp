@@ -5,6 +5,7 @@ module;
 module spp.asts.generic_argument_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
+import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
@@ -240,6 +241,18 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   {
     const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, facts.get());
     CompVal.Get()->Analyse(sm, meta);
+
+    // A call being worked out already is not folded above: choosing
+    // the overload of "f(1)" reads a type naming "f(1)" ("fun f() ->
+    // A[f(1)]"). It is chosen by now, so is evaluated here.
+    const auto id = sm.CurrentScope->CompIdOf(*CompVal.Get());
+    if (not has_parts and comp_generics::IsEvaluatingKeys()
+      and id->HasUnread and analyse::scopes::IsConcreteCompId(id)) {
+      auto result = comp_generics::EvaluateIn(*CompVal.Get(), *sm.CurrentScope, sm, meta);
+      RaiseIf<SppCompTimeConstantError>(result == nullptr, ERR_ARGS(*CompVal.Get()));
+      CompVal.Settle(std::move(result));
+      return;
+    }
   }
   CompVal.ShareFrom(*sm.CurrentScope, std::move(facts));
 

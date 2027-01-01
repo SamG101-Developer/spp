@@ -410,6 +410,22 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionTypeRunsAFunction,
+  test_valid_return_type_runs_an_overload_declared_before, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f(k: U32) -> U32 { ret k }
+  cmp fun f() -> Ty[U32, f(1_u32)] { ret Ty[U32, 1_u32](a=1_u32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_invalid_return_type_runs_another_overload_to_another_value, SppTypeMismatchError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f() -> Ty[U32, f(1_u32)] { ret Ty[U32, 2_u32](a=1_u32) }
+  cmp fun f(k: U32) -> U32 { ret k }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypeRunsAFunction,
   test_valid_return_type_inferred_from_another_overload, R"(
   cls Ty[T, cmp n: T] { !public a: T }
   cmp fun f() -> Ty[n=f(1_u32)] { ret Ty[U32, 1_u32](a=1_u32) }
