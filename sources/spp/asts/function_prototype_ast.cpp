@@ -639,8 +639,8 @@ auto spp::asts::FunctionPrototypeAst::_EnterBody(
   // The return type by its qualified name, keeping what was written: its text (errors point at it) and its convention
   // (a symbol's name has none).
   auto const &ret = ReturnType.Get();
-  const auto named = sm.CurrentScope->FindTypeSymbol(*ret)->FqName()
-    ->WithSourceSpanOf(*ret)->WithConvention(AstClone(ret->GetConvention()));
+  const auto named = TypeAst::WithSourceSpanOf(sm.CurrentScope->FindTypeSymbol(*ret)->FqName(), *ret)
+    ->WithConvention(AstClone(ret->GetConvention()));
   auto ret_type = self_type::SubstituteSelf(
     *named, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope, sm, meta);
   meta.EnterFn(TokFun, std::move(ret_type), ret, *sm.CurrentScope);
@@ -1017,7 +1017,9 @@ auto spp::asts::FunctionPrototypeAst::RequireInstance(
   // A call with no place in the source (generated) is shown as its text, so
   // that one is copied whole. A token with none has nothing worth showing.
   static const auto stand_in = TypeIdentifierAst::FromString("$instantiated_here");
-  if (at.PosStart() != 0 and at.PosEnd() > at.PosStart()) { made->RequiredAt = stand_in->WithSourceSpanAt(at); }
+  if (at.PosStart() != 0 and at.PosEnd() > at.PosStart()) {
+    made->RequiredAt = TypeAst::WithSourceSpanAt(stand_in, at);
+  }
   else if (at.Node != nullptr) { made->RequiredAt = AstClone(at.Node); }
 
   // Nothing walks the ast to find its body, so it is queued for

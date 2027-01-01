@@ -78,7 +78,7 @@ is the largest single cost. Under `Compile`: Stage 7 17%, Stage 5.5 14% (`MakeSu
 `TypeAst::WithSourceSpanAt` (always clones) and `TypeRef::AstIn` (clones `FqName`), chained at
 `postfix_expression_operator_function_call_ast.cpp` (`AstIn(...)->WithSourceSpanAt(...)` clones twice).
 `Compiler::~Compiler` at the end of `HandleBuild` is 5.5%. Done since: `cli.cpp`'s `StartCompile`/`HeldCompile` park every compile (build, test, gtest) and free it
-only before the next one, or never (`SPP_TEARDOWN` builds free it with its holder); the rvalue `WithSourceSpanOf`/`At`
+only before the next one, or never (`SPP_TEARDOWN` builds free it with its holder); `WithSourceSpanOf`/`At`
 stamp a uniquely held root in place (`ReadTypeOrNull`, `TypeInferrableAst::InferType`, `GenericSolver::_AstOf`). Re-profiled
 after both: user time under `HandleBuild` 3.40G to 2.91G samples (-15%; `~Compiler` gone, `WithSourceSpanOf`/`At`
 -72%/-77%, type-AST clones -26 to -33%, `~TypeUnaryExpressionAst` -59%). That run recorded no kernel frames at all

@@ -93,17 +93,7 @@ auto spp::asts::TypeAst::QueryCompTime(
 }
 
 auto spp::asts::TypeAst::WithSourceSpanOf(
-  TypeAst const &written) const -> Shared<TypeAst> {
-  return WithSourceSpanOf(AstCloneShared(this), written);
-}
-
-auto spp::asts::TypeAst::WithSourceSpanAt(
-  const Site site) const -> Shared<TypeAst> {
-  return WithSourceSpanAt(AstCloneShared(this), site);
-}
-
-auto spp::asts::TypeAst::WithSourceSpanOf(
-  Shared<TypeAst> &&type, TypeAst const &written) -> Shared<TypeAst> {
+  Shared<TypeAst> type, TypeAst const &written) -> Shared<TypeAst> {
   // A type rewritten more than once ("Self" substituted, then
   // qualified) keeps the text first written, not a rewrite's.
   auto out = WithSourceSpanAt(std::move(type), written);
@@ -120,20 +110,19 @@ auto spp::asts::TypeAst::WithSourceSpanAtIfNone(
 }
 
 auto spp::asts::TypeAst::WithSourceSpanAt(
-  Shared<TypeAst> &&type, const Site site) -> Shared<TypeAst> {
+  Shared<TypeAst> type, const Site site) -> Shared<TypeAst> {
   // Only the root is stamped, so a fresh tree sharing subtrees
   // with cached names is stamped in place. A root held anywhere
   // else (a qualified name, cached on its symbol and shared by
   // every use of it) is copied first.
-  auto out = std::move(type);
-  if (out.use_count() != 1) { out = AstCloneShared(out.get()); }
+  if (type.use_count() != 1) { type = AstCloneShared(type.get()); }
   const auto start = site.PosStart();
   const auto end = site.PosEnd();
   if (start != 0 and end > start) {
-    out->_SpanStart = start;
-    out->_SpanEnd = end;
+    type->_SpanStart = start;
+    type->_SpanEnd = end;
   }
-  return out;
+  return type;
 }
 
 auto spp::asts::TypeAst::WithGns(

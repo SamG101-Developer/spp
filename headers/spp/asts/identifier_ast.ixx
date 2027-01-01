@@ -5,8 +5,8 @@ export module spp.asts.identifier_ast;
 import spp.analyse.scopes.type_key;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
+import spp.asts.site;
 import spp.codegen.llvm_ctx;
-import spp.lex.tokens;
 import spp.utils.interner;
 import spp.utils.types;
 import llvm;
@@ -41,12 +41,10 @@ private:
     utils::InternedId name_id);
 
 public:
-  static auto MappedFromTok(lex::Token tok, decltype(Val) val) -> Unique<IdentifierAst>;
-
-  /// Span "written": a name made to stand for an expression as written
-  /// ("expr_utils::HoistOnce") underlines that expression, not its own
-  /// spelling.
-  auto TakeSpanOf(Ast const &written) -> void;
+  /// Span "written": a name made to stand for something else as written
+  /// (an expression hoisted by "expr_utils::HoistOnce", the "+" that
+  /// means "add") underlines that, not its own spelling.
+  auto TakeSpanOf(Site written) -> void;
 
   /// A name made from its interned id, at no position, without interning its text again.
   static auto OfNameId(utils::InternedId name_id) -> Unique<IdentifierAst>;
@@ -107,11 +105,9 @@ public:
 private:
   std::size_t _Pos;
 
-  /// The bytes of source a name stands for that is not what is
-  /// written there ("MappedFromTok", "TakeSpanOf"), which "PosEnd"
-  /// spans instead of the name's own length; 0 for a name spelt as
-  /// written.
-  std::size_t _ForTok = 0;
+  /// The end of the name's own spelling, or of what it stands for
+  /// ("TakeSpanOf").
+  std::size_t _End;
 
   utils::InternedId _NameId;
 

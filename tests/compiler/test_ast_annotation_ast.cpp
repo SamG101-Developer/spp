@@ -765,3 +765,21 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     !private type T = U32
   }
 )");
+
+// Open bug 163: an annotation of one's own named "extends" is taken for std's, so "P" is "Copy".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_Custom,
+  DISABLED_test_invalid_own_extends_is_not_the_builtin,
+  SppUninitializedMemoryUseError, R"(
+  !annotation(target=Annotation::class)
+  cmp fun extends[T]() -> Void { }
+
+  !main::extends[std::copy::Copy]()
+  cls P { !public x: U32 }
+
+  fun f() -> Void {
+    let p = P(x=1_u32)
+    let q = p
+    let r = p
+  }
+)");

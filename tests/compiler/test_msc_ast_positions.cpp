@@ -8,6 +8,8 @@ import spp.asts.gen_with_expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.loop_control_flow_statement_ast;
+import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.lex.tokens;
 import spp.parse.parser_spp;
 import spp.utils.ptr;
@@ -19,6 +21,8 @@ namespace {
   using spp::asts::GenExpressionAst;
   using spp::asts::GenWithExpressionAst;
   using spp::asts::IdentifierAst;
+  using spp::asts::TypeAst;
+  using spp::asts::TypeIdentifierAst;
 }
 
 TEST(TestAstPositions, test_gen_with_ends_at_its_expression) {
@@ -105,4 +109,62 @@ TEST(TestAstPositions, test_a_boolean_keeps_the_keyword_it_was) {
   ASSERT_NE(ast, nullptr);
   EXPECT_EQ(ast->TokBool.Kind(), spp::lex::SppTokenType::KW_FALSE);
   EXPECT_EQ(ast->PosEnd() - ast->PosStart(), 5uz);
+}
+
+TEST(TestAstPositions, test_a_name_ends_with_its_spelling) {
+  const auto name = IdentifierAst(10, "value");
+  EXPECT_EQ(name.PosEnd(), 15uz);
+  const auto self = spp::parse::ParserSpp("self").ParseSelfIdentifier();
+  ASSERT_NE(self, nullptr);
+  EXPECT_EQ(self->Val, "self");
+  EXPECT_EQ(self->PosEnd() - self->PosStart(), 4uz);
+}
+
+TEST(TestAstPositions, test_a_name_standing_for_something_else_spans_that) {
+  // An operator, as the method it means, then a longer expression.
+  auto name = IdentifierAst(0, "add");
+  name.TakeSpanOf(spp::lex::Token(spp::lex::SppTokenType::TK_ADD, 20));
+  EXPECT_EQ(name.PosStart(), 20uz);
+  EXPECT_EQ(name.PosEnd(), 21uz);
+  name.TakeSpanOf(IdentifierAst(30, "expression"));
+  EXPECT_EQ(name.PosStart(), 30uz);
+  EXPECT_EQ(name.PosEnd(), 40uz);
+  EXPECT_EQ(name.Clone()->PosEnd(), 40uz);
+}
+
+TEST(TestAstPositions, test_a_name_standing_for_nothing_written_has_no_width) {
+  auto name = IdentifierAst(0, "add");
+  name.TakeSpanOf(IdentifierAst(30, ""));
+  EXPECT_EQ(name.PosStart(), 30uz);
+  EXPECT_EQ(name.PosEnd(), 30uz);
+  EXPECT_EQ(name.Clone()->PosEnd(), 30uz);
+}
+
+// A type placed somewhere else: one the caller keeps is copied, as a symbol's name is shared by every use of it.
+
+TEST(TestAstPositions, test_a_type_kept_by_the_caller_is_copied_to_be_placed) {
+  const spp::Shared<TypeAst> kept = TypeIdentifierAst::FromString("Kept");
+  const auto start = kept->PosStart();
+  const auto placed = TypeAst::WithSourceSpanAt(kept, IdentifierAst(10, "value"));
+  EXPECT_NE(placed, kept);
+  EXPECT_EQ(placed->PosStart(), 10uz);
+  EXPECT_EQ(placed->PosEnd(), 15uz);
+  EXPECT_EQ(kept->PosStart(), start);
+}
+
+TEST(TestAstPositions, test_a_type_given_up_is_placed_without_a_copy) {
+  spp::Shared<TypeAst> given = TypeIdentifierAst::FromString("Given");
+  auto const *const node = given.get();
+  const auto placed = TypeAst::WithSourceSpanAt(std::move(given), IdentifierAst(10, "value"));
+  EXPECT_EQ(placed.get(), node);
+  EXPECT_EQ(placed->PosStart(), 10uz);
+}
+
+TEST(TestAstPositions, test_a_type_placed_over_a_written_one_keeps_its_text) {
+  const auto written = TypeAst::WithSourceSpanAt(TypeIdentifierAst::FromString("Alias"), IdentifierAst(10, "Alias"));
+  const auto first = TypeAst::WithSourceSpanOf(TypeIdentifierAst::FromString("Once"), *written);
+  const auto second = TypeAst::WithSourceSpanOf(TypeIdentifierAst::FromString("Twice"), *first);
+  EXPECT_EQ(second->PosStart(), 10uz);
+  EXPECT_EQ(second->WrittenText(), "Alias");
+  EXPECT_EQ(second->ToString(), "Twice");
 }

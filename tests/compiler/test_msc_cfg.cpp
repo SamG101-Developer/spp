@@ -203,3 +203,10 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   !public
   sup A { }
 )");
+
+// Open bug 164: the prelude's own "!cfg" lines find this function, and are refused (E141).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCfg,
+  DISABLED_test_valid_function_named_cfg, R"(
+  fun cfg() -> U32 { ret 1_u32 }
+)");

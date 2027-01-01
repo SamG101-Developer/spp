@@ -156,7 +156,7 @@ auto spp::asts::LetStatementInitializedAst::Analyse(
       *sm.CurrentScope, *sm.CurrentScope)) {
       // Shown as written, with the type it resolved to beside it where they differ ("S32 (aka ...)").
       const auto resolved = TypeRef::Of(*type, *sm.CurrentScope).AstIn(*sm.CurrentScope);
-      const auto shown = resolved != nullptr ? resolved->WithSourceSpanOf(*Type) : type;
+      const auto shown = resolved != nullptr ? TypeAst::WithSourceSpanOf(resolved, *Type) : type;
       Raise<SppTypeMismatchError>(ERR_ARGS(*Type, *shown, *Val, *val_type));
     }
 

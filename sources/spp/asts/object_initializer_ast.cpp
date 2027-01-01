@@ -177,7 +177,8 @@ auto spp::asts::ObjectInitializerAst::Analyse(
       for (auto const &arg : ArgGroup->Args) {
         if (arg->Name == nullptr or *arg->Name != *name) { continue; }
         equations.emplace_back(
-          arg->Val->InferType(sm, meta)->WithSourceSpanAt(*arg->Val), attr_ref.AstIn(*base_cls_sym->LinkedScope));
+          TypeAst::WithSourceSpanAt(arg->Val->InferType(sm, meta), *arg->Val),
+          attr_ref.AstIn(*base_cls_sym->LinkedScope));
       }
     }
   }

@@ -995,7 +995,7 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
       continue;
     }
     if (not slot->IsPack) {
-      solver.Unify(slot->Type->WithSourceSpanAt(SlotSite(*slot, fn_args)), param->Type.Get());
+      solver.Unify(TypeAst::WithSourceSpanAt(slot->Type, SlotSite(*slot, fn_args)), param->Type.Get());
       continue;
     }
 
@@ -1005,13 +1005,15 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
     // the caller's pack, which binds nothing here.
     const auto element = AstCloneShared(param->Type.Get()->WithoutConvention());
     if (param->As<FunctionParameterVariadicAst>()->OverTypePack) {
-      auto site = slot->Pack.Elems.empty() ? nullptr : slot->Pack.Elems[0]->WithSourceSpanAt(SlotSite(*slot, fn_args));
+      auto site = slot->Pack.Elems.empty()
+        ? nullptr
+        : TypeAst::WithSourceSpanAt(slot->Pack.Elems[0], SlotSite(*slot, fn_args));
       solver.UnifyPack(slot->Pack.Elems, element, std::move(site));
       continue;
     }
     for (auto const &elem : slot->Pack.Elems) {
       if (packs::DoesTypeNameAnUnboundPack(*elem, *sm.CurrentScope)) { continue; }
-      solver.Unify(elem->WithSourceSpanAt(SlotSite(*slot, fn_args)), element);
+      solver.Unify(TypeAst::WithSourceSpanAt(elem, SlotSite(*slot, fn_args)), element);
     }
   }
 

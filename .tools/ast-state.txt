@@ -71,7 +71,7 @@ GenericParameterAst._HeaderPart G
 GenericParameterAst._ParamId D
 GenericParameterAst._Scope X
 IdentifierAst.Val K
-IdentifierAst._ForTok K
+IdentifierAst._End K
 IdentifierAst._NameId K
 IdentifierAst._Pos K
 IdentifierAst._StampedCompId K

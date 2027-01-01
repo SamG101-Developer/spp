@@ -190,7 +190,7 @@ auto spp::analyse::utils::sup_blocks::LoadTarget(
 
   // A "$" mock keeps its bare name: it is declared in the
   // module of the mock class it names.
-  name = sm.CurrentScope->FindTypeSymbol(FromPtr(name.get()))->FqName(true)->WithSourceSpanOf(*name);
+  name = TypeAst::WithSourceSpanOf(sm.CurrentScope->FindTypeSymbol(FromPtr(name.get()))->FqName(true), *name);
 
   const auto base_sym = sm.CurrentScope->FindHeadSymbol(*name);
   auto const &over = base_sym->IsGn() ? sm.Tree().GnSupBlocks : sm.Tree().SupBlocksOf(*base_sym);

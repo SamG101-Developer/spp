@@ -1319,9 +1319,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_InferStaticReceiver(
   // longer left for the call, so its own error (E72) is the one reported.
   auto &callee = *Lhs()->As<PostfixExpressionAst>();
   auto const &written = *callee.Lhs->As<TypeAst>();
-  if (const auto self = overload_resolution::InferTemplateReceiver(*this, written, *access.Name, sm, meta);
+  if (auto self = overload_resolution::InferTemplateReceiver(*this, written, *access.Name, sm, meta);
     self != nullptr) {
-    callee.ResolveLhsAs(self->WithSourceSpanOf(written));
+    callee.ResolveLhsAs(TypeAst::WithSourceSpanOf(std::move(self), written));
   }
   else {
     meta.Facts->StaticUses.At(access).MayLeaveReceiver = false;

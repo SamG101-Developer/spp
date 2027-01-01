@@ -52,6 +52,7 @@ spp::asts::IdentifierAst::IdentifierAst(
   decltype(Val) val) :
   Val(std::move(val)),
   _Pos(pos),
+  _End(pos + Val.length()),
   _NameId(spp::utils::Intern(Val)) {
 }
 
@@ -61,6 +62,7 @@ spp::asts::IdentifierAst::IdentifierAst(
   const spp::utils::InternedId name_id) :
   Val(std::move(val)),
   _Pos(pos),
+  _End(pos + Val.length()),
   _NameId(name_id) {
 }
 
@@ -69,18 +71,10 @@ auto spp::asts::IdentifierAst::OfNameId(
   return Unique<IdentifierAst>(new IdentifierAst(0uz, Str(spp::utils::InternedText(name_id)), name_id));
 }
 
-auto spp::asts::IdentifierAst::TakeSpanOf(Ast const &written) -> void {
+auto spp::asts::IdentifierAst::TakeSpanOf(const Site written) -> void {
+  // A made-up node can end before it starts: it has no width.
   _Pos = written.PosStart();
-  _ForTok = written.PosEnd() > _Pos ? written.PosEnd() - _Pos : 0;
-}
-
-auto spp::asts::IdentifierAst::MappedFromTok(
-  const lex::Token tok, decltype(Val) val) -> Unique<IdentifierAst> {
-  // The token's length, as the name can be another ("add" for a
-  // "+").
-  auto id = MakeUnique<IdentifierAst>(tok.PosStart(), std::move(val));
-  id->_ForTok = tok.PosEnd() - tok.PosStart();
-  return id;
+  _End = std::max(_Pos, written.PosEnd());
 }
 
 spp::asts::IdentifierAst::~IdentifierAst() = default;
@@ -110,16 +104,16 @@ auto spp::asts::IdentifierAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::IdentifierAst::PosEnd() const -> std::size_t {
-  // Raw position field incremented by the token data length.
-  return _ForTok ? _Pos + _ForTok : _Pos + Val.length();
+  // Raw position field.
+  return _End;
 }
 
 auto spp::asts::IdentifierAst::Clone() const -> Unique<Ast> {
   // The copy spells the same name, so it carries the
-  // id over rather than interning the string again. A
-  // name mapped from a token keeps that token's length.
+  // id over rather than interning the string again. One
+  // standing for something else keeps that span.
   auto id = Unique<IdentifierAst>(new IdentifierAst(_Pos, Str(Val), _NameId));
-  id->_ForTok = _ForTok;
+  id->_End = _End;
   id->_StampedCompId = _StampedCompId;
   return id;
 }

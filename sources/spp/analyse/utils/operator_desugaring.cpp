@@ -319,8 +319,8 @@ auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
   // example, `1 + 2` is the same as `1.add(2)` (which after
   // further processing is `S32::add(1, 2)`).
   auto method_name = kBinMethods.at(bin_expr.TokOp.Kind());
-  auto method_name_wrapped = IdentifierAst::MappedFromTok(
-    bin_expr.TokOp, std::move(method_name));
+  auto method_name_wrapped = MakeUnique<IdentifierAst>(bin_expr.TokOp.PosStart(), std::move(method_name));
+  method_name_wrapped->TakeSpanOf(bin_expr.TokOp);
 
   // Construct the field access ast using the previously
   // determined name, and then wrap the function call operator,

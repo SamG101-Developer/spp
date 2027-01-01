@@ -247,7 +247,7 @@ auto spp::asts::TupleLiteralAst::AppendElementTypes(
   // types of each part of that pack into the type list.
   if (elem.To<SpreadExpressionAst>() != nullptr and type->GetConvention() == nullptr) {
     for (const auto arg : type->LastTypePart()->GnArgGroup->GetTypeArgs()) {
-      out.emplace_back(arg->TypeVal->WithSourceSpanAt(elem));
+      out.emplace_back(TypeAst::WithSourceSpanAt(arg->TypeVal, elem));
     }
     return;
   }
@@ -259,7 +259,7 @@ auto spp::asts::TupleLiteralAst::AppendElementTypes(
   if (sym != nullptr and sym->IsGn() and sym->AsBound() != sym) {
     type = sym->AsBound()->FqName()->WithConvention(AstClone(type->GetConvention()));
   }
-  out.emplace_back(type->WithSourceSpanAt(elem));
+  out.emplace_back(TypeAst::WithSourceSpanAt(std::move(type), elem));
 }
 
 SPP_MOD_END

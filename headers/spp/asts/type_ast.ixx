@@ -98,32 +98,21 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// A copy of this type that reports "written"'s source span as
-  /// its own position. For a type rebuilt from its symbol (a
-  /// qualified name, an alias's target, a bound generic) that
-  /// replaces one written in source, so errors point at what was
-  /// written rather than at the declaration. A copy, because the
-  /// rebuilt type may be shared by every use of the symbol. A
-  /// written type with no real span leaves the copy unstamped.
-  SPP_ATTR_NODISCARD auto WithSourceSpanOf(
-    TypeAst const &written) const -> Shared<TypeAst>;
-
-  /// A copy of this type that errors point at @p site, such as the
-  /// expression the type was inferred from ("1" for "S32"). Unlike
-  /// "WithSourceSpanOf", it keeps this type's own spelling.
-  SPP_ATTR_NODISCARD auto WithSourceSpanAt(
-    Site site) const -> Shared<TypeAst>;
-
-  /// "WithSourceSpanOf" for a type the caller gives up: stamped in
-  /// place when nothing else holds it (a type "TypeAstOf" just
-  /// built), and copied otherwise (a symbol's cached "FqName").
+  /// "type", reporting "written"'s source span as its own position.
+  /// For a type rebuilt from its symbol (a qualified name, an
+  /// alias's target, a bound generic) that replaces one written in
+  /// source, so errors point at what was written rather than at the
+  /// declaration. Stamped in place when the caller gives up the only
+  /// hold on it, and copied otherwise (a symbol's cached "FqName").
+  /// A written type with no real span leaves it unstamped.
   SPP_ATTR_NODISCARD static auto WithSourceSpanOf(
-    Shared<TypeAst> &&type, TypeAst const &written) -> Shared<TypeAst>;
+    Shared<TypeAst> type, TypeAst const &written) -> Shared<TypeAst>;
 
-  /// "WithSourceSpanAt" for a type the caller gives up; see the
-  /// "WithSourceSpanOf" overload above.
+  /// "type", with errors pointing at @p site, such as the expression
+  /// it was inferred from ("1" for "S32"). Unlike
+  /// "WithSourceSpanOf", it keeps the type's own spelling.
   SPP_ATTR_NODISCARD static auto WithSourceSpanAt(
-    Shared<TypeAst> &&type, Site site) -> Shared<TypeAst>;
+    Shared<TypeAst> type, Site site) -> Shared<TypeAst>;
 
   /// "WithSourceSpanAt", only for a type with no span of its own (one made by analysis, like a call's return type),
   /// so an error pointing at it points at "site" rather than into generated code; one that has a span keeps it.

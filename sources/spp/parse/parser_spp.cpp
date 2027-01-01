@@ -1903,7 +1903,7 @@ auto spp::parse::ParserSpp::ParseNumericIdentifier()
 auto spp::parse::ParserSpp::ParseSelfIdentifier()
   -> Unique<IdentifierAst> {
   PARSE_ONCE(p1, _ParseTok<KW_SELF>);
-  return IdentifierAst::MappedFromTok(p1, Str(p1.Text()));
+  return _CreateAst<IdentifierAst>(p1.PosStart(), Str(p1.Text()));
 }
 
 auto spp::parse::ParserSpp::ParseUpperIdentifier()

@@ -146,7 +146,7 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
       or AstAs<ExpressionAst>(node) != nullptr
       or AstAs<CmpStatementAst>(node) != nullptr);
     if (not in_expr) { return; }
-    TypeVal = sm.CurrentScope->FindEnclosingSelfType()->WithSourceSpanOf(*TypeVal);
+    TypeVal = TypeAst::WithSourceSpanOf(sm.CurrentScope->FindEnclosingSelfType(), *TypeVal);
   }
   TypeVal->Analyse(sm, meta);
   auto const &scope = *sm.CurrentScope;
