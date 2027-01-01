@@ -129,19 +129,24 @@ read -r -d '' FIRST <<'SPP'
 fun g1[T: Copy and Mark](a: T) -> S32 { ret 1 }
 fun g2[T: Copy](a: T) -> S32 { ret 1 }
 fun g3(a: S32) -> S32 { ret 1 }
+fun g4[T](a: Mk[T]) -> S32 { ret 1 }
 SPP
 
 read -r -d '' SECOND <<'SPP'
 fun g1[T: Copy](a: T) -> S32 { ret 2 }
 fun g2[..Ts](..a: Ts) -> S32 { ret 2 }
 fun g3[T: Copy](a: T) -> S32 { ret 2 }
+fun g4[T](a: T) -> S32 { ret 2 }
 SPP
 
 read -r -d '' OVERLOADS <<'SPP'
 cls Mark { }
 sup S32 ext Mark { }
+cls Mk[T] { !public t: T }
 
 fun main() -> Void {
+    let of_mk: FunRef[(Mk[S32],), S32] = g4
+    check(of_mk(Mk(t=7)) == 1 and g4(Mk(t=7)) == 1, "pattern before parameter")
     check(call_s32(g1, 7) == 1 and g1(7) == 1, "narrower constraint")
     check(call_s32(g2, 7) == 1 and g2(7) == 1, "fixed before variadic")
     check(call_s32(g3, 7) == 1 and g3(7) == 1, "same type before generic")
@@ -178,7 +183,7 @@ for mode in dev rel; do
     expect_lines generic "${GENERIC}" "${mode}" "generic owner static method" "generic owner ref method"
     expect_lines pack "${PACK}" "${mode}" "pack of three" "pack after a parameter" "empty pack" \
         "pack through a template" "called directly"
-    chosen=("narrower constraint" "fixed before variadic" "same type before generic")
+    chosen=("narrower constraint" "fixed before variadic" "same type before generic" "pattern before parameter")
     expect_lines chosen-first "${OVERLOADS}"$'\n'"${FIRST}"$'\n'"${SECOND}" "${mode}" "${chosen[@]}"
     expect_lines chosen-last "${OVERLOADS}"$'\n'"${SECOND}"$'\n'"${FIRST}" "${mode}" "${chosen[@]}"
 done

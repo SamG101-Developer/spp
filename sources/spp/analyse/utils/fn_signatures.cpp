@@ -288,9 +288,10 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
       or not scopes::UnifyTypeIds(p_id, q_id, scope_a, scope_b, bindings, false, true)) { return false; }
   }
 
-  // Their own generics by position, as "SigTermsOf" renames them, so one no parameter binds ("g[cmp n: U32 and n > 0]
-  // ()", "f[T: A]()") is compared too: a type parameter meeting the other's constraints, a comp one the other's
-  // constraint, checked once every binding is in. A pack's are not compared.
+  // Their own generics by position, as "SigTermsOf" renames them, where no parameter's type bound one ("g[cmp n: U32
+  // and n > 0]()", "f[T: A]()"): a type parameter meeting the other's constraints, a comp one the other's constraint,
+  // checked once every binding is in. One bound already need not be its twin: "g[T](a: Pair[T])" is within "g[T](a:
+  // T)". A pack's are not compared.
   const auto own_a = OwnGnParams(*fn_a.Template(), false);
   const auto own_b = OwnGnParams(*fn_b.Template(), false);
   for (auto i = 0uz; i < own_a.size() and i < own_b.size(); ++i) {
@@ -298,7 +299,9 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
     if (own_a[i]->IsTypeParam()) {
       auto const *const a_sym = scope_a.FindTypeSymbol(FromPtr(own_a[i]->Name.get()));
       auto const *const b_sym = scope_b.FindTypeSymbol(FromPtr(own_b[i]->Name.get()));
-      if (a_sym == nullptr or b_sym == nullptr or not scopes::UnifyTypeIds(
+      if (a_sym == nullptr or b_sym == nullptr) { return false; }
+      if (bindings.Has(b_sym->ParamId())) { continue; }
+      if (not scopes::UnifyTypeIds(
         scope_a.TypeIdOfSymbol(*a_sym), scope_b.TypeIdOfSymbol(*b_sym), scope_a, scope_b, bindings, false, true)) {
         return false;
       }

@@ -15,7 +15,8 @@ on the templates (`Scope::NonGnScope`, `Template`):
   constraints: `b`'s block generics in `a`'s terms. `fn_signatures::SigTermsOf` renames a sibling block's generics
   through it, so `CallsAlike` pairs methods of twin blocks.
 - `fn_signatures::IsWithin(fn_a, params_a, fn_b, params_b)`: the enclosing blocks, then each paired parameter type,
-  with borrows of either kind treated as the same.
+  with borrows of either kind treated as the same. The functions' own generics pair by position only where no parameter's
+  type bound one, so `g[T](a: Mk[T])` is within `g[T](a: T)` (2027-01-01; E52 before).
 
 How each place uses it:
 - **Declaration conflict, E23** (`CheckForConflictingOverload`): the same signature conflicts only when each is
