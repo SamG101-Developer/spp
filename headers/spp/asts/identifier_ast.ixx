@@ -34,6 +34,11 @@ SPP_EXP_CLS struct spp::asts::IdentifierAst final :
     std::size_t pos,
     decltype(Val) val);
 
+  /// A name already interned, without interning its text again.
+  explicit IdentifierAst(
+    std::size_t pos,
+    utils::InternedId name_id);
+
 private:
   IdentifierAst(
     std::size_t pos,
@@ -45,9 +50,6 @@ public:
   /// (an expression hoisted by "expr_utils::HoistOnce", the "+" that
   /// means "add") underlines that, not its own spelling.
   auto TakeSpanOf(Site written) -> void;
-
-  /// A name made from its interned id, at no position, without interning its text again.
-  static auto OfNameId(utils::InternedId name_id) -> Unique<IdentifierAst>;
 
   ~IdentifierAst() override;
 
@@ -72,7 +74,10 @@ public:
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto ToFnIdentifier() const -> Unique<IdentifierAst>;
+  /// The name, interned, of the mock type a function of this name is
+  /// lowered to: "$func_name" for "func_name". The lexer has no "$"
+  /// token, so no written name is one.
+  SPP_ATTR_NODISCARD auto FnMockNameId() const -> utils::InternedId;
 
   SPP_ATTR_NODISCARD auto AnkerlHash() const -> std::size_t override;
 

@@ -1214,7 +1214,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_FoldCalls(
     for (auto j = 0uz; j < folded.size(); ++j) {
       auto &val = new_arg_group->Args[folded[j].Index]->Val;
       if (folded[j].Pack != nullptr and folded[j].Length.has_value()) {
-        val = MakeUnique<IdentifierAst>(val->PosStart(), Str(folded[j].Pack->Pack->Elements[i]->Val));
+        val = MakeUnique<IdentifierAst>(val->PosStart(), folded[j].Pack->Pack->Elements[i]->NameId());
         continue;
       }
       val = expr_utils::ElementAccess(*val, i);

@@ -283,7 +283,7 @@ auto spp::asts::FunctionPrototypeAst::PreProcess(
   Ast::PreProcess(ctx);
 
   // Convert the "fun" function to a "sup" superimposition of a "Fun[Mov|Mut|Ref]" type over a mock type.
-  auto mock_class_name = TypeIdentifierAst::FromIdentifier(*Name->ToFnIdentifier());
+  auto mock_class_name = MakeShared<TypeIdentifierAst>(Name->PosStart(), Name->FnMockNameId(), nullptr);
   auto function_type = _DeduceMockClsType();
 
   // If this is the first overload being converted, then the class needs to be made for the mock type. Every member of

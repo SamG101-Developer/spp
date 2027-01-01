@@ -200,7 +200,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::_CaptureBorrow(
   // A static member resolves on its own. Otherwise, capture
   // the outermost variable under the borrow's convention.
   if (scope.FindVarSymbol(FromPtr(sym->Name.get())) != sym) { return; }
-  _Capture(MakeUnique<IdentifierAst>(place->PosStart(), Str(sym->Name->Val)), AstClone(&conv));
+  _Capture(MakeUnique<IdentifierAst>(place->PosStart(), sym->Name->NameId()), AstClone(&conv));
 }
 
 auto spp::analyse::utils::async_utils::AsyncSpawn::_CaptureMoved(

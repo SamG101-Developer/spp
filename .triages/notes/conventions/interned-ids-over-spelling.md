@@ -1,7 +1,7 @@
 ---
 name: interned-ids-over-spelling
 description: "Type-system work identifies names by interned id (NameId), never by spelling: symbol tables, maps, sets, name-vs-name compares"
-updated: 2026-12-04
+updated: 2027-01-01
 ---
 
 In type-system work (scopes, symbols, lookups, generics, analysis), a name is identified by its interned id:
@@ -13,6 +13,9 @@ In type-system work (scopes, symbols, lookups, generics, analysis), a name is id
 
 Never use `Val`, `Name`, `ToString()` or `ToView()` text for these. An instantiation is found by identity
 (`TypeKey`/`TypeId`, the template's `Instances`), not by its spelled arguments.
+
+To make a name again at another position, build it from the id: `IdentifierAst(pos, other.NameId())`, and the same for
+`TypeIdentifierAst`. `Str(other.Val)` interns the text again; 77% of all `Intern` calls were that (2027-01-01).
 
 **Why:** spelling is the wrong identity. A type's text includes arguments that change during analysis. The type table
 was keyed by `ToView()` until scopes-simplify 3.6: instances were filed there as `Vec[S32]`, and nothing ever looked

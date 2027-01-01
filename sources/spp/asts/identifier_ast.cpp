@@ -44,7 +44,7 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 auto spp::asts::IdentifierAst::FromType(
   TypeAst const &val) -> Unique<IdentifierAst> {
-  return MakeUnique<IdentifierAst>(val.PosStart(), Str(val.LastTypePart()->Name));
+  return MakeUnique<IdentifierAst>(val.PosStart(), val.LastTypePart()->NameId());
 }
 
 spp::asts::IdentifierAst::IdentifierAst(
@@ -66,9 +66,10 @@ spp::asts::IdentifierAst::IdentifierAst(
   _NameId(name_id) {
 }
 
-auto spp::asts::IdentifierAst::OfNameId(
-  const spp::utils::InternedId name_id) -> Unique<IdentifierAst> {
-  return Unique<IdentifierAst>(new IdentifierAst(0uz, Str(spp::utils::InternedText(name_id)), name_id));
+spp::asts::IdentifierAst::IdentifierAst(
+  const std::size_t pos,
+  const spp::utils::InternedId name_id) :
+  IdentifierAst(pos, Str(spp::utils::InternedText(name_id)), name_id) {
 }
 
 auto spp::asts::IdentifierAst::TakeSpanOf(const Site written) -> void {
@@ -301,12 +302,8 @@ auto spp::asts::IdentifierAst::InferTypeRef(
   return var_sym ? var_sym->TypeRefIn(*sm.CurrentScope) : TypeRef{};
 }
 
-auto spp::asts::IdentifierAst::ToFnIdentifier() const -> Unique<IdentifierAst> {
-  // The name as written behind the compiler-only "$" prefix
-  // (the lexer has no "$" token, so it cannot be written):
-  // "func_name" becomes "$func_name". Kept verbatim, so each
-  // function name has its own mock.
-  return MakeUnique<IdentifierAst>(_Pos, "$" + Val);
+auto spp::asts::IdentifierAst::FnMockNameId() const -> spp::utils::InternedId {
+  return spp::utils::Intern("$" + Val);
 }
 
 auto spp::asts::IdentifierAst::AnkerlHash() const -> std::size_t {

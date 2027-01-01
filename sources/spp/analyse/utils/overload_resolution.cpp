@@ -68,6 +68,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 import spp.utils.ice;
+import spp.utils.interner;
 import spp.utils.per_compile;
 import spp.utils.ptr;
 import spp.utils.types;
@@ -878,7 +879,7 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
     RaiseIf<errors::SppOrderInvalidError>(
       keyword_before != nullptr and param->To<FunctionParameterVariadicAst>() == nullptr,
       ERR_ARGS(Str("kKeywordArg"), *keyword_before, Str("kPositionalArg"), *arg));
-    auto name = MakeShared<IdentifierAst>(arg->PosStart(), Str(param->ExtractName()->Val));
+    auto name = MakeShared<IdentifierAst>(arg->PosStart(), param->ExtractName()->NameId());
     positional |= genex::actions::pop_front;
 
     // If this is the last parameter left to match positional
@@ -1505,7 +1506,7 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
     for (auto &slot : slots) {
       if (slot.Default == nullptr) { continue; }
       const auto param = genex::find_if(fn_proto->FnParamGroup->Params, [&](auto const &p) {
-        return p->ExtractName()->Val == slot.Name->Val;
+        return p->ExtractName()->NameId() == slot.Name->NameId();
       });
       if (param == fn_proto->FnParamGroup->Params.end()) { continue; }
       auto const *const optional = (*param)->To<FunctionParameterOptionalAst>();
@@ -1953,13 +1954,12 @@ auto spp::analyse::utils::overload_resolution::ElaborateCall(
 
 /// [CHECKED]
 auto spp::analyse::utils::overload_resolution::MethodsDeclaredIn(
-  Scope const &block, IdentifierAst const &name) -> Vec<MethodEntry> {
+  Scope const &block, const spp::utils::InternedId mock) -> Vec<MethodEntry> {
   // Each method is lowered to its own "sup $name ext FunXxx" block, a child scope of the block it was written in.
-  const auto mock = name.ToFnIdentifier();
   auto out = Vec<MethodEntry>();
   for (auto const &child : block.Children) {
     const auto [ext, proto] = fn_values::FnBlockOf(*child);
-    if (proto == nullptr or ext->Name->As<TypeIdentifierAst>()->Name != mock->Val) { continue; }
+    if (proto == nullptr or ext->Name->As<TypeIdentifierAst>()->NameId() != mock) { continue; }
     out.emplace_back(MethodEntry{.FnScope = child.get(), .Proto = proto, .ReachedThrough = &block});
   }
   return out;
@@ -1998,7 +1998,8 @@ auto spp::analyse::utils::overload_resolution::MethodsOf(
   // Each "sup $name ext FunXxx" in each "sup" scope, in its
   // own block.
   auto found = Vec<MethodEntry>();
-  for (const auto sup_scope : table.Sups) { found.append_range(MethodsDeclaredIn(*sup_scope, name)); }
+  const auto mock = name.FnMockNameId();
+  for (const auto sup_scope : table.Sups) { found.append_range(MethodsDeclaredIn(*sup_scope, mock)); }
 
   // Overrides: the derived of two with the same signature is
   // kept. Its signature is read in its own block, the other's
@@ -2073,8 +2074,9 @@ auto spp::analyse::utils::overload_resolution::GetAllFnScopes(
   // block of the module and its ancestors.
   auto overload_scopes = Vec<FnOverload>();
   if (target_scope->LinkedNamespaceSymbol != nullptr) {
+    const auto mock = target_fn_name.FnMockNameId();
     for (auto const *const ancestor : target_scope->GetAncestors()) {
-      for (auto const &entry : MethodsDeclaredIn(*ancestor, target_fn_name)) {
+      for (auto const &entry : MethodsDeclaredIn(*ancestor, mock)) {
         overload_scopes.emplace_back(FnOverload{.FnScope = entry.FnScope, .Proto = entry.Proto});
       }
     }

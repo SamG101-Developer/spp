@@ -63,6 +63,15 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
     utils::InternedId name_id,
     decltype(GnArgGroup) generic_arg_group);
 
+  /// A name already interned, without interning its text again.
+  TypeIdentifierAst(
+    std::size_t pos,
+    utils::InternedId name_id,
+    decltype(GnArgGroup) generic_arg_group);
+
+  /// "Self", interned.
+  static auto SelfNameId() -> utils::InternedId;
+
   /// "Name" interned: what a symbol table keys the type by.
   SPP_ATTR_NODISCARD SPP_ATTR_ALWAYS_INLINE auto NameId() const noexcept -> utils::InternedId { return _NameId; }
 

@@ -7,6 +7,7 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.packs;
 import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
+import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
@@ -230,10 +231,12 @@ namespace spp::analyse::utils::overload_resolution {
   SPP_EXP_FUN auto MethodsOf(
     Scope const &scope, IdentifierAst const &name) -> Vec<MethodEntry>;
 
-  /// The methods "block" (a "sup" scope) itself declares under "name", in order, each in its own "sup $name ext
-  /// FunXxx" block ("fn_values::FnBlockOf"), reached through "block"; no override applied.
+  /// The methods "block" (a "sup" scope) itself declares under a name, in
+  /// order, reached through "block"; no override applied. Each is in its own
+  /// "sup $name ext FunXxx" block ("fn_values::FnBlockOf"), and "mock" is that
+  /// "$name" ("IdentifierAst::FnMockNameId").
   SPP_EXP_FUN auto MethodsDeclaredIn(
-    Scope const &block, IdentifierAst const &name) -> Vec<MethodEntry>;
+    Scope const &block, spp::utils::InternedId mock) -> Vec<MethodEntry>;
 
   /// The copy of "method" (one "MethodsOf" gives for some type) a
   /// call on a "receiver" reaches, made and required: the receiver's

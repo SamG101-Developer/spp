@@ -548,12 +548,12 @@ auto spp::analyse::utils::pattern_solver::ObjectNode(
   // Each element by the field it names: "field=<pattern>" meets
   // what the type already says of that field.
   const auto names = out.Fields
-    | genex::views::transform([](auto const &field) { return field.Path.back().Name->Val; })
+    | genex::views::transform([](auto const &field) { return field.Path.back().Name->NameId(); })
     | genex::to<Vec>();
   for (auto const &elem : obj.Elems) {
     const auto binding = elem->To<CasePatternVariantDestructureAttributeBindingAst>();
     if (binding == nullptr or binding->Val == nullptr) { continue; }
-    const auto f = genex::position(names, [&](auto const &n) { return n == binding->Name->Val; });
+    const auto f = genex::position(names, [&](auto const &n) { return n == binding->Name->NameId(); });
     if (not f.has_value()) { return UnknownNode(col, path, obj); }
 
     // Read before "field" is moved into "Meet" (c++ argument order

@@ -406,7 +406,7 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
   // where it is passed or bound by name, "&a" lending it instead. So a variant holding one ("&T or None", which a
   // generator yields) moves too. The name is compared first, as for "ThreadSafe" below: most constraints are not "Copy".
   for (auto const &constraint : constraints) {
-    if (constraint->LastTypePart()->Name == COPY->LastTypePart()->Name
+    if (constraint->LastTypePart()->NameId() == COPY->LastTypePart()->NameId()
       and not type_sym->IsSelf() and not concrete.IsCopy()
       and TypeRef::ForKindCheck(*constraint, constraints_owner_scope).IsA(*COPY, constraints_owner_scope)) {
       return constraint.get();
@@ -474,7 +474,7 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
     // Prevent a non-thread-safe type from being used when
     // thread safety is required. Instead of auto injecting
     // as this can blow up generic instantiations.
-    if (constraint->LastTypePart()->Name == THREAD_SAFE->LastTypePart()->Name
+    if (constraint->LastTypePart()->NameId() == THREAD_SAFE->LastTypePart()->NameId()
       and TypeRef::ForKindCheck(*constraint, constraints_owner_scope).IsA(*THREAD_SAFE, constraints_owner_scope)) {
       if (type_sym->IsThreadSafe()) { continue; }
       return constraint.get();

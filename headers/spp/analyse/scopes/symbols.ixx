@@ -372,7 +372,10 @@ namespace spp::analyse::scopes {
   /// The name of the parameter "id" identifies, as an argument for it is written: "Self" for 0, else the type or comp
   /// parameter's name, else a variadic pack's ("GnPackParamId"). How a key's argument, which holds only the identity,
   /// is spelled again (in a type's name, a mangled name, and a stable order).
-  SPP_EXP_CLS auto ParamNameOf(std::uint64_t id) -> Str;
+  SPP_EXP_CLS auto ParamNameId(std::uint64_t id) -> spp::utils::InternedId;
+
+  /// "ParamNameId" as text.
+  SPP_EXP_CLS auto ParamNameOf(std::uint64_t id) -> StrView;
 
   /// The arguments an instance's identity holds, a pack's list (type or comp) spliced in as its elements,
   /// positionally, as written ("Tup[A, Ts]" is "A", then each of "Ts"). None for anything but an instance.

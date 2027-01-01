@@ -606,7 +606,7 @@ auto spp::analyse::utils::monomorphization::BindingTypeName(
   if (by_param) {
     if (auto const *const param = scopes::FindGnTypeParamById(arg.Slot); param != nullptr) { return param->Name; }
   }
-  auto name = MakeShared<TypeIdentifierAst>(0, scopes::ParamNameOf(arg.Slot), nullptr);
+  auto name = MakeShared<TypeIdentifierAst>(0uz, scopes::ParamNameId(arg.Slot), nullptr);
   if (by_param) { name->StampTypeId(scopes::ParamTypeId(arg.Slot)); }
   return name;
 }
@@ -619,7 +619,7 @@ auto spp::analyse::utils::monomorphization::BindingCompName(
   if (by_param) {
     if (auto const *const param = scopes::FindGnCompParamById(arg.Slot); param != nullptr) { return param->Name; }
   }
-  auto name = MakeShared<IdentifierAst>(0, scopes::ParamNameOf(arg.Slot));
+  auto name = MakeShared<IdentifierAst>(0uz, scopes::ParamNameId(arg.Slot));
   if (by_param) { name->StampCompId(scopes::ParamCompId(arg.Slot)); }
   return name;
 }

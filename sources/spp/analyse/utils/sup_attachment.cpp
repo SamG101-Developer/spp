@@ -526,8 +526,9 @@ auto spp::analyse::utils::sup_attachment::SettleMethodClashes(
     // Each declaring block's own: blocks at one level hide none of each other's ("MethodsOf"'s overrides are of a
     // nearer block over a further one).
     auto entries = Vec<overload_resolution::MethodEntry>();
+    const auto mock = name->FnMockNameId();
     for (auto const *const block : declaring) {
-      entries.append_range(overload_resolution::MethodsDeclaredIn(*block, *name));
+      entries.append_range(overload_resolution::MethodsDeclaredIn(*block, mock));
     }
     // Those a call takes alike ("fn_signatures::CallsAlike", as a declaration's conflict is judged), each paired with
     // the method it was found alike to.

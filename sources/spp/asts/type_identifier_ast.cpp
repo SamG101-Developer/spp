@@ -43,6 +43,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lsp.resolution_index;
 import spp.utils.ice;
+import spp.utils.interner;
 import spp.utils.per_compile;
 import spp.utils.ptr;
 import genex;
@@ -108,7 +109,7 @@ auto spp::asts::MayHoldWrittenBorrow(TypeAst const &type) -> bool {
 SPP_MOD_BEGIN
 auto spp::asts::TypeIdentifierAst::FromIdentifier(
   IdentifierAst const &identifier) -> Shared<TypeIdentifierAst> {
-  return MakeShared<TypeIdentifierAst>(identifier.PosStart(), Str(identifier.Val), nullptr);
+  return MakeShared<TypeIdentifierAst>(identifier.PosStart(), identifier.NameId(), nullptr);
 }
 
 auto spp::asts::TypeIdentifierAst::FromString(
@@ -133,10 +134,21 @@ spp::asts::TypeIdentifierAst::TypeIdentifierAst(
   _Pos(pos),
   _NameId(name_id),
   _IsNeverType(false),
-  _IsSelfType(false),
+  _IsSelfType(name_id == SelfNameId()),
   _IsSourceWritten(false) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnArgGroup);
-  if (Name == "Self") { _IsSelfType = true; }
+}
+
+spp::asts::TypeIdentifierAst::TypeIdentifierAst(
+  const std::size_t pos,
+  const spp::utils::InternedId name_id,
+  decltype(GnArgGroup) generic_arg_group) :
+  TypeIdentifierAst(pos, Str(spp::utils::InternedText(name_id)), name_id, std::move(generic_arg_group)) {
+}
+
+auto spp::asts::TypeIdentifierAst::SelfNameId() -> spp::utils::InternedId {
+  static const auto id = spp::utils::Intern("Self");
+  return id;
 }
 
 spp::asts::TypeIdentifierAst::~TypeIdentifierAst() = default;
@@ -154,7 +166,7 @@ auto spp::asts::TypeIdentifierAst::operator==(
 auto spp::asts::TypeIdentifierAst::EqualsTypeIdentifier(
   TypeIdentifierAst const &other) const -> Ordering {
   // Equality is based on the name and generics.
-  return Name == other.Name and *GnArgGroup == *other.GnArgGroup
+  return _NameId == other._NameId and *GnArgGroup == *other.GnArgGroup
     ? Ordering::equal
     : Ordering::less;
 }
@@ -403,7 +415,7 @@ auto spp::asts::TypeIdentifierAst::_CheckAccess(
   IMPORT_UTILS;
   // A generic parameter has no visibility of its own: it is its argument.
   if (not _IsSourceWritten or type_sym.IsGn()) { return; }
-  if (type_sym.ScopeDefinedIn == nullptr or type_sym.Name->Name != Name) { return; }
+  if (type_sym.ScopeDefinedIn == nullptr or type_sym.Name->NameId() != _NameId) { return; }
   visibility_utils::CheckPackageAccess(type_sym, *type_sym.ScopeDefinedIn, *this, sm, meta);
   _CheckVisibility(type_sym, sm, meta);
 }
@@ -589,7 +601,7 @@ auto spp::asts::TypeIdentifierAst::IsTypeIdentifier() const noexcept -> bool {
 
 auto spp::asts::TypeIdentifierAst::AnkerlHash() const -> std::size_t {
   // Hash based on the name only.
-  return Hash<Str>()(Name);
+  return Hash<spp::utils::InternedId>()(_NameId);
 }
 
 auto spp::asts::TypeIdentifierAst::ToView() const -> StrView {

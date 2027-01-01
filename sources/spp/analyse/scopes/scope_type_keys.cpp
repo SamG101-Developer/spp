@@ -502,7 +502,7 @@ auto spp::analyse::scopes::Scope::TypeAstOf(const TypeId id) const -> Shared<Typ
           // Named by its parameter's identity as well as spelled,
           // so what reads it back finds the parameter by identity.
           auto name = arg.Named
-            ? TypeIdentifierAst::FromString(ParamNameOf(arg.Slot))
+            ? MakeShared<TypeIdentifierAst>(0uz, ParamNameId(arg.Slot), nullptr)
             : nullptr;
           if (name != nullptr) { name->StampTypeId(ParamTypeId(arg.Slot)); }
           if (arg.TypeVal != nullptr) {

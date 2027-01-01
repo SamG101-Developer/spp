@@ -690,7 +690,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
       if (owner == nullptr) { return nullptr; }
       return MakeUnique<PostfixExpressionAst>(
         AstClone(owner.get()), MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
-          nullptr, Shared<IdentifierAst>(IdentifierAst::OfNameId(node.Name))));
+          nullptr, MakeShared<IdentifierAst>(0uz, node.Name)));
     }
 
     default:

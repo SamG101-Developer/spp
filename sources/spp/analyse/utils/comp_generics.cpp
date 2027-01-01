@@ -269,7 +269,7 @@ auto spp::analyse::utils::comp_generics::FindCompMemberId(
   // The constant, where the owner's blocks declare it; while those are being attached, where its template's do (the
   // same constant: a value naming the instance's parameters stays a member below); before then, where the block a
   // "Self::n" is written in declares it ("declared_in", the block "Self" names).
-  const auto id = Shared<IdentifierAst>(IdentifierAst::OfNameId(name));
+  const auto id = MakeShared<IdentifierAst>(0uz, name);
   const auto declaring = member_lookup::ScopesDeclaringVar(*sym->LinkedScope, *id);
   auto const *var = declaring.empty() ? nullptr : static_cast<VariableSymbol const*>(declaring.front().Symbol);
   auto const *decl = declaring.empty() ? nullptr : static_cast<Scope const*>(declaring.front().Where);

@@ -55,7 +55,7 @@ auto spp::analyse::utils::self_type::MakeSelfTypeSymbol(
   Opt<Scope&> linked_scope, Scope &defined_in, const std::size_t pos) -> Shared<TypeSymbol> {
   // Create a "Self" symbol with a provided set of scopes.
   return MakeShared<TypeSymbol>(
-    MakeUnique<TypeIdentifierAst>(pos, "Self", nullptr),
+    MakeUnique<TypeIdentifierAst>(pos, TypeIdentifierAst::SelfNameId(), nullptr),
     nullptr, ToPtr(linked_scope), &defined_in, TypeKind::Self);
 }
 

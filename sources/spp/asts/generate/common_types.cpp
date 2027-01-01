@@ -9,16 +9,21 @@ import spp.asts.type_identifier_ast;
 import spp.asts.type_unary_expression_ast;
 import spp.asts.type_unary_expression_operator_borrow_ast;
 import spp.asts.type_unary_expression_operator_namespace_ast;
+import spp.utils.interner;
 import genex;
 
+// "name" interned, the first time it is made here.
+#define NAME_ID(name) \
+  [] { static const auto id = spp::utils::Intern(name); return id; }()
+
 #define MAKE_TYPE(ty) \
-  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), nullptr);
+  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, NAME_ID(ty), nullptr);
 
 #define MAKE_TYPE_WITH_GN(ty) \
-  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), std::move(generics));
+  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, NAME_ID(ty), std::move(generics));
 
 #define ADD_NAMESPACE(ns) \
-  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, Str(ns))), std::move(type));
+  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, NAME_ID(ns))), std::move(type));
 
 #define ADD_BORROW() \
   type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorBorrowAst>(MakeUnique<ConventionRefAst>(nullptr)), std::move(type));

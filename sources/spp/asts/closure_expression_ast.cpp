@@ -167,7 +167,8 @@ auto spp::asts::ClosureExpressionAst::Analyse(
     // Not one hidden here by a parameter, a capture or a local of its name. The
     // name is looked up afresh, as the symbol's own is stamped as the generic.
     const auto is_seen = [&sm](VariableSymbol const &sym) {
-      return sm.CurrentScope->FindVarSymbol(*IdentifierAst::OfNameId(sym.Name->NameId())) == &sym;
+      const auto name = IdentifierAst(0uz, sym.Name->NameId());
+      return sm.CurrentScope->FindVarSymbol(name) == &sym;
     };
     const auto inherited_comp_generics = sm.CurrentScope->GetAllVarSymbols()
       | genex::views::filter([&is_seen](auto const &sym) { return sym->IsGn() and is_seen(*sym); })

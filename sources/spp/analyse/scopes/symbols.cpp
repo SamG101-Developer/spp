@@ -84,7 +84,7 @@ namespace spp::analyse::scopes {
       spp::Map<std::uint64_t, TypeSymbol*> TypeParams;
       spp::Map<std::uint64_t, VariableSymbol*> CompParams;
       spp::Map<void const*, std::uint64_t> PackIds;
-      spp::Map<std::uint64_t, spp::Str> PackNames;
+      spp::Map<std::uint64_t, spp::utils::InternedId> PackNames;
     };
   }
 
@@ -526,18 +526,23 @@ auto spp::analyse::scopes::GnPackParamId(
   if (const auto hit = gns.PackIds.find(pack); hit != gns.PackIds.end()) { return hit->second; }
   const auto id = NextGnParamId();
   gns.PackIds.emplace(pack, id);
-  gns.PackNames.emplace(id, name);
+  gns.PackNames.emplace(id, spp::utils::Intern(name));
   return id;
 }
 
-auto spp::analyse::scopes::ParamNameOf(
-  const std::uint64_t id) -> Str {
+auto spp::analyse::scopes::ParamNameId(
+  const std::uint64_t id) -> spp::utils::InternedId {
   // "Self" is parameter 0; otherwise whichever registry holds the identity.
-  if (id == 0) { return "Self"; }
-  if (auto const *const type = FindGnTypeParamById(id); type != nullptr) { return Str(type->Name->ToView()); }
-  if (auto const *const comp = FindGnCompParamById(id); comp != nullptr) { return comp->Name->Val; }
+  if (id == 0) { return TypeIdentifierAst::SelfNameId(); }
+  if (auto const *const type = FindGnTypeParamById(id); type != nullptr) { return type->Name->NameId(); }
+  if (auto const *const comp = FindGnCompParamById(id); comp != nullptr) { return comp->Name->NameId(); }
   const auto hit = Gns().PackNames.find(id);
-  return hit != Gns().PackNames.end() ? hit->second : Str();
+  return hit != Gns().PackNames.end() ? hit->second : spp::utils::InternedId::Empty;
+}
+
+auto spp::analyse::scopes::ParamNameOf(
+  const std::uint64_t id) -> StrView {
+  return spp::utils::InternedText(ParamNameId(id));
 }
 
 auto spp::analyse::scopes::NameTypeIdOf(
@@ -722,7 +727,7 @@ auto spp::analyse::scopes::VariableSymbol::FqName() const -> Shared<ExpressionAs
   if (ns_path.empty()) { return Name; }
   Unique<ExpressionAst> qualified_name = AstClone(ns_path.front());
   for (auto const *const ns : ns_path | genex::views::drop(1)) {
-    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->Val);
+    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->NameId());
     auto ns_op = MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(nullptr, std::move(ns_name));
     qualified_name = MakeUnique<PostfixExpressionAst>(std::move(qualified_name), std::move(ns_op));
   }
@@ -1014,7 +1019,7 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
   const auto records_id = Kind == TypeKind::Cls and Alias == nullptr;
   auto qualified_name = records_id ? AstCloneShared(Name) : shared_cast<TypeAst>(Name);
   for (auto const *const ns : LinkedScope->Parent->NsPath() | genex::views::reverse) {
-    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->Val);
+    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->NameId());
     auto ns_op = MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(std::move(ns_name));
     qualified_name = MakeShared<TypeUnaryExpressionAst>(std::move(ns_op), std::move(qualified_name));
   }
