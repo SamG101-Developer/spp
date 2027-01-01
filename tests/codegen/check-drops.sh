@@ -2018,6 +2018,75 @@ dropped split 7 7
 8
 OUT
 
+# A method called "drop" that is not the destructor (it takes more than "self") ends with "self" dropped as any other
+# method does. It went by the name, so "self" lost its parts and never ran its own destructor.
+read -r -d '' NAMED_DROP <<'SPP'
+cls Noisy { !public n: U64 }
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("dropped {}", self.n)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder { !public x: Noisy }
+
+sup Holder ext std::ops::drop::Drop {
+    fun drop(self) -> Void { std::console::println("dropped holder") }
+}
+
+sup Holder {
+    !public fun lose(self, k: U64) -> Void { std::console::println("lose {}", k) }
+    !public fun drop(self, k: U64) -> Void { std::console::println("drop {}", k) }
+    !public fun drop(self, k: Bool) -> Void {
+        case k { ret }
+        std::console::println("not k")
+    }
+}
+
+cls Wrap[T] { !public x: T }
+
+sup [T] Wrap[T] {
+    !public fun drop(self, k: U64) -> Void { std::console::println("drop {}", k) }
+}
+
+sup [T] Wrap[T] ext std::ops::drop::Drop {
+    fun drop(self) -> Void { std::console::println("dropped wrap") }
+}
+
+fun holder(n: U64) -> Holder { ret Holder(x=Noisy(n=n)) }
+
+fun main() -> Void {
+    holder(1_u64).lose(1_u64)
+    holder(2_u64).drop(2_u64)
+    let h = holder(3_u64)
+    h.drop(true)
+    holder(4_u64).drop(false)
+    Wrap(x=Noisy(n=5_u64)).drop(5_u64)
+    std::mem::ops::drop(holder(6_u64))
+}
+SPP
+
+read -r -d '' NAMED_DROP_WANT <<'OUT'
+lose 1
+dropped holder
+dropped 1
+drop 2
+dropped holder
+dropped 2
+dropped holder
+dropped 3
+not k
+dropped holder
+dropped 4
+drop 5
+dropped wrap
+dropped 5
+dropped holder
+dropped 6
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -2050,5 +2119,6 @@ check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
 check_program held-order "${HELD}" "${HELD_WANT}"
 check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 check_program array-joins "${ARRAY_JOINS}" "${ARRAY_JOINS_WANT}"
+check_program named-drop "${NAMED_DROP}" "${NAMED_DROP_WANT}"
 
 finish

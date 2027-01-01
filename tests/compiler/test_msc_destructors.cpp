@@ -223,6 +223,28 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A method called "drop" that takes more than "self" is no destructor, so
+// "self" is an ordinary value in it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstDestructors,
+  test_invalid_partial_move_in_a_method_only_named_drop,
+  SppPartialMoveOfDestructibleValueError, R"(
+  cls Holder { !public val: Str }
+
+  sup Holder ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+      let Holder(val) = self
+      std::mem::ops::drop(val)
+    }
+  }
+
+  sup Holder {
+    fun drop(self, k: S32) -> Str {
+      ret self.val
+    }
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAstDestructors,
   test_valid_destructure_of_a_value_with_a_destructor, R"(

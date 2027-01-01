@@ -142,6 +142,12 @@ namespace spp::analyse::utils::drop_utils {
     TypeRef const &type, Set<TypeSymbol const*> &seen, ScopeManager &sm,
     CompilerMetaData &meta) -> bool;
 
+  /// Whether "proto" is a destructor, of a type superimposing "Drop":
+  /// a "drop" with a body, taking "self" by value and nothing else. A
+  /// class is free to have other methods of that name.
+  static auto IsDestructor(
+    FunctionPrototypeAst const &proto) -> bool;
+
   /// Find an overload for a types destructor, rather than
   /// just the prototype; instantiating it needs the block
   /// that declares it and the arguments that block was bound
@@ -200,23 +206,27 @@ auto spp::analyse::utils::drop_utils::FindDropOverloadInfo(
     drop_name, FromPtr(type_sym.LinkedScope), sm, meta);
 
   for (auto &overload : overloads) {
-    // "Drop::drop" itself is abstract with an empty body:
-    // a type that superimposes "Drop" but never overrides
-    // "drop" resolves to it, and calling it would be a call
-    // into nothing.
-    if (overload.Proto->AbstractAnnotation != nullptr) { continue; }
-
-    // Destroying a value consumes it, so the destructor is
-    // the "self" overload taking nothing else. Anything with
-    // a borrow convention, or with other parameters, is an
-    // unrelated method that happens to share the name.
-    const auto self_param = overload.Proto->FnParamGroup->GetSelfParam();
-    if (self_param == nullptr or self_param->Conv != nullptr) { continue; }
-    if (not overload.Proto->FnParamGroup->GetNonSelfParams().empty()) { continue; }
-    return std::move(overload);
+    if (IsDestructor(*overload.Proto)) { return std::move(overload); }
   }
 
   return none();
+}
+
+auto spp::analyse::utils::drop_utils::IsDestructor(
+  FunctionPrototypeAst const &proto) -> bool {
+  // "Drop::drop" itself is abstract with an empty body:
+  // a type that superimposes "Drop" but never overrides
+  // "drop" resolves to it, and calling it would be a call
+  // into nothing.
+  if (proto.Name->Val != "drop" or proto.AbstractAnnotation != nullptr) { return false; }
+
+  // Destroying a value consumes it, so the destructor is
+  // the "self" overload taking nothing else. Anything with
+  // a borrow convention, or with other parameters, is an
+  // unrelated method that happens to share the name.
+  auto const *const self_param = proto.FnParamGroup->GetSelfParam();
+  return self_param != nullptr and self_param->Conv == nullptr
+    and proto.FnParamGroup->GetNonSelfParams().empty();
 }
 
 auto spp::analyse::utils::drop_utils::DropProtoFor(
@@ -1002,5 +1012,5 @@ auto spp::analyse::utils::drop_utils::IsSelfInItsOwnDrop(
     return false;
   }
   auto const *const fn = asts::AstAs<FunctionPrototypeAst>(meta.EnclosingFnScope->AstNode);
-  return fn != nullptr and fn->Name->Val == "drop" and FindDropOverload(*ref.Symbol, sm, meta) != nullptr;
+  return fn != nullptr and IsDestructor(*fn) and FindDropOverload(*ref.Symbol, sm, meta) != nullptr;
 }
