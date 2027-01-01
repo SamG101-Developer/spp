@@ -4,14 +4,8 @@ module;
 #include <spp/macros.hpp>
 #include <spp/version.hpp>
 
-#define SPP_VALIDATE_STRUCTURE(is_exe) \
-  if (not HandleValidate(is_exe)) { std::exit(1); }
-
 #define SPP_VALIDATE_STRUCTURE_OR(is_exe, ...) \
   if (not HandleValidate(is_exe)) { return __VA_ARGS__; }
-
-#define SPP_VALIDATE_PROJECT(is_exe) \
-  if (not ValidateProject(is_exe, true)) { std::exit(1); }
 
 #define SPP_VALIDATE_PROJECT_OR(is_exe, ...) \
   if (not ValidateProject(is_exe, true)) { return __VA_ARGS__; }
@@ -140,7 +134,13 @@ namespace spp::cli {
   /// features need to be loadable from the config file, the versions "floor"
   /// needs to be met, and the target needs to be supported. If all three
   /// pass, then the project features are determined as loadable.
-  static auto LoadProjectFeatures(const bool for_debugger = false) -> bool;
+  static auto LoadProjectFeatures(bool for_debugger) -> bool;
+
+  /// Get the project ready to compile, once its target is chosen: fetch its
+  /// dependencies (unless "skip_vcs"), check it and them, and load its
+  /// features. "build_name" is what is given up on if the fetch fails.
+  static auto PrepareBuild(
+    StrView build_name, bool skip_vcs, bool for_debugger) -> bool;
 
   /// Cap the memory of a command this runs (the program "spp run" starts),
   /// from "SPP_MEMORY_LIMIT_KB" (0 for none), else 90% of physical memory.
@@ -611,7 +611,7 @@ auto spp::cli::RunCli(
 
   clean_cmd->callback([&] {
     // "all" is the one accepted value that isn't a mode, so it names none.
-    HandleClean(compiler::ModeFromName(clean_mode), clean_target);
+    if (not HandleClean(compiler::ModeFromName(clean_mode), clean_target)) { throw CLI_ERR; }
   });
 
   // The "spp test" command, which runs the unit tests from the "tests" folder.
@@ -665,9 +665,11 @@ auto spp::cli::RunCli(
     "Write the LLVM IR of each module and of the linked program (lto.ll)");
 
   test_cmd->callback([&] {
-    HandleTest(
+    if (not HandleTest(
       *compiler::ModeFromName(test_mode), test_name_filter, test_group_filter,
-      Vec(test_libs), test_all_libs, test_runner, test_target, test_emit_ir);
+      Vec(test_libs), test_all_libs, test_runner, test_target, test_emit_ir)) {
+      throw CLI_ERR;
+    }
   });
 
   // The "spp validate" command, validates the project structure, and the vcs
@@ -985,6 +987,28 @@ auto spp::cli::HandleVcs() -> bool {
     std::filesystem::current_path(), fetch_one);
 }
 
+auto spp::cli::PrepareBuild(
+  const StrView build_name, const bool skip_vcs, const bool for_debugger) -> bool {
+  // A failsafe assertion on intrinsic names.
+  codegen::AssertIntrinsicNamingIsSound();
+
+  // Handle VCS if not skipped. Building against a half-fetched "vcs" folder
+  // reports every imported symbol as undefined rather than the fetch failure
+  // that caused it, so stop here instead.
+  if (not skip_vcs and not HandleVcs()) {
+    std::cerr
+      << "Error: Aborting the " << build_name
+      << "; the [vcs] dependencies could not be fetched.\n";
+    return false;
+  }
+
+  // Revalidate (after including the VCS folders), and check the ffi packages
+  // the fetch brought. Try to load the project features too.
+  return HandleValidate(false)
+    and compiler::ffi::Validate(std::filesystem::current_path())
+    and LoadProjectFeatures(for_debugger);
+}
+
 /// [CHECKED]
 auto spp::cli::HandleBuild(
   const compiler::BuildMode build_mode, Str const &target, const bool skip_vcs,
@@ -992,11 +1016,9 @@ auto spp::cli::HandleBuild(
   Vec<Str> const &index_files, const bool index_project,
   Str const &stats_file, const bool for_debugger, const bool emit_ir) -> bool {
   // Validate the project structure first. This is a failsafe to prevent
-  // downstream errors. Select the LLVM target, and perform a failsafe assertion
-  // on intrinsic names.
+  // downstream errors. Select the LLVM target.
   SPP_VALIDATE_PROJECT_OR(false, false);
   if (not codegen::SelectTarget(target.c_str())) { return false; }
-  codegen::AssertIntrinsicNamingIsSound();
 
   // Create the inner directory (rel or dev). Then build the layout that can
   // produce all the paths we need.
@@ -1011,23 +1033,7 @@ auto spp::cli::HandleBuild(
   // only", which must not disturb the executable.
   if (not analyse_only) { std::filesystem::remove(out.ExecutablePath()); }
 
-  // Handle VCS if not skipped. Building against a half-fetched "vcs" folder
-  // reports every imported symbol as undefined rather than the fetch failure
-  // that caused it, so stop here instead.
-  if (not skip_vcs and not HandleVcs()) {
-    std::cerr <<
-      "Error: Aborting the build; the [vcs] dependencies could not be "
-      "fetched.\n";
-    return false;
-  }
-
-  // Revalidate (after including the VCS folders), and check the ffi packages
-  // the fetch brought. Try to load the project features too.
-  SPP_VALIDATE_STRUCTURE_OR(false, false);
-  if (not compiler::ffi::Validate(std::filesystem::current_path())
-    or not LoadProjectFeatures(for_debugger)) {
-    return false;
-  }
+  if (not PrepareBuild("build", skip_vcs, for_debugger)) { return false; }
 
   // Compile the code, as the "lib" or "exe" the toml config says. Call the
   // resolution index hooks depending on what is being indexed (project,
@@ -1140,16 +1146,16 @@ auto spp::cli::HandleRun(
 
 /// [CHECKED]
 auto spp::cli::HandleClean(
-  const Opt<compiler::BuildMode> mode, Str const &target) -> void {
+  const Opt<compiler::BuildMode> mode, Str const &target) -> bool {
   // Validate the project structure first.
-  SPP_VALIDATE_PROJECT(false);
+  SPP_VALIDATE_PROJECT_OR(false, false);
 
   // If a target was explicitly provided, select it via the codegen module, and
   // record the folder name.
   const auto cwd = std::filesystem::current_path();
   auto targets = Vec<Str>();
   if (not target.empty()) {
-    if (not codegen::SelectTarget(target.c_str())) { return; }
+    if (not codegen::SelectTarget(target.c_str())) { return false; }
     targets.emplace_back(codegen::TargetFolderName());
   }
 
@@ -1182,42 +1188,33 @@ auto spp::cli::HandleClean(
       std::filesystem::remove(target_root);
     }
   }
+  return true;
 }
 
 /// [CHECKED] [TIDY]
 auto spp::cli::HandleTest(
   const compiler::BuildMode mode, Str const &name_filter,
   Str const &group_filter, Vec<Str> const &libs, const bool all_libs,
-  Str const &runner, Str const &target, const bool emit_ir) -> void {
+  Str const &runner, Str const &target, const bool emit_ir) -> bool {
   // Validate the project structure first.
-  SPP_VALIDATE_PROJECT(false);
+  SPP_VALIDATE_PROJECT_OR(false, false);
 
   // Choose the target before anything is compiled, as a build does. Nothing
   // this machine can execute comes out of a cross build, so one is only tested
   // under a runner that can (QEMU etc).
-  if (not codegen::SelectTarget(target.c_str())) { std::exit(1); }
+  if (not codegen::SelectTarget(target.c_str())) { return false; }
   if (not codegen::TargetIsHost() and runner.empty()) {
     std::cerr
       << "Error: Cannot run tests built for '"
       << codegen::TargetFolderName()
       << "' here; give a '--runner' that can, "
       << "e.g. \"qemu-<arch> -L <sysroot>\".\n";
-    std::exit(1);
+    return false;
   }
 
   // Fetch the dependencies, as an ordinary build does: a test build compiles
   // the same sources plus the "tst" folder.
-  if (not HandleVcs()) {
-    std::cerr
-      << "Error: Aborting the test build; "
-      << "the [vcs] dependencies could not be fetched.\n";
-    return;
-  }
-  SPP_VALIDATE_STRUCTURE(false);
-  if (not compiler::ffi::Validate(std::filesystem::current_path())) {
-    std::exit(1);
-  }
-  if (not LoadProjectFeatures()) { std::exit(1); }
+  if (not PrepareBuild("test build", false, false)) { return false; }
 
   // A test build compiles in "mode", so it must look for its executable there
   // too - see the Compiler constructed below.
@@ -1240,7 +1237,7 @@ auto spp::cli::HandleTest(
     std::cerr
       << "Error: No library named '" << lib
       << "' in the project's [" << VCS_FOLDER << "].\n";
-    std::exit(1);
+    return false;
   }
 
   /// Create a test scope with the provided library information from the flags,
@@ -1255,7 +1252,7 @@ auto spp::cli::HandleTest(
   auto &c = *held;
   c.SetTestFilters(name_filter, group_filter);
   c.SetEmitIr(emit_ir);
-  if (not CompileReportingErrors(c)) { std::exit(1); }
+  if (not CompileReportingErrors(c)) { return false; }
 
   // Special case for 0 tests being found in the test selection. This could be
   // to do with no tests defined, or an over-constrained filter.
@@ -1265,7 +1262,7 @@ auto spp::cli::HandleTest(
       std::cerr << ", or relax the filter";
     }
     std::cerr << ".\n";
-    std::exit(1);
+    return false;
   }
 
   // Failsafe for the test executable failing to appear. This is needed as it
@@ -1274,7 +1271,7 @@ auto spp::cli::HandleTest(
     std::cerr
       << "Error: No test executable was built at '"
       << utils::files::DisplayString(exe_file) << "'.\n";
-    std::exit(1);
+    return false;
   }
 
   // Prep the test runner, printing some debug info before the built test exe is
@@ -1307,7 +1304,7 @@ auto spp::cli::HandleTest(
   // tests, but it means all the tests ran without crashing / aborting).
   if (run("") == 0) {
     std::cout << "All " << c.TestCount() << " test(s) passed." << '\n';
-    return;
+    return true;
   }
 
   // Otherwise, something took the test run down. As an assertion or a
@@ -1336,12 +1333,12 @@ auto spp::cli::HandleTest(
     std::cerr
       << "The suite failed as a whole but every test passes alone - "
       << "suspect shared state or the harness.\n";
-    std::exit(1);
+    return false;
   }
 
   std::cerr << "Failed:\n";
   for (auto const &name : failed) { std::cerr << "  " << name << "\n"; }
-  std::exit(1);
+  return false;
 }
 
 auto spp::cli::HandleValidate(

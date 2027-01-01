@@ -48,18 +48,20 @@ namespace spp::cli {
 
   /// Remove built artifacts: those of "mode", or of every mode if it is empty.
   /// "target" limits the clean to that target's tree. If the target is empty,
-  /// then it cleans every target that has been built here.
+  /// then it cleans every target that has been built here. Returns false,
+  /// removing nothing, for a target there is no backend for.
   SPP_EXP_FUN auto HandleClean(
-    Opt<compiler::BuildMode> mode, Str const &target) -> void;
+    Opt<compiler::BuildMode> mode, Str const &target) -> bool;
 
   /// Build the project together with its "tst" folder and run the unit tests it
   /// declares, under a build mode. There are filter flags for the test name or
   /// group, library constraints, and a "runner" (ie test in Valgrind or QEMU).
+  /// Returns whether there were tests to run and every one of them passed.
   SPP_EXP_FUN auto HandleTest(
     compiler::BuildMode mode, Str const &name_filter,
     Str const &group_filter, Vec<Str> const &libs,
     bool all_libs, Str const &runner,
-    Str const &target, bool emit_ir) -> void;
+    Str const &target, bool emit_ir) -> bool;
 
   /// Check the current directory has the structure a project needs, and that
   /// each of its dependencies has been fetched and is itself sound, reporting
