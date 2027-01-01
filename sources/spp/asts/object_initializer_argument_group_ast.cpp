@@ -290,7 +290,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
   const auto af_arg = GetAutoFillArg();
   if (af_arg != nullptr) {
     if (not type_compare::Assignable(
-      af_arg->Val->InferTypeRef(sm, meta), TypeRef::Of(*InitType, *sm.CurrentScope),
+      TypeRef::Of(*InitType, *sm.CurrentScope), af_arg->Val->InferTypeRef(sm, meta),
       *sm.CurrentScope, *sm.CurrentScope)) {
       // Todo: pass a "meta.SourceObjectInitType" or just pass a "meta.ObjectInit"
       const auto af_arg_type = af_arg->Val->InferType(sm, meta);
