@@ -1826,6 +1826,198 @@ dropped 3
 done
 OUT
 
+# An array with an element moved on only some paths: the others drop that element where the paths meet, and the rest are
+# dropped once, at the scope's end. Only element 0 counted as the rest, so any other was dropped at both. And a part left
+# in an element a destructure took apart is dropped by its own destructor, which nothing else here instantiates: past
+# element 0 it was never run.
+read -r -d '' ARRAY_JOINS <<'SPP'
+cls Noisy { !public n: U64 }
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("dropped {}", self.n)
+        let Noisy(..) = self
+    }
+}
+
+cls Pair {
+    !public a: Noisy
+    !public b: Noisy
+}
+
+cls Holder { !public xs: [Noisy; 3_uz] }
+
+fun mk(n: U64) -> Noisy { ret Noisy(n=n) }
+
+fun eat(x: Noisy) -> Void { std::console::println("ate {}", x.n) }
+
+fun first(b: Bool) -> Void {
+    let a = [mk(1_u64), mk(2_u64), mk(3_u64)]
+    case b { eat(a.0) }
+    std::console::println("met")
+}
+
+fun middle(b: Bool) -> Void {
+    let a = [mk(1_u64), mk(2_u64), mk(3_u64)]
+    case b { eat(a.1) }
+    std::console::println("met")
+}
+
+fun either(b: Bool) -> Void {
+    let a = [mk(1_u64), mk(2_u64), mk(3_u64)]
+    case b { eat(a.1) } else { eat(a.2) }
+    std::console::println("met")
+}
+
+fun part_of_one(b: Bool) -> Void {
+    let a = [Pair(a=mk(1_u64), b=mk(2_u64)), Pair(a=mk(3_u64), b=mk(4_u64))]
+    case b { eat(a.1.b) }
+    std::console::println("met")
+}
+
+fun nested(b: Bool) -> Void {
+    let a = [[mk(1_u64), mk(2_u64)], [mk(3_u64), mk(4_u64)]]
+    case b { eat(a.0.1) }
+    std::console::println("met")
+}
+
+fun in_object(b: Bool) -> Void {
+    let h = Holder(xs=[mk(1_u64), mk(2_u64), mk(3_u64)])
+    case b { eat(h.xs.2) }
+    std::console::println("met")
+}
+
+cls Wrap[T] { !public x: T }
+
+sup [T] Wrap[T] ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("dropped wrap")
+        let Wrap(..) = self
+    }
+}
+
+sup [T] Wrap[T] {
+    !public fun take(self) -> T {
+        let Wrap(x) = self
+        ret x
+    }
+}
+
+cls Split {
+    !public v: Wrap[U64]
+    !public m: U64
+}
+
+sup Split ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let Split(v, m) = self
+        std::console::println("dropped split {} {}", m, v.take())
+    }
+}
+
+sup Split {
+    !public fun last(xs: [Split; 2_uz]) -> U64 {
+        let [_, Split(m, ..)] = xs
+        ret m
+    }
+}
+
+fun main() -> Void {
+    std::console::println("first")
+    first(false)
+    first(true)
+    std::console::println("middle")
+    middle(false)
+    middle(true)
+    std::console::println("either")
+    either(false)
+    either(true)
+    std::console::println("part of one")
+    part_of_one(false)
+    part_of_one(true)
+    std::console::println("nested")
+    nested(false)
+    nested(true)
+    std::console::println("in object")
+    in_object(false)
+    in_object(true)
+    std::console::println("taken apart")
+    std::console::println("{}", Split::last([Split(v=Wrap(x=7_u64), m=7_u64), Split(v=Wrap(x=8_u64), m=8_u64)]))
+}
+SPP
+
+read -r -d '' ARRAY_JOINS_WANT <<'OUT'
+first
+dropped 1
+met
+dropped 3
+dropped 2
+ate 1
+dropped 1
+met
+dropped 3
+dropped 2
+middle
+dropped 2
+met
+dropped 3
+dropped 1
+ate 2
+dropped 2
+met
+dropped 3
+dropped 1
+either
+ate 3
+dropped 3
+dropped 2
+met
+dropped 1
+ate 2
+dropped 2
+dropped 3
+met
+dropped 1
+part of one
+dropped 4
+met
+dropped 3
+dropped 2
+dropped 1
+ate 4
+dropped 4
+met
+dropped 3
+dropped 2
+dropped 1
+nested
+dropped 2
+met
+dropped 4
+dropped 3
+dropped 1
+ate 2
+dropped 2
+met
+dropped 4
+dropped 3
+dropped 1
+in object
+dropped 3
+met
+dropped 2
+dropped 1
+ate 3
+dropped 3
+met
+dropped 2
+dropped 1
+taken apart
+dropped wrap
+dropped split 7 7
+8
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1857,5 +2049,6 @@ check_program computed-writes "${WRITES}" "${WRITES_WANT}"
 check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
 check_program held-order "${HELD}" "${HELD_WANT}"
 check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
+check_program array-joins "${ARRAY_JOINS}" "${ARRAY_JOINS_WANT}"
 
 finish

@@ -393,7 +393,7 @@ auto spp::analyse::utils::drop_utils::EnsureDropInstantiated(
       self(self, member, path);
       path.pop_back();
     }
-    for (auto const &part : type_members::GetAllParts(ref, *sm.CurrentScope, true)) {
+    for (auto const &part : type_members::GetAllParts(ref, *sm.CurrentScope)) {
       path.emplace_back(part.Step->NameId());
       self(self, part.Ref, path);
       path.pop_back();
@@ -630,7 +630,7 @@ auto spp::analyse::utils::drop_utils::PathsOutside(
       children.emplace_back(type_members::VariantMemberStep(member), member);
     }
     if (children.empty()) {
-      for (auto const &part : type_members::GetAllParts(ref, scope, true)) {
+      for (auto const &part : type_members::GetAllParts(ref, scope)) {
         children.emplace_back(part.Step->NameId(), part.Ref);
       }
     }

@@ -48,7 +48,8 @@ namespace spp::analyse::utils::type_members {
   /// (and its super types' fields), or the indexes for a tuple
   /// or array, of a type as a value of it holds them (a borrow's
   /// parts are those of the type borrowed). Use the new type part
-  /// struct.
+  /// struct. "collapse_arrays" gives an array's first element only:
+  /// enough to ask about its types, never about paths into it.
   SPP_EXP_FUN auto GetAllParts(
     TypeRef const &ref, Scope const &scope, bool collapse_arrays = false) -> Vec<TypePart>;
 
