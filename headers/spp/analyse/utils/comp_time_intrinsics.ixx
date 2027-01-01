@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.scopes.comp_key;
 import spp.asts.meta.compiler_meta_data;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
@@ -146,7 +147,7 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   /// not methods. Null when the operator has no intrinsic over those operands, or the intrinsic cannot fold them (a
   /// zero divisor, a shift too wide), so a comp key and a folded call agree on every value.
   SPP_EXP_FUN auto FoldBinaryOp(
-    StrView op, ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
+    spp::lex::SppTokenType op, ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
 
   SPP_EXP_FUN auto StdIntrinsicsAdd(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;

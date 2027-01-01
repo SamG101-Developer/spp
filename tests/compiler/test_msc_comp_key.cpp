@@ -3,6 +3,7 @@
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
+import spp.lex.tokens;
 import spp.utils.interner;
 import spp.utils.numbers;
 
@@ -19,6 +20,7 @@ namespace {
   using spp::analyse::scopes::ParamTypeId;
   using spp::analyse::scopes::TypeIdWord;
   using spp::analyse::scopes::SubstituteCompId;
+  using enum spp::lex::SppTokenType;
   using Kind = CompKey::Part;
   using Node = spp::Opt<CompKey>;
 
@@ -64,7 +66,7 @@ namespace {
     return CompKey::OfTuple(std::move(kids));
   }
 
-  auto Op(CompKey const &lhs, spp::Str const &op, CompKey const &rhs) -> CompKey {
+  auto Op(CompKey const &lhs, const spp::lex::SppTokenType op, CompKey const &rhs) -> CompKey {
     return CompKey::OfOp(op, InternCompKey(CompKey(lhs)), InternCompKey(CompKey(rhs)));
   }
 
@@ -87,11 +89,11 @@ namespace {
 
 TEST(TestCompKey, test_interning_is_by_structure) {
   // The same tree, built twice, is one identity.
-  EXPECT_EQ(InternCompKey(Op(Param(1), "+", Int(1, "uz"))), InternCompKey(Op(Param(1), "+", Int(1, "uz"))));
+  EXPECT_EQ(InternCompKey(Op(Param(1), TK_ADD, Int(1, "uz"))), InternCompKey(Op(Param(1), TK_ADD, Int(1, "uz"))));
   EXPECT_EQ(InternCompKey(Pack({})), InternCompKey(Pack({})));
 
   // The parts are interned, so a tree built twice shares its parts: equality reads one pointer per part.
-  EXPECT_EQ(Op(Param(1), "+", Int(1, "uz")).Kids, Op(Param(1), "+", Int(1, "uz")).Kids);
+  EXPECT_EQ(Op(Param(1), TK_ADD, Int(1, "uz")).Kids, Op(Param(1), TK_ADD, Int(1, "uz")).Kids);
 
   // A value and a parameter of the same number are different parts, not different spellings.
   EXPECT_NE(InternCompKey(Int(5, "")), InternCompKey(Param(5)));
@@ -108,7 +110,7 @@ TEST(TestCompKey, test_interning_is_by_structure) {
   const auto a = Param(1);
   const auto b = Param(2);
   const auto c = Param(3);
-  EXPECT_NE(InternCompKey(Op(Op(a, "+", b), "*", c)), InternCompKey(Op(a, "+", Op(b, "*", c))));
+  EXPECT_NE(InternCompKey(Op(Op(a, TK_ADD, b), TK_MUL, c)), InternCompKey(Op(a, TK_ADD, Op(b, TK_MUL, c))));
 
   // Members and opaque spellings are part of the tree too. A member's owner is a real type's word: interning reads
   // it ("CompKey::Named", "CompKey::HasSelf").
@@ -121,29 +123,29 @@ TEST(TestCompKey, test_interning_is_by_structure) {
 }
 
 TEST(TestCompKey, test_fold_values) {
-  EXPECT_EQ(FoldCompValues("+", Int(2, "uz"), Int(3, "uz")), Int(5, "uz"));
-  EXPECT_EQ(FoldCompValues("-", Int(2, "s32"), Int(3, "s32")), Int(-1, "s32"));
-  EXPECT_EQ(FoldCompValues("*", Int(2, ""), Int(3, "uz")), Int(6, "uz"));
-  EXPECT_EQ(FoldCompValues("+", Int(2, "u8"), Int(3, "uz")), spp::Nullopt);
-  EXPECT_EQ(FoldCompValues("/", Int(2, "uz"), Int(0, "uz")), spp::Nullopt);
-  EXPECT_EQ(FoldCompValues("%", Int(7, "uz"), Int(4, "uz")), Int(3, "uz"));
+  EXPECT_EQ(FoldCompValues(TK_ADD, Int(2, "uz"), Int(3, "uz")), Int(5, "uz"));
+  EXPECT_EQ(FoldCompValues(TK_SUB, Int(2, "s32"), Int(3, "s32")), Int(-1, "s32"));
+  EXPECT_EQ(FoldCompValues(TK_MUL, Int(2, ""), Int(3, "uz")), Int(6, "uz"));
+  EXPECT_EQ(FoldCompValues(TK_ADD, Int(2, "u8"), Int(3, "uz")), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_DIV, Int(2, "uz"), Int(0, "uz")), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_REM, Int(7, "uz"), Int(4, "uz")), Int(3, "uz"));
   // A shift as wide as its type does not fold, as a folded call raises it (E91).
-  EXPECT_EQ(FoldCompValues("<<", Int(1, "u8"), Int(8, "u8")), spp::Nullopt);
-  EXPECT_EQ(FoldCompValues("<<", Int(1, "u8"), Int(7, "u8")), Int(128, "u8"));
-  EXPECT_EQ(FoldCompValues("<<", Int(3, "uz"), Int(2, "u32")), Int(12, "uz"));
-  EXPECT_EQ(FoldCompValues(">>", Int(8, "uz"), Int(2, "uz")), Int(2, "uz"));
-  EXPECT_EQ(FoldCompValues("<", Int(1, "uz"), Int(2, "uz")), Bool(true));
-  EXPECT_EQ(FoldCompValues("==", Bool(true), Bool(false)), Bool(false));
-  EXPECT_EQ(FoldCompValues("^", Bool(true), Bool(false)), Bool(true));
-  EXPECT_EQ(FoldCompValues("|", Bool(false), Bool(false)), Bool(false));
-  EXPECT_EQ(FoldCompValues("&", Bool(true), Bool(true)), Bool(true));
-  EXPECT_EQ(FoldCompValues("+", Bool(true), Bool(false)), spp::Nullopt);
-  EXPECT_EQ(FoldCompValues("==", Bool(true), Int(1, "")), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_BIT_SHL, Int(1, "u8"), Int(8, "u8")), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_BIT_SHL, Int(1, "u8"), Int(7, "u8")), Int(128, "u8"));
+  EXPECT_EQ(FoldCompValues(TK_BIT_SHL, Int(3, "uz"), Int(2, "u32")), Int(12, "uz"));
+  EXPECT_EQ(FoldCompValues(TK_BIT_SHR, Int(8, "uz"), Int(2, "uz")), Int(2, "uz"));
+  EXPECT_EQ(FoldCompValues(TK_LT, Int(1, "uz"), Int(2, "uz")), Bool(true));
+  EXPECT_EQ(FoldCompValues(TK_EQ, Bool(true), Bool(false)), Bool(false));
+  EXPECT_EQ(FoldCompValues(TK_BIT_XOR, Bool(true), Bool(false)), Bool(true));
+  EXPECT_EQ(FoldCompValues(TK_BIT_IOR, Bool(false), Bool(false)), Bool(false));
+  EXPECT_EQ(FoldCompValues(TK_BIT_AND, Bool(true), Bool(true)), Bool(true));
+  EXPECT_EQ(FoldCompValues(TK_ADD, Bool(true), Bool(false)), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_EQ, Bool(true), Int(1, "")), spp::Nullopt);
 
   // Past 64 bits, at a "u128"'s width.
   const auto big = spp::utils::numbers::StrToApInt("18446744073709551616", "u128")->value();
   EXPECT_EQ(
-    FoldCompValues("*", CompKey::OfInt(big, "u128"), Int(2, "u128")),
+    FoldCompValues(TK_MUL, CompKey::OfInt(big, "u128"), Int(2, "u128")),
     CompKey::OfInt(spp::utils::numbers::StrToApInt("36893488147419103232", "u128")->value(), "u128"));
 }
 
@@ -166,48 +168,50 @@ TEST(TestCompKey, test_fold_float_values) {
   // A float folds in its type's format, as at run time: a third is the double nearest it, three of those are one,
   // and "0.1 + 0.2" is not "0.3". An "f128" is no different, only nearer.
   const auto third = Float(3333333333333333, 10000000000000000, "f64");
-  EXPECT_EQ(FoldCompValues("/", Float(1, 1, "f64"), Float(3, 1, "f64")), third);
-  EXPECT_EQ(FoldCompValues("/", Float(2, 1, "f64"), Float(6, 1, "f64")), third);
-  EXPECT_EQ(FoldCompValues("*", Float(1, 3, "f64"), Float(3, 1, "f64")), Float(1, 1, "f64"));
+  EXPECT_EQ(FoldCompValues(TK_DIV, Float(1, 1, "f64"), Float(3, 1, "f64")), third);
+  EXPECT_EQ(FoldCompValues(TK_DIV, Float(2, 1, "f64"), Float(6, 1, "f64")), third);
+  EXPECT_EQ(FoldCompValues(TK_MUL, Float(1, 3, "f64"), Float(3, 1, "f64")), Float(1, 1, "f64"));
   EXPECT_EQ(
-    FoldCompValues("+", Float(1, 10, "f64"), Float(2, 10, "f64")),
+    FoldCompValues(TK_ADD, Float(1, 10, "f64"), Float(2, 10, "f64")),
     Float(30000000000000004, 100000000000000000, "f64"));
   EXPECT_EQ(
-    FoldCompValues("/", Float(1, 1, "f128"), Float(3, 1, "f128")),
+    FoldCompValues(TK_DIV, Float(1, 1, "f128"), Float(3, 1, "f128")),
     Float("0.3333333333333333333333333333333333", "f128"));
   EXPECT_EQ(
-    FoldCompValues("+", Float(1, 10, "f128"), Float(2, 10, "f128")),
+    FoldCompValues(TK_ADD, Float(1, 10, "f128"), Float(2, 10, "f128")),
     Float("0.30000000000000000000000000000000004", "f128"));
-  EXPECT_EQ(FoldCompValues("-", Float(1, 2, "f32"), Float(3, 4, "f32")), Float(-1, 4, "f32"));
-  EXPECT_EQ(FoldCompValues("/", Float(1, 1, "f64"), Float(0, 1, "f64")), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_SUB, Float(1, 2, "f32"), Float(3, 4, "f32")), Float(-1, 4, "f32"));
+  EXPECT_EQ(FoldCompValues(TK_DIV, Float(1, 1, "f64"), Float(0, 1, "f64")), spp::Nullopt);
 
   // An unsuffixed side takes the other side's type; two types do not mix, nor do a float and an integer.
-  EXPECT_EQ(FoldCompValues("*", Float(3, 2, "f64"), Float(2, 1, "")), Float(3, 1, "f64"));
-  EXPECT_EQ(FoldCompValues("+", Float(1, 1, "f32"), Float(1, 1, "f64")), spp::Nullopt);
-  EXPECT_EQ(FoldCompValues("+", Float(1, 1, "f64"), Int(1, "")), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_MUL, Float(3, 2, "f64"), Float(2, 1, "")), Float(3, 1, "f64"));
+  EXPECT_EQ(FoldCompValues(TK_ADD, Float(1, 1, "f32"), Float(1, 1, "f64")), spp::Nullopt);
+  EXPECT_EQ(FoldCompValues(TK_ADD, Float(1, 1, "f64"), Int(1, "")), spp::Nullopt);
 
   // A float remainder folds, as "float_rem" does.
-  EXPECT_EQ(FoldCompValues("%", Float(7, 1, "f64"), Float(2, 1, "f64")), Float(1, 1, "f64"));
+  EXPECT_EQ(FoldCompValues(TK_REM, Float(7, 1, "f64"), Float(2, 1, "f64")), Float(1, 1, "f64"));
 
   // Comparisons fold to bools, on the values the operands stand for.
-  EXPECT_EQ(FoldCompValues("<", Float(1, 3, "f64"), Float(34, 100, "f64")), Bool(true));
-  EXPECT_EQ(FoldCompValues("==", Float(1, 3, "f64"), Float(2, 6, "f64")), Bool(true));
-  EXPECT_EQ(FoldCompValues("!=", Float(1, 3, "f64"), Float(333, 1000, "f64")), Bool(true));
+  EXPECT_EQ(FoldCompValues(TK_LT, Float(1, 3, "f64"), Float(34, 100, "f64")), Bool(true));
+  EXPECT_EQ(FoldCompValues(TK_EQ, Float(1, 3, "f64"), Float(2, 6, "f64")), Bool(true));
+  EXPECT_EQ(FoldCompValues(TK_NE, Float(1, 3, "f64"), Float(333, 1000, "f64")), Bool(true));
 }
 
 TEST(TestCompKey, test_rewrite_folds_a_float_operation) {
   // "x * 2.0" with "x" bound to "1.5" is "3.0"; "x / 3.0" with "x" bound to "1.0" is the double nearest a third.
-  EXPECT_EQ(Rewrite(Op(Param(1), "*", Float(2, 1, "f64")), {{1, Float(3, 2, "f64")}}), Id(Float(3, 1, "f64")));
+  EXPECT_EQ(Rewrite(Op(Param(1), TK_MUL, Float(2, 1, "f64")), {{1, Float(3, 2, "f64")}}), Id(Float(3, 1, "f64")));
   EXPECT_EQ(
-    Rewrite(Op(Param(1), "/", Float(3, 1, "f64")), {{1, Float(1, 1, "f64")}}),
+    Rewrite(Op(Param(1), TK_DIV, Float(3, 1, "f64")), {{1, Float(1, 1, "f64")}}),
     Id(Float(3333333333333333, 10000000000000000, "f64")));
 }
 
 TEST(TestCompKey, test_rewrite_inside_an_operation) {
-  EXPECT_EQ(Rewrite(Op(Op(Param(1), "+", Int(1, "uz")), "*", Int(2, "uz")), {{1, Int(3, "uz")}}), Id(Int(8, "uz")));
-  EXPECT_EQ(Rewrite(Op(Param(1), "+", Param(2)), {{1, Int(3, "uz")}}), Id(Op(Int(3, "uz"), "+", Param(2))));
   EXPECT_EQ(
-    Rewrite(Pack({Param(1), Op(Param(1), "+", Int(1, "uz"))}), {{1, Int(1, "uz")}}),
+    Rewrite(Op(Op(Param(1), TK_ADD, Int(1, "uz")), TK_MUL, Int(2, "uz")), {{1, Int(3, "uz")}}),
+    Id(Int(8, "uz")));
+  EXPECT_EQ(Rewrite(Op(Param(1), TK_ADD, Param(2)), {{1, Int(3, "uz")}}), Id(Op(Int(3, "uz"), TK_ADD, Param(2))));
+  EXPECT_EQ(
+    Rewrite(Pack({Param(1), Op(Param(1), TK_ADD, Int(1, "uz"))}), {{1, Int(1, "uz")}}),
     Id(Pack({Int(1, "uz"), Int(2, "uz")})));
 }
 
@@ -915,6 +919,15 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cls Flag[cmp b: Bool] { }
   fun f[cmp k: Opt[U32]](b: Flag[k is Some(val) and val > 1_u32]) -> Void { }
   fun g() -> Void { f[nothing](Flag[false]()) }
+)");
+
+// "**" is no comp operation, over a parameter as over values (it was an internal error there).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_power_of_a_parameter, SppCompTimeConstantError, R"(
+  cls W[cmp n: U32] { }
+  fun f[cmp n: U32]() -> Void { let w = W[n ** 2_u32]() }
+  fun g() -> Void { f[3_u32]() }
 )");
 
 // An operator of a class's own is a call: its value is what that gives.

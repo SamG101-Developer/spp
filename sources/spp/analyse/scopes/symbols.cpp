@@ -540,11 +540,6 @@ auto spp::analyse::scopes::ParamNameId(
   return hit != Gns().PackNames.end() ? hit->second : spp::utils::InternedId::Empty;
 }
 
-auto spp::analyse::scopes::ParamNameOf(
-  const std::uint64_t id) -> StrView {
-  return spp::utils::InternedText(ParamNameId(id));
-}
-
 auto spp::analyse::scopes::NameTypeIdOf(
   TypeSymbol const &sym)
   -> TypeId {

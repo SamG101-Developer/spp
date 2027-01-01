@@ -43,6 +43,7 @@ import spp.asts.type_ast;
 import spp.asts.unary_expression_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.lex.tokens;
 import spp.utils.functions;
 import spp.utils.interner;
 import genex;
@@ -167,9 +168,9 @@ auto spp::analyse::utils::comp_generics::IsEvaluatingKeys() -> bool {
 }
 
 auto spp::analyse::utils::comp_generics::ConditionId(
-  const StrView op, const CompId lhs, const FuncRef<CompId()> rhs) -> CompId {
+  const spp::lex::SppTokenType op, const CompId lhs, const FuncRef<CompId()> rhs) -> CompId {
   if (auto const *const truth = lhs->AsBool(); truth != nullptr) {
-    return *truth == (op == "and") ? rhs() : lhs;
+    return *truth == (op == spp::lex::SppTokenType::KW_AND) ? rhs() : lhs;
   }
   const auto _unevaluated = spp::utils::functions::ScopedAssign(is_evaluating, false);
   const auto right = rhs();

@@ -17,6 +17,7 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.identifier_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
+import spp.lex.tokens;
 import spp.utils.types;
 import genex;
 
@@ -35,6 +36,7 @@ use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
+use_alias(spp::lex, SppTokenType);
 
 namespace spp::analyse::utils::comp_constraints {
   /// "FindUnmetCompConstraint" for one set of bindings: the pack, if "param" is one, bound to one element.
@@ -51,7 +53,7 @@ namespace spp::analyse::utils::comp_constraints {
   /// The comparison opposite to "op" on the same operands, and whether its operands swap: "x > y" negated is "y >=
   /// x", "x == y" negated "x != y". None for an operator with no opposite comparison.
   static auto NegatedOp(
-    StrView op) -> Opt<Pair<StrView, bool>>;
+    SppTokenType op) -> Opt<Pair<SppTokenType, bool>>;
 
   /// The constraint atoms of "params", as facts: what is known of them where they are not bound.
   static auto FactsOf(
@@ -63,7 +65,7 @@ namespace spp::analyse::utils::comp_constraints {
 
   /// An operation of interned parts, interned.
   static auto OpOf(
-    StrView op, CompId lhs, CompId rhs) -> CompId;
+    SppTokenType op, CompId lhs, CompId rhs) -> CompId;
 }
 
 auto spp::analyse::utils::comp_constraints::FindUnmetCompConstraint(
@@ -173,14 +175,16 @@ auto spp::analyse::utils::comp_constraints::IsKnownNonFloat(
 }
 
 auto spp::analyse::utils::comp_constraints::NegatedOp(
-  const StrView op) -> Opt<Pair<StrView, bool>> {
-  if (op == ">") { return Pair<StrView, bool>{">=", true}; }
-  if (op == ">=") { return Pair<StrView, bool>{">", true}; }
-  if (op == "<") { return Pair<StrView, bool>{">=", false}; }
-  if (op == "<=") { return Pair<StrView, bool>{">", false}; }
-  if (op == "==") { return Pair<StrView, bool>{"!=", false}; }
-  if (op == "!=") { return Pair<StrView, bool>{"==", false}; }
-  return Nullopt;
+  const SppTokenType op) -> Opt<Pair<SppTokenType, bool>> {
+  switch (op) {
+    case SppTokenType::TK_GT: return Pair{SppTokenType::TK_GE, true};
+    case SppTokenType::TK_GE: return Pair{SppTokenType::TK_GT, true};
+    case SppTokenType::TK_LT: return Pair{SppTokenType::TK_GE, false};
+    case SppTokenType::TK_LE: return Pair{SppTokenType::TK_GT, false};
+    case SppTokenType::TK_EQ: return Pair{SppTokenType::TK_NE, false};
+    case SppTokenType::TK_NE: return Pair{SppTokenType::TK_EQ, false};
+    default: return Nullopt;
+  }
 }
 
 auto spp::analyse::utils::comp_constraints::FactsOf(
@@ -203,31 +207,31 @@ auto spp::analyse::utils::comp_constraints::ParamSymbolsNamedBy(
 }
 
 auto spp::analyse::utils::comp_constraints::OpOf(
-  const StrView op, const CompId lhs, const CompId rhs) -> CompId {
+  const SppTokenType op, const CompId lhs, const CompId rhs) -> CompId {
   return scopes::InternCompKey(CompKey::OfOp(op, lhs, rhs));
 }
 
 auto spp::analyse::utils::comp_constraints::NormaliseAtom(
   const CompId atom) -> CompId {
   if (atom == nullptr or atom->Kind != CompKey::Part::Op) { return atom; }
-  const auto op = StrView(atom->Text);
+  const auto op = atom->Op;
   const auto lhs = NormaliseAtom(atom->Kids[0]);
   const auto rhs = NormaliseAtom(atom->Kids[1]);
 
   // Every ordering faces one way.
-  if (op == "<") { return OpOf(">", rhs, lhs); }
-  if (op == "<=") { return OpOf(">=", rhs, lhs); }
-  if (op != "==" and op != "!=") { return OpOf(op, lhs, rhs); }
+  if (op == SppTokenType::TK_LT) { return OpOf(SppTokenType::TK_GT, rhs, lhs); }
+  if (op == SppTokenType::TK_LE) { return OpOf(SppTokenType::TK_GE, rhs, lhs); }
+  if (op != SppTokenType::TK_EQ and op != SppTokenType::TK_NE) { return OpOf(op, lhs, rhs); }
 
   // A Bool compared with a literal is itself or its negation: "b == true" is "b", "(x > y) == false" is "y >= x". A
   // negation that is not a comparison of known non-floats stays as written ("c == false").
   for (auto const &[value, other] : {Pair{lhs, rhs}, Pair{rhs, lhs}}) {
     auto const *const truth = value->AsBool();
     if (truth == nullptr) { continue; }
-    if (*truth == (op == "==")) { return other; }
+    if (*truth == (op == SppTokenType::TK_EQ)) { return other; }
     if (other->Kind == CompKey::Part::Op) {
-      const auto negated = NegatedOp(other->Text);
-      const auto ordering = other->Text != "==" and other->Text != "!=";
+      const auto negated = NegatedOp(other->Op);
+      const auto ordering = other->Op != SppTokenType::TK_EQ and other->Op != SppTokenType::TK_NE;
       if (negated.has_value()
         and (not ordering or IsKnownNonFloat(other->Kids[0]) or IsKnownNonFloat(other->Kids[1]))) {
         const auto [neg_op, swap] = *negated;
@@ -236,7 +240,7 @@ auto spp::analyse::utils::comp_constraints::NormaliseAtom(
         return NormaliseAtom(OpOf(neg_op, first, second));
       }
     }
-    return OpOf("==", other, scopes::InternCompKey(CompKey::OfBool(false)));
+    return OpOf(SppTokenType::TK_EQ, other, scopes::InternCompKey(CompKey::OfBool(false)));
   }
 
   // An equality's operands in one order, by identity.
@@ -260,7 +264,7 @@ auto spp::analyse::utils::comp_constraints::IsAtomImplied(
   // With the facts' equalities in ("a == 4_u32"), it may fold, or be another fact.
   auto equal = GenericSubst();
   for (const auto fact : known) {
-    if (fact->Kind != CompKey::Part::Op or fact->Text != "==") { continue; }
+    if (fact->Op != SppTokenType::TK_EQ) { continue; }
     for (auto const &[param, value] : {Pair{fact->Kids[0], fact->Kids[1]}, Pair{fact->Kids[1], fact->Kids[0]}}) {
       if (param->Kind == CompKey::Part::Param and value->Kind == CompKey::Part::Value) {
         equal.Bind(param->ParamId, value);

@@ -409,7 +409,7 @@ auto spp::asts::GenericParameterAst::_AnalyseHeader(
       for (auto const *const atom : atoms) {
         // A chain ("0_uz < n < 4_uz") is one expression and an atom per pair: the "and" of them is its key.
         auto id = sm.CurrentScope->CompIdOf(*atom);
-        for (; id->Kind == analyse::scopes::CompKey::Part::Op and id->Text == "and"; id = id->Kids[1]) {
+        for (; id->Op == lex::SppTokenType::KW_AND; id = id->Kids[1]) {
           _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = id->Kids[0]});
         }
         _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = id});

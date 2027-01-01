@@ -19,6 +19,7 @@ import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.utils.ice;
+import spp.utils.interner;
 import spp.utils.strings;
 import genex;
 
@@ -313,7 +314,7 @@ auto spp::codegen::mangle::MangleTypeNameUncached(
         parts.append_range(ManglePackCompId(scope, arg.CompVal));
       }
       else {
-        const auto name = arg.Named ? Str(analyse::scopes::ParamNameOf(arg.Slot)) + "=" : Str();
+        const auto name = arg.Named ? Str(utils::InternedText(analyse::scopes::ParamNameId(arg.Slot))) + "=" : Str();
         parts.push_back(name + (arg.TypeVal != nullptr
           ? MangleTypeId(scope, arg.TypeVal, type_sym)
           : MangleCompId(scope, arg.CompVal)));

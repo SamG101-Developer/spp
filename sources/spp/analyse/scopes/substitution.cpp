@@ -6,6 +6,7 @@ import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.types;
 import genex;
@@ -208,18 +209,18 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
         if (lhs == nullptr) { return nullptr; }
         if (id->IsCondition()) {
           return utils::comp_generics::ConditionId(
-            id->Text, lhs, [&] { return RewriteCompId(id->Kids[1], subst, subst_id); });
+            id->Op, lhs, [&] { return RewriteCompId(id->Kids[1], subst, subst_id); });
         }
         const auto rhs = RewriteCompId(id->Kids[1], subst, subst_id);
         if (rhs == nullptr) { return nullptr; }
-        if (id->Text == ".") {
+        if (id->Op == spp::lex::SppTokenType::TK_DOT) {
           const auto index = U64Of(rhs);
           if (const auto element = index.has_value() ? CompElementOf(lhs, *index) : nullptr; element != nullptr) {
             return element;
           }
-          return InternCompKey(CompKey::OfOp(id->Text, lhs, rhs));
+          return InternCompKey(CompKey::OfOp(id->Op, lhs, rhs));
         }
-        return InternCompKey(FoldOrOp(id->Text, lhs, rhs));
+        return InternCompKey(FoldOrOp(id->Op, lhs, rhs));
       }
 
       default:

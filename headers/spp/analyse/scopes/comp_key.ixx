@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.type_key;
+import spp.lex.tokens;
 import spp.utils.interner;
 import spp.utils.stats;
 import spp.utils.types;
@@ -54,9 +55,11 @@ namespace spp::analyse::scopes {
       None, Detail, Name, Symbol, Kid, Type, Unresolved
     };
 
-    /// "Value": an [integer/float]'s type suffix; "Op": the operator ("+");
-    /// "Literal": what it decodes to
+    /// "Value": an [integer/float]'s type suffix; "Literal": what it decodes to
     Str Text;
+
+    /// "Op": the operator ("TK_ADD"), or "TK_DOT" for an element ("ws.0").
+    spp::lex::SppTokenType Op = spp::lex::SppTokenType::SP_NO_TOK;
 
     /// "Opaque": how the expression is built, in the order its parts are
     /// walked ("KeyWalk"), each a "Mark" and its detail.
@@ -176,14 +179,14 @@ namespace spp::analyse::scopes {
     }
 
     /// The binary expression where its two operands are stored as kids and the
-    /// operator as the text.
-    static auto OfOp(const StrView op, CompKey const *lhs, CompKey const *rhs) -> CompKey {
-      return {.Kind = Part::Op, .Text = Str(op), .Kids = {lhs, rhs}};
+    /// operator as its token.
+    static auto OfOp(const spp::lex::SppTokenType op, CompKey const *lhs, CompKey const *rhs) -> CompKey {
+      return {.Kind = Part::Op, .Op = op, .Kids = {lhs, rhs}};
     }
 
     /// Whether this is an "and" or an "or", whose left says if its right runs.
     SPP_ATTR_NODISCARD auto IsCondition() const -> bool {
-      return Kind == Part::Op and (Text == "and" or Text == "or");
+      return Op == spp::lex::SppTokenType::KW_AND or Op == spp::lex::SppTokenType::KW_OR;
     }
 
     /// The reverse integer creator - extract the integer value from a node.
@@ -214,9 +217,9 @@ namespace spp::analyse::scopes {
     /// hash below only has to spread the nodes, never tell them apart). The
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
-      return Kind == that.Kind and Text == that.Text and Words == that.Words and ParamId == that.ParamId
-        and Kids == that.Kids and Type == that.Type and Types == that.Types and IsUnread == that.IsUnread
-        and Name == that.Name and Val == that.Val;
+      return Kind == that.Kind and Text == that.Text and Op == that.Op and Words == that.Words
+        and ParamId == that.ParamId and Kids == that.Kids and Type == that.Type and Types == that.Types
+        and IsUnread == that.IsUnread and Name == that.Name and Val == that.Val;
     }
   };
 
@@ -235,6 +238,7 @@ namespace spp::analyse::scopes {
       auto h = static_cast<std::uint64_t>(node.Kind);
       const auto mix = [&h](const std::uint64_t x) { h = (h ^ x) * 0x100000001b3ull; };
       mix(Hash<StrView>()(node.Text));
+      mix(static_cast<std::uint64_t>(node.Op));
       for (const auto word : node.Words) { mix(word); }
       mix(node.ParamId);
       mix(node.Type);
@@ -272,12 +276,12 @@ namespace spp::analyse::scopes {
   /// computable in isolation. Allows for A[1 + 2] to be the same type as A[3]
   /// etc.
   SPP_EXP_FUN auto FoldCompValues(
-    StrView op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
+    spp::lex::SppTokenType op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
 
   /// The operation "op" on two identities: one value when both are values, folded ("FoldCompValues") or evaluated
   /// ("comp_generics::EvaluateOperation"), else kept as the operation ("CompKey::OfOp").
   SPP_EXP_FUN auto FoldOrOp(
-    StrView op, CompId lhs, CompId rhs) -> CompKey;
+    spp::lex::SppTokenType op, CompId lhs, CompId rhs) -> CompKey;
 
   /// The parameters an identity names, as the type version: its comp parameters
   /// ("Param" parts) and those of the types it names constants through, by

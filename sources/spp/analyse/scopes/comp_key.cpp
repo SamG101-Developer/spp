@@ -3,6 +3,7 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.asts.expression_ast;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.numbers;
 import spp.utils.types;
@@ -67,7 +68,7 @@ auto spp::analyse::scopes::InternCompKey(
 }
 
 auto spp::analyse::scopes::FoldOrOp(
-  const StrView op, const CompId lhs, const CompId rhs) -> CompKey {
+  const spp::lex::SppTokenType op, const CompId lhs, const CompId rhs) -> CompKey {
   if (lhs->Kind == CompKey::Part::Value and rhs->Kind == CompKey::Part::Value) {
     if (auto folded = FoldCompValues(op, *lhs, *rhs); folded.has_value()) { return std::move(*folded); }
     return CompKey::OfOp(op, lhs, rhs);
@@ -84,7 +85,7 @@ auto spp::analyse::scopes::FoldOrOp(
 
 /// [CHECKED]
 auto spp::analyse::scopes::FoldCompValues(
-  const StrView op,
+  const spp::lex::SppTokenType op,
   CompKey const &lhs,
   CompKey const &rhs)
   -> Opt<CompKey> {
@@ -98,7 +99,7 @@ auto spp::analyse::scopes::FoldCompValues(
   // count is its own type ("U32"), so a shift is typed by the
   // value shifted alone.
   if (lhs.Val.index() != rhs.Val.index()) { return Nullopt; }
-  const auto is_shift = op == "<<" or op == ">>";
+  const auto is_shift = op == spp::lex::SppTokenType::TK_BIT_SHL or op == spp::lex::SppTokenType::TK_BIT_SHR;
   if (not is_shift and not lhs.Text.empty() and not rhs.Text.empty() and lhs.Text != rhs.Text) { return Nullopt; }
   const auto typed = [is_shift](CompKey const &key, CompKey const &other) -> Opt<CompKey> {
     if (is_shift or not key.Text.empty() or other.Text.empty()) { return key; }

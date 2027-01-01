@@ -5,6 +5,7 @@ export module spp.analyse.utils.comp_generics;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.asts.meta.compiler_meta_data;
+import spp.lex.tokens;
 import spp.utils.functions;
 import spp.utils.interner;
 import spp.utils.types;
@@ -98,7 +99,7 @@ namespace spp::analyse::utils::comp_generics {
   /// "lhs and rhs", or "lhs or rhs": "lhs" if it decides, "rhs" if it is the
   /// other value, else the operation. "rhs" is only asked for when needed, and
   /// nothing in it is evaluated while "lhs" is open, as it may never run.
-  SPP_EXP_FUN auto ConditionId(StrView op, CompId lhs, FuncRef<CompId()> rhs) -> CompId;
+  SPP_EXP_FUN auto ConditionId(spp::lex::SppTokenType op, CompId lhs, FuncRef<CompId()> rhs) -> CompId;
 
   /// Whether "id" holds a value that cannot be read yet ("Box[own(3_u32)]" in a
   /// signature). Such a type is not made, as what it is made under would not be

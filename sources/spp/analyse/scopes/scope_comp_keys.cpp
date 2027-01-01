@@ -407,10 +407,7 @@ auto spp::analyse::scopes::IsBoolOperand(ExpressionAst const &expr, CompKey cons
     return IsBoolOperand(*paren->Expr, key, scope);
   }
   if (key.AsBool() != nullptr or expr.To<spp::asts::LogicalExpressionAst>() != nullptr) { return true; }
-  if (key.Kind == Part::Op) {
-    const auto op = spp::lex::BinaryOperatorOf(key.Text);
-    return op.has_value() and spp::lex::IsBoolYieldingOperator(*op);
-  }
+  if (key.Kind == Part::Op) { return spp::lex::IsBoolYieldingOperator(key.Op); }
   if (key.Kind != Part::Param) { return false; }
   const auto id = expr.To<spp::asts::IdentifierAst>();
   auto const *const var = id != nullptr ? scope.FindVarSymbol(FromPtr(id)) : nullptr;
@@ -428,7 +425,7 @@ auto spp::analyse::scopes::PostfixCompKey(PostfixExpressionAst const &pf, Scope 
     auto operand = RawCompKey(*pf.Lhs, scope);
     if (not IsBoolOperand(*pf.Lhs, operand, scope)) { return Nullopt; }
     const auto operand_id = InternCompKey(std::move(operand));
-    return FoldOrOp("==", operand_id, InternCompKey(CompKey::OfBool(false)));
+    return FoldOrOp(spp::lex::SppTokenType::TK_EQ, operand_id, InternCompKey(CompKey::OfBool(false)));
   }
 
   // A constant named through a type ("Self::mo_seq_cst",
@@ -456,7 +453,7 @@ auto spp::analyse::scopes::PostfixCompKey(PostfixExpressionAst const &pf, Scope 
     if (const auto element = CompElementOf(of, *index); element != nullptr) { return *element; }
     if (of->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; })) { return Nullopt; }
     const auto index_value = spp::utils::numbers::IntToApInt(static_cast<std::int64_t>(*index), "uz").value();
-    return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(index_value, "uz")));
+    return CompKey::OfOp(spp::lex::SppTokenType::TK_DOT, of, InternCompKey(CompKey::OfInt(index_value, "uz")));
   }
 
   // An attribute of an object ("k.b"): the value the object gives
@@ -552,9 +549,10 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
     if (const auto chain = utils::operator_desugaring::ComparisonChainOf(*binary->Lhs, binary->TokOp, *binary->Rhs)) {
       const auto from = [&](this auto const &self, const std::size_t k, const CompId lhs_id) -> CompId {
         const auto rhs_id = InternCompKey(RawCompKey(*chain->Operands[k + 1], scope));
-        const auto pair = InternCompKey(FoldOrOp(spp::lex::TokToString(chain->Ops[k].Kind()), lhs_id, rhs_id));
+        const auto pair = InternCompKey(FoldOrOp(chain->Ops[k].Kind(), lhs_id, rhs_id));
         if (k + 1 == chain->Ops.size()) { return pair; }
-        return utils::comp_generics::ConditionId("and", pair, [&] { return self(k + 1, rhs_id); });
+        return utils::comp_generics::ConditionId(
+          spp::lex::SppTokenType::KW_AND, pair, [&] { return self(k + 1, rhs_id); });
       };
       return *from(0, InternCompKey(RawCompKey(*chain->Operands[0], scope)));
     }
@@ -570,10 +568,10 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
     const auto lhs_id = InternCompKey(RawCompKey(op->Lhs, scope));
     if (expr.To<LogicalExpressionAst>() != nullptr) {
       return *utils::comp_generics::ConditionId(
-        spp::lex::TokToString(op->Op), lhs_id, [&] { return InternCompKey(RawCompKey(op->Rhs, scope)); });
+        op->Op, lhs_id, [&] { return InternCompKey(RawCompKey(op->Rhs, scope)); });
     }
     const auto rhs_id = InternCompKey(RawCompKey(op->Rhs, scope));
-    return FoldOrOp(spp::lex::TokToString(op->Op), lhs_id, rhs_id);
+    return FoldOrOp(op->Op, lhs_id, rhs_id);
   }
 
   if (const auto pf = expr.To<PostfixExpressionAst>(); pf != nullptr) {
@@ -657,7 +655,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
     // extract the operator token, and build the binary
     // expression back up.
     case CompKey::Part::Op: {
-      if (node.Text == ".") {
+      if (node.Op == spp::lex::SppTokenType::TK_DOT) {
         auto of = CompAstOf(node.Kids[0]);
         const auto index = U64Of(node.Kids[1]);
         if (of == nullptr or not index.has_value()) { return nullptr; }
@@ -665,12 +663,11 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
           std::move(of), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
             nullptr, MakeShared<IdentifierAst>(0uz, std::to_string(*index))));
       }
-      const auto tok = spp::lex::BinaryOperatorOf(node.Text);
       auto lhs = CompAstOf(node.Kids[0]);
       auto rhs = CompAstOf(node.Kids[1]);
-      if (not tok.has_value() or lhs == nullptr or rhs == nullptr) { return nullptr; }
+      if (lhs == nullptr or rhs == nullptr) { return nullptr; }
       return utils::operator_desugaring::MakeOperator(
-        std::move(lhs), lex::Token(*tok), std::move(rhs));
+        std::move(lhs), lex::Token(node.Op), std::move(rhs));
     }
 
     // The opaque expression, or a literal that is no number, don't have a conversion method,

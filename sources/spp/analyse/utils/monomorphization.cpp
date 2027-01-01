@@ -215,7 +215,7 @@ namespace spp::analyse::utils::monomorphization {
 
   /**
    * The name an argument of an arguments' identity ("Scope::ArgsIdOf") binds under: its parameter's own name, else
-   * one spelled from its identity ("ParamNameOf": "Self", or a variadic pack's), which a parameter's records the
+   * one spelled from its identity ("ParamNameId": "Self", or a variadic pack's), which a parameter's records the
    * identity of, as the parameter's own name does.
    */
   static auto BindingTypeName(

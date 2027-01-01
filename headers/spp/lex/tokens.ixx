@@ -14,10 +14,6 @@ namespace spp::lex {
   /// How a kind is spelled in source; empty for one with no spelling of its own (a name, a literal).
   SPP_EXP_FUN constexpr auto TokToString(SppTokenType token) noexcept -> StrView;
 
-  /// The binary operator a spelling is ("+", "<=", "and"), among those a compile-time expression can be: arithmetic,
-  /// bitwise, comparisons, "and"/"or". Spelled as "TokToString" spells them.
-  SPP_EXP_FUN auto BinaryOperatorOf(StrView spelling) -> Opt<SppTokenType>;
-
   /// Whether a binary operator yields "Bool": the comparisons and "and"/"or".
   SPP_EXP_FUN auto IsBoolYieldingOperator(SppTokenType token) noexcept -> bool;
 }
@@ -330,24 +326,6 @@ SPP_EXP_CLS struct spp::lex::Lexeme {
     return Text.empty();
   }
 };
-
-SPP_EXP_FUN auto spp::lex::BinaryOperatorOf(
-  const StrView spelling) -> Opt<SppTokenType> {
-  for (const auto token : {
-         SppTokenType::TK_ADD, SppTokenType::TK_SUB,
-         SppTokenType::TK_MUL, SppTokenType::TK_DIV,
-         SppTokenType::TK_REM, SppTokenType::TK_BIT_XOR,
-         SppTokenType::TK_BIT_IOR, SppTokenType::TK_BIT_AND,
-         SppTokenType::TK_BIT_SHL, SppTokenType::TK_BIT_SHR,
-         SppTokenType::TK_EQ, SppTokenType::TK_NE,
-         SppTokenType::TK_LT, SppTokenType::TK_LE,
-         SppTokenType::TK_GT, SppTokenType::TK_GE,
-         SppTokenType::KW_AND, SppTokenType::KW_OR
-       }) {
-    if (TokToString(token) == spelling) { return token; }
-  }
-  return Nullopt;
-}
 
 SPP_EXP_FUN auto spp::lex::IsBoolYieldingOperator(
   const SppTokenType token) noexcept -> bool {

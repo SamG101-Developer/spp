@@ -8,6 +8,7 @@ import spp.analyse.utils.comp_generics;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.interner;
 import spp.utils.numbers;
@@ -155,6 +156,7 @@ auto spp::analyse::scopes::StableCompareNodes(
   if (&lhs == &rhs) { return Ordering::equal; }
   if (const auto c = lhs.Kind <=> rhs.Kind; std::is_neq(c)) { return c; }
   if (const auto c = lhs.Text <=> rhs.Text; std::is_neq(c)) { return c; }
+  if (const auto c = spp::lex::TokToString(lhs.Op) <=> spp::lex::TokToString(rhs.Op); std::is_neq(c)) { return c; }
   for (auto i = 0uz; i < lhs.Words.size() and i < rhs.Words.size(); ++i) {
     if (lhs.Words[i] == rhs.Words[i]) { continue; }
 
@@ -231,7 +233,8 @@ auto spp::analyse::scopes::StableCompare(const Words lhs, const Words rhs) -> Or
       // An argument's parameter is ordered by its name, as it was when keys spelled it: a "ParamId" is minted in
       // the order things were analysed, which is no order to give a variant's members.
       if (tag == TypeKey::Tag::Arg and TagOf(rhs[i]) == tag) {
-        return spp::analyse::scopes::ParamNameOf(PayloadOf(lhs[i])) <=> spp::analyse::scopes::ParamNameOf(PayloadOf(rhs[i]));
+        return spp::utils::InternedText(ParamNameId(PayloadOf(lhs[i])))
+          <=> spp::utils::InternedText(ParamNameId(PayloadOf(rhs[i])));
       }
       return lhs[i] <=> rhs[i];
     }

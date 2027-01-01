@@ -30,6 +30,7 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_size;
 import spp.codegen.llvm_target;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.numbers;
 import spp.utils.strings;
@@ -51,6 +52,7 @@ use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompTimeCallArgs);
+use_alias(spp::lex, SppTokenType);
 
 namespace spp::analyse::utils::comp_time_intrinsics {
   namespace {
@@ -76,7 +78,7 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     /// it by - what std's method for it calls ("S32::add" calls
     /// "sadd", "F32::ne" calls "one"); null where there is none.
     struct BinaryOp {
-      StrView Op;
+      SppTokenType Op;
       Unique<ExpressionAst> (*Int)(ExpressionAst const &, ExpressionAst const &);
       Unique<ExpressionAst> (*Float)(ExpressionAst const &, ExpressionAst const &);
       Unique<ExpressionAst> (*Bool)(ExpressionAst const &, ExpressionAst const &);
@@ -137,25 +139,25 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   static auto ShiftRightOfType(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
 
   static constexpr auto kBinaryOps = std::to_array<BinaryOp>({
-    {"+", Over<Int, StdIntrinsicsAdd>, Over<Flt, StdIntrinsicsFadd>, nullptr},
-    {"-", Over<Int, StdIntrinsicsSub>, Over<Flt, StdIntrinsicsFsub>, nullptr},
-    {"*", Over<Int, StdIntrinsicsMul>, Over<Flt, StdIntrinsicsFmul>, nullptr},
-    {"/", Over<Int, StdIntrinsicsDiv>, Over<Flt, StdIntrinsicsFdiv>, nullptr},
-    {"%", Over<Int, StdIntrinsicsRem>, Over<Flt, StdIntrinsicsFrem>, nullptr},
-    {"<<", Over<Int, StdIntrinsicsBitShl>, nullptr, nullptr},
-    {">>", ShiftRightOfType, nullptr, nullptr},
-    {"|", Over<Any, StdIntrinsicsBitIor>, nullptr, Over<Any, StdIntrinsicsBitIor>},
-    {"&", Over<Any, StdIntrinsicsBitAnd>, nullptr, Over<Any, StdIntrinsicsBitAnd>},
-    {"^", Over<Any, StdIntrinsicsBitXor>, nullptr, Over<Any, StdIntrinsicsBitXor>},
-    {"==", Over<Any, StdIntrinsicsEq>, Over<Flt, StdIntrinsicsOeq>, Over<Any, StdIntrinsicsEq>},
-    {"!=", Over<Any, StdIntrinsicsNe>, Over<Flt, StdIntrinsicsUne>, Over<Any, StdIntrinsicsNe>},
-    {"<", Over<Int, StdIntrinsicsLt>, Over<Flt, StdIntrinsicsOlt>, nullptr},
-    {"<=", Over<Int, StdIntrinsicsLe>, Over<Flt, StdIntrinsicsOle>, nullptr},
-    {">", Over<Int, StdIntrinsicsGt>, Over<Flt, StdIntrinsicsOgt>, nullptr},
-    {">=", Over<Int, StdIntrinsicsGe>, Over<Flt, StdIntrinsicsOge>, nullptr},
+    {SppTokenType::TK_ADD, Over<Int, StdIntrinsicsAdd>, Over<Flt, StdIntrinsicsFadd>, nullptr},
+    {SppTokenType::TK_SUB, Over<Int, StdIntrinsicsSub>, Over<Flt, StdIntrinsicsFsub>, nullptr},
+    {SppTokenType::TK_MUL, Over<Int, StdIntrinsicsMul>, Over<Flt, StdIntrinsicsFmul>, nullptr},
+    {SppTokenType::TK_DIV, Over<Int, StdIntrinsicsDiv>, Over<Flt, StdIntrinsicsFdiv>, nullptr},
+    {SppTokenType::TK_REM, Over<Int, StdIntrinsicsRem>, Over<Flt, StdIntrinsicsFrem>, nullptr},
+    {SppTokenType::TK_BIT_SHL, Over<Int, StdIntrinsicsBitShl>, nullptr, nullptr},
+    {SppTokenType::TK_BIT_SHR, ShiftRightOfType, nullptr, nullptr},
+    {SppTokenType::TK_BIT_IOR, Over<Any, StdIntrinsicsBitIor>, nullptr, Over<Any, StdIntrinsicsBitIor>},
+    {SppTokenType::TK_BIT_AND, Over<Any, StdIntrinsicsBitAnd>, nullptr, Over<Any, StdIntrinsicsBitAnd>},
+    {SppTokenType::TK_BIT_XOR, Over<Any, StdIntrinsicsBitXor>, nullptr, Over<Any, StdIntrinsicsBitXor>},
+    {SppTokenType::TK_EQ, Over<Any, StdIntrinsicsEq>, Over<Flt, StdIntrinsicsOeq>, Over<Any, StdIntrinsicsEq>},
+    {SppTokenType::TK_NE, Over<Any, StdIntrinsicsNe>, Over<Flt, StdIntrinsicsUne>, Over<Any, StdIntrinsicsNe>},
+    {SppTokenType::TK_LT, Over<Int, StdIntrinsicsLt>, Over<Flt, StdIntrinsicsOlt>, nullptr},
+    {SppTokenType::TK_LE, Over<Int, StdIntrinsicsLe>, Over<Flt, StdIntrinsicsOle>, nullptr},
+    {SppTokenType::TK_GT, Over<Int, StdIntrinsicsGt>, Over<Flt, StdIntrinsicsOgt>, nullptr},
+    {SppTokenType::TK_GE, Over<Int, StdIntrinsicsGe>, Over<Flt, StdIntrinsicsOge>, nullptr},
     // "and" and "or" are built in, short-circuiting, so no intrinsic folds them; over two values, they are "&", "|".
-    {"and", nullptr, nullptr, Over<Any, StdIntrinsicsBitAnd>},
-    {"or", nullptr, nullptr, Over<Any, StdIntrinsicsBitIor>},
+    {SppTokenType::KW_AND, nullptr, nullptr, Over<Any, StdIntrinsicsBitAnd>},
+    {SppTokenType::KW_OR, nullptr, nullptr, Over<Any, StdIntrinsicsBitIor>},
   });
 }
 
@@ -861,7 +863,7 @@ auto spp::analyse::utils::comp_time_intrinsics::LiteralOf(
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::FoldBinaryOp(
-  const StrView op, ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
+  const SppTokenType op, ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
   // The intrinsic for the operator over this kind of operand;
   // operands of two kinds have none.
   const auto entry = genex::find_if(kBinaryOps, [op](auto const &e) { return e.Op == op; });
@@ -881,8 +883,9 @@ auto spp::analyse::utils::comp_time_intrinsics::FoldBinaryOp(
   }
 
   // What the call raises (E90, E91) does not fold.
-  if ((op == "/" or op == "%") and IsZeroDivisor(rhs)) { return nullptr; }
-  if ((op == "<<" or op == ">>") and IsShiftTooWide(*lhs.As<IntegerLiteralAst>(), *rhs.As<IntegerLiteralAst>())) {
+  if ((op == SppTokenType::TK_DIV or op == SppTokenType::TK_REM) and IsZeroDivisor(rhs)) { return nullptr; }
+  if ((op == SppTokenType::TK_BIT_SHL or op == SppTokenType::TK_BIT_SHR)
+    and IsShiftTooWide(*lhs.As<IntegerLiteralAst>(), *rhs.As<IntegerLiteralAst>())) {
     return nullptr;
   }
   return fn(lhs, rhs);
