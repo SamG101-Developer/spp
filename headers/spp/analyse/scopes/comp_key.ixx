@@ -45,15 +45,28 @@ namespace spp::analyse::scopes {
     /// rather than holding a vector of nodes.
     Part Kind = Part::Value;
 
+    /// What a word of an "Opaque" key says ("Words"): a part that is missing; a
+    /// detail of a node (its kind, a token, a count); a name the expression
+    /// declares, or of a member; the full name of what a name means; that the
+    /// next of "Kids" or of "Types" goes here; or the text of a name or a type
+    /// nothing was found for.
+    enum class Mark : std::uint8_t {
+      None, Detail, Name, Symbol, Kid, Type, Unresolved
+    };
+
     /// "Value": an [integer/float]'s type suffix; "Op": the operator ("+");
-    /// "Opaque", "Literal": the spelling
+    /// "Literal": what it decodes to
     Str Text;
+
+    /// "Opaque": how the expression is built, in the order its parts are
+    /// walked ("expr_parts::OpaqueKeyOf"), each a "Mark" and its detail.
+    Vec<std::uint64_t> Words;
 
     /// "Param": the comp parameter's "ParamId"
     std::uint64_t ParamId = 0;
 
     /// "Pack", "Tuple", "Array": the elements; "Op": the two operands; "Opaque": each
-    /// comp parameter its spelling names, in order; "Object": each attribute's
+    /// comp parameter and literal in it, in order; "Object": each attribute's
     /// value, in the order the class declares them. Each is interned
     /// with "InternCompKey", as a type key's nested types are, so a node's
     /// equality and hash read one pointer per part rather than walking the
@@ -64,7 +77,7 @@ namespace spp::analyse::scopes {
     /// word; "Object": the type it is of.
     std::uint64_t Type = 0;
 
-    /// "Opaque": each type its spelling names, in order, as its "TypeId"'s word.
+    /// "Opaque": each type in it, in order, as its "TypeId"'s word.
     Vec<std::uint64_t> Types;
 
     /// "Opaque": whether it was keyed before it could be read: a call
@@ -122,17 +135,23 @@ namespace spp::analyse::scopes {
     }
 
     /// A literal that "Val" cannot hold (a char, a string): a value all the
-    /// same, by its spelling, which names nothing.
-    static auto OfLiteral(const StrView spelling) -> CompKey {
-      return {.Kind = Part::Literal, .Text = Str(spelling)};
+    /// same, by what it decodes to, which names nothing.
+    static auto OfLiteral(Str decoded) -> CompKey {
+      return {.Kind = Part::Literal, .Text = std::move(decoded)};
     }
 
-    /// The fallback for an expression with no part of its own: its spelling, and what that names, as one spelling
-    /// names different values in different places ("own(k)", for each "k" and each "own").
-    static auto OfOpaque(
-      const StrView spelling, Vec<CompKey const*> comps = {}, Vec<std::uint64_t> types = {}) -> CompKey {
-      return {
-        .Kind = Part::Opaque, .Text = Str(spelling), .Kids = std::move(comps), .Types = std::move(types)};
+    /// The fallback for an expression with no part of its own, to be filled in ("expr_parts::OpaqueKeyOf").
+    static auto OfOpaque() -> CompKey {
+      return {.Kind = Part::Opaque};
+    }
+
+    /// A word of an "Opaque" key, and what it says.
+    static auto WordOf(const Mark mark, const std::uint64_t detail) -> std::uint64_t {
+      return static_cast<std::uint64_t>(mark) << 56 | detail;
+    }
+
+    static auto MarkOf(const std::uint64_t word) -> Mark {
+      return static_cast<Mark>(word >> 56);
     }
 
     /// A comp pack's list of interned elements.
@@ -190,9 +209,9 @@ namespace spp::analyse::scopes {
     /// hash below only has to spread the nodes, never tell them apart). The
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
-      return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
-        and Type == that.Type and Types == that.Types and IsUnread == that.IsUnread and Name == that.Name
-        and Val == that.Val;
+      return Kind == that.Kind and Text == that.Text and Words == that.Words and ParamId == that.ParamId
+        and Kids == that.Kids and Type == that.Type and Types == that.Types and IsUnread == that.IsUnread
+        and Name == that.Name and Val == that.Val;
     }
   };
 
@@ -211,6 +230,7 @@ namespace spp::analyse::scopes {
       auto h = static_cast<std::uint64_t>(node.Kind);
       const auto mix = [&h](const std::uint64_t x) { h = (h ^ x) * 0x100000001b3ull; };
       mix(Hash<StrView>()(node.Text));
+      for (const auto word : node.Words) { mix(word); }
       mix(node.ParamId);
       mix(node.Type);
       for (const auto type : node.Types) { mix(type); }

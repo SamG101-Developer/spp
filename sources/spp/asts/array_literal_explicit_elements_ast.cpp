@@ -149,7 +149,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Analyse(
 
     // A function named as an element stands for the overload the element type
     // asks for.
-    fn_values::InstantiateFnValue(c_ref, z_ref, sm, meta);
+    fn_values::InstantiateFnValue(*c_elem, c_ref, z_ref, sm, meta);
   }
 
   _Type = _BuildType(sm, meta);

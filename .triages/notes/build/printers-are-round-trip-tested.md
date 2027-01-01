@@ -9,9 +9,9 @@ updated: 2026-12-31
 default in the std (`AstToString.test_the_std_prints_as_it_is_written`). Top-level declarations have no printer:
 `Ast::ToString()` says "a declaration".
 
-**Why:** a comp value with no structural key is known by its printed text (`RecordedOpaque`), so a printer that drops
-a part could make two values one. Parsing twice and comparing the prints does not see a dropped `mut`; comparing tokens
-does.
+**Why:** what is printed is shown in errors and is part of a symbol's name (`MangleCompId`), so a printer that drops a part
+misreports a value. Parsing twice and comparing the prints does not see a dropped `mut`; comparing tokens does. A comp
+value's key was its printed text until 2026-12-31; the same snippets now also check the key (`KeyProblems`).
 
 **How to apply:** new syntax needs a snippet in `test_parse.cpp`, which then tests its printer as well. If the printed
 form differs on purpose (a type written out, `else case`), allow for it in `TokensOf` or `WritesOutATypeOf`, no wider

@@ -1261,3 +1261,79 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type X[T] = A[T]
   fun f(a: X[&Str]) -> Void { }
 )");
+
+// What a block in a comp value declares with "type" stands for what it names:
+// a parameter there is one the value names.
+#define BLOCK_TYPE_DECLS R"(
+  cls Box[cmp n: U32] { }
+  cls A { }
+  cls W[cmp k: U32] { }
+  sup [cmp k: U32] W[k] { !public cmp size: U32 = k }
+  cls P[T, cmp k: U32] { }
+  sup [T, cmp k: U32] P[T, k] { !public cmp size: U32 = k }
+)"
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementInCompValue,
+  test_valid_target_names_a_parameter, BLOCK_TYPE_DECLS R"(
+  fun f[cmp k: U32](b: Box[{ type X = W[k]
+    X::size }]) -> Void { }
+  fun g() -> Void { f[7_u32](Box[7_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementInCompValue,
+  test_valid_target_is_another_block_type, BLOCK_TYPE_DECLS R"(
+  fun f[cmp k: U32](b: Box[{ type X = W[k]
+    type Y = X
+    Y::size }]) -> Void { }
+  fun g() -> Void { f[7_u32](Box[7_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementInCompValue,
+  test_valid_type_made_from_the_name_and_a_parameter, BLOCK_TYPE_DECLS R"(
+  fun f[cmp k: U32](b: Box[{ type X = A
+    P[X, k]::size }]) -> Void { }
+  fun g() -> Void { f[7_u32](Box[7_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementInCompValue,
+  test_valid_target_with_its_own_parameter_and_an_outer_one, BLOCK_TYPE_DECLS R"(
+  fun f[cmp k: U32](b: Box[{ type X[T] = P[T, k]
+    X[A]::size }]) -> Void { }
+  fun g() -> Void { f[7_u32](Box[7_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementInCompValue,
+  test_valid_forwarded_for_the_same_parameter, BLOCK_TYPE_DECLS R"(
+  fun f[cmp k: U32](b: Box[{ type X = W[k]
+    X::size }]) -> Void { }
+  fun g[cmp k: U32, cmp j: U32](b: Box[{ type X = W[j]
+    X::size }]) -> Void { f[j](b) }
+  fun h() -> Void { g[1_u32, 2_u32](Box[2_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementInCompValue,
+  test_invalid_forwarded_for_another_parameter,
+  SppFunctionCallNoValidSignaturesError, BLOCK_TYPE_DECLS R"(
+  fun f[cmp k: U32](b: Box[{ type X = W[k]
+    X::size }]) -> Void { }
+  fun g[cmp k: U32, cmp j: U32](b: Box[{ type X = W[j]
+    X::size }]) -> Void { f[k](b) }
+  fun h() -> Void { g[1_u32, 2_u32](Box[2_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementInCompValue,
+  test_invalid_argument_of_another_value,
+  SppFunctionCallNoValidSignaturesError, BLOCK_TYPE_DECLS R"(
+  fun f[cmp k: U32](b: Box[{ type X = W[k]
+    X::size }]) -> Void { }
+  fun g() -> Void { f[7_u32](Box[8_u32]()) }
+)");
+
+#undef BLOCK_TYPE_DECLS

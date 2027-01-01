@@ -6,6 +6,10 @@
 
 #include "test_macros.hpp"
 
+import spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.scope;
+import spp.analyse.scopes.scope_block_name;
+import spp.analyse.utils.expr_parts;
 import spp.asts._all;
 import spp.lex.lexer;
 import spp.lex.tokens;
@@ -156,6 +160,59 @@ namespace spp_test {
       }
     };
     for (auto const &member : module->Impl->Members) { visit(*member); }
+    return problems;
+  }
+
+  /// The body of each function in "code", as the block it is.
+  inline auto BodiesOf(spp::Str const &code) -> spp::Vec<spp::Str> {
+    using spp::utils::errors::ErrorFormatter;
+    const auto file = spp::Shared<ErrorFormatter>(ErrorFormatter::ForFile(code, "main.spp"));
+    const auto module = spp::parse::ParserSpp(spp::lex::Lexer(code).Lex(), file).Parse();
+    auto out = spp::Vec<spp::Str>();
+    for (auto const &member : module->Impl->Members) {
+      auto const *const fn = member->To<spp::asts::FunctionPrototypeAst>();
+      if (fn == nullptr) { continue; }
+      const auto start = fn->Impl->TokL.PosStart() - file->PositionOf(0);
+      out.emplace_back(code.substr(start, fn->Impl->TokR.PosEnd() - file->PositionOf(0) - start));
+    }
+    return out;
+  }
+
+  /// Where two different values would be one: each token of each body in "code" is taken out, and swapped for others,
+  /// in turn, and what that makes, if it parses, must have another key ("OpaqueKeyOf"). A part of an ast its walk does
+  /// not visit is found this way, or a detail it does not say.
+  inline auto KeyProblems(spp::Str const &code) -> spp::Vec<spp::Str> {
+    using namespace spp::analyse;
+    const auto scope = scopes::Scope(scopes::ScopeBlockName::FromParts("test", {}, 0), spp::Nullopt);
+    const auto key_of = [&scope](spp::Str const &text) -> spp::Opt<scopes::CompKey> {
+      try {
+        auto parser = spp::parse::ParserSpp(text);
+        const auto ast = parser.ParseExpression();
+        if (ast == nullptr or parser.ParseEof() == nullptr) { return spp::Nullopt; }
+        return utils::expr_parts::OpaqueKeyOf(*ast, scope);
+      }
+      catch (spp::parse::errors::SppSyntaxError const &) { return spp::Nullopt; }
+    };
+
+    auto problems = spp::Vec<spp::Str>();
+    for (auto const &body : BodiesOf(code)) {
+      const auto key = key_of(body);
+      if (not key.has_value()) {
+        problems.emplace_back("does not parse as a block: " + body);
+        continue;
+      }
+      if (key != key_of(" " + body)) { problems.emplace_back("has two keys: " + body); }
+      for (auto const &token : spp::lex::Lexer(body).Lex()) {
+        const auto written = body.substr(token.Offset, token.Length);
+        for (auto const *with : {" ", "-", "<", "and", "&", "cor", "zz", "Zz", "9_u8"}) {
+          auto changed = body;
+          changed.replace(token.Offset, token.Length, " " + spp::Str(with) + " ");
+          const auto other = key_of(changed);
+          if (key != other or TokensOf(changed) == TokensOf(body)) { continue; }
+          problems.emplace_back("one key with \"" + spp::Str(with) + "\" for \"" + written + "\": " + body);
+        }
+      }
+    }
     return problems;
   }
 

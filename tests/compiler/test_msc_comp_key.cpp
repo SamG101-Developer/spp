@@ -677,3 +677,86 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let a: A[6] = A[k]()
   }
 )");
+
+// A call left open is keyed by what it is made of, not its text: one function
+// named two ways is one, and so is one number (open bug 155).
+#define OPEN_CALL_DECLS R"(
+  cls Box[cmp n: U32] { }
+  cmp fun far(a: U32) -> U32 { ret a + 1_u32 }
+  cmp fun near(a: U32) -> U32 { ret a + 1_u32 }
+  cmp fun add(a: U32, b: U32) -> U32 { ret a + b }
+)"
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_function_named_two_ways, OPEN_CALL_DECLS R"(
+  fun f[cmp k: U32](b: Box[main::far(k)]) -> Void { }
+  fun g[cmp k: U32](b: Box[far(k)]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[5_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_number_written_two_ways, OPEN_CALL_DECLS R"(
+  fun f[cmp k: U32](b: Box[add(k, 0x10_u32)]) -> Void { }
+  fun g[cmp k: U32](b: Box[add((k), 16_u32)]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[20_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_valid_char_and_string_written_two_ways, OPEN_CALL_DECLS R"(
+  cmp fun tag(a: U32, c: Char, s: &StrView) -> U32 { ret a }
+  fun f[cmp k: U32](b: Box[tag(k, 'A', "a\x41")]) -> Void { }
+  fun g[cmp k: U32](b: Box[tag(k, '\x41', "aA")]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_another_char,
+  SppFunctionCallNoValidSignaturesError, OPEN_CALL_DECLS R"(
+  cmp fun tag(a: U32, c: Char) -> U32 { ret a }
+  fun f[cmp k: U32](b: Box[tag(k, 'A')]) -> Void { }
+  fun g[cmp k: U32](b: Box[tag(k, 'B')]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_another_string,
+  SppFunctionCallNoValidSignaturesError, OPEN_CALL_DECLS R"(
+  cmp fun tag(a: U32, s: &StrView) -> U32 { ret a }
+  fun f[cmp k: U32](b: Box[tag(k, "\x41")]) -> Void { }
+  fun g[cmp k: U32](b: Box[tag(k, "x41")]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_another_function,
+  SppFunctionCallNoValidSignaturesError, OPEN_CALL_DECLS R"(
+  fun f[cmp k: U32](b: Box[near(k)]) -> Void { }
+  fun g[cmp k: U32](b: Box[far(k)]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[5_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_another_number,
+  SppFunctionCallNoValidSignaturesError, OPEN_CALL_DECLS R"(
+  fun f[cmp k: U32](b: Box[add(k, 15_u32)]) -> Void { }
+  fun g[cmp k: U32](b: Box[add(k, 16_u32)]) -> Void { f[k](b) }
+  fun h() -> Void { g[4_u32](Box[20_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyOpenCall,
+  test_invalid_arguments_the_other_way_round,
+  SppFunctionCallNoValidSignaturesError, OPEN_CALL_DECLS R"(
+  fun f[cmp k: U32, cmp j: U32](b: Box[add(j, k)]) -> Void { }
+  fun g[cmp k: U32, cmp j: U32](b: Box[add(k, j)]) -> Void { f[k, j](b) }
+  fun h() -> Void { g[4_u32, 5_u32](Box[9_u32]()) }
+)");
+
+#undef OPEN_CALL_DECLS

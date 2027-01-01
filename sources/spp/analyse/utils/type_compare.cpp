@@ -185,7 +185,7 @@ auto spp::analyse::utils::type_compare::MockMatches(
   // ("fn_values::MatchFnValue", which code generation reads back): an overload it refuses (a variadic one) would
   // leave nothing to build. It has no storage to borrow, so a borrowed target fails.
   if (mock.Symbol->Kind == scopes::TypeKind::FnMock) {
-    return fn_values::MatchFnValue(mock, func, func_scope).has_value();
+    return not fn_values::MatchFnValue(mock, func, func_scope).empty();
   }
 
   // A closure fits through the function type it superimposes (its mock's super classes, with what that extends). One

@@ -3,6 +3,8 @@ module;
 
 export module spp.analyse.utils.fn_values;
 import spp.analyse.scopes.substitution;
+import spp.analyse.utils.packs;
+import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.ptr;
 import spp.utils.types;
@@ -21,12 +23,14 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::fn_values {
   /// A function value match struct contains information about
-  /// the function prototype, the scope it is in, and the
-  /// generic arguments being used.
+  /// the function prototype, the scope it is in, the generic
+  /// arguments being used, and, for a variadic function, what
+  /// the function type gives its pack (as a call would).
   SPP_EXP_CLS struct FnValueMatch {
     FunctionPrototypeAst *Proto;
     Scope const *FnScope;
     scopes::GenericSubst Bindings;
+    Opt<packs::GivenPack> Pack;
   };
 
   /// The "sup $F ext FunXXX { ... }" block an overload was
@@ -51,12 +55,16 @@ namespace spp::analyse::utils::fn_values {
 
   /// Given a mock function type like $Type, and a genuine
   /// functional type like FunMov[(), Void], extract the match
-  /// information based on what $Type superimposes. Prefer
-  /// non-generic overloads, and handle generic functions by
-  /// inferring of the "func_type".
+  /// information based on what $Type superimposes, a generic
+  /// function's arguments inferred from the "func_type". Of
+  /// several overloads that fit, the one a call with the
+  /// function type's arguments makes ("BestRanked"), whatever
+  /// order they are declared in. More than one is an ambiguity,
+  /// which "InstantiateFnValue" raises: this is also asked only
+  /// whether a value fits.
   SPP_EXP_FUN auto MatchFnValue(
     TypeRef const &mock, TypeRef const &func,
-    Scope const &func_scope) -> Opt<FnValueMatch>;
+    Scope const &func_scope) -> Vec<FnValueMatch>;
 
   /// When we pass a function value into a functional type,
   /// ie "$Type" into "FunMov[(), Void]" - "codegen::CoerceToSlot"
@@ -64,9 +72,10 @@ namespace spp::analyse::utils::fn_values {
   /// it stands for is generic, it must be instantiated in
   /// the analysis engine earlier, so the overload is ready
   /// by codegen-time. Called at every slot "CoerceToSlot" is,
-  /// and through a tuple or an array element by element.
+  /// and through a tuple or an array element by element. E52 at
+  /// "at", the value, if several overloads fit alike.
   SPP_EXP_FUN auto InstantiateFnValue(
-    TypeRef const &value, TypeRef const &target,
+    asts::Site at, TypeRef const &value, TypeRef const &target,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Lookup for a generic instantiation of a function based

@@ -292,7 +292,8 @@ auto spp::asts::ClosureExpressionAst::Analyse(
       // A function named as the body's value stands for the
       // overload the declared return type asks for.
       fn_values::InstantiateFnValue(
-        Body->InferTypeRef(sm, meta), TypeRef::Of(*declared_ret, *sm.CurrentScope), sm, meta);
+        last != nullptr ? last : asts::Site(*Body), Body->InferTypeRef(sm, meta),
+        TypeRef::Of(*declared_ret, *sm.CurrentScope), sm, meta);
     }
 
     // The return type is inferred rather than declared, so it

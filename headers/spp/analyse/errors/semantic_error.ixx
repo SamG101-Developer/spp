@@ -580,7 +580,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFunctionCallNoValidSignaturesError f
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionCallOverloadAmbiguousError final : SemanticError {
-  explicit SppFunctionCallOverloadAmbiguousError(Ast const &call, StrView sigs, StrView attempted);
+  explicit SppFunctionCallOverloadAmbiguousError(asts::Site use, StrView what, StrView sigs, StrView attempted);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMemberAccessStaticOperatorExpectedError final : SemanticError {

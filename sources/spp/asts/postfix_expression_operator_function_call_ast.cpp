@@ -356,7 +356,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
   auto const &params = resolved.Proto->FnParamGroup->Params;
   for (auto i = 0uz; i < passed.Args.size() and i < params.size(); ++i) {
     fn_values::InstantiateFnValue(
-      passed.Args[i]->InferTypeRef(sm, meta),
+      *passed.Args[i]->Val, passed.Args[i]->InferTypeRef(sm, meta),
       params[i]->Type.In(*sm.CurrentScope), sm, meta);
   }
   _RequireValueTypes(sm, meta);

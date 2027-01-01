@@ -111,7 +111,7 @@ auto spp::analyse::utils::type_join::TypeJoin::InstantiateFnValues(
   -> void {
   if (agreed.Type == nullptr) { return; }
   for (auto const &v : _Values) {
-    fn_values::InstantiateFnValue(TypeRef::Of(*v.Type, *v.TypeScope), *agreed.Ref, sm, meta);
+    fn_values::InstantiateFnValue(v.Site, TypeRef::Of(*v.Type, *v.TypeScope), *agreed.Ref, sm, meta);
   }
 }
 

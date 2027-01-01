@@ -1302,3 +1302,10 @@ SPP_TEST_SHOULD_FAIL_SYNTACTIC(
   ParseFloatSuffixF256, R"(
   fun f() -> Void { let a = 1.5_f256 }
 )");
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  ParseClosureCoroutine, R"(
+  fun my_function() -> Void {
+    let x = cor |a: S32| { gen a }
+  }
+)");

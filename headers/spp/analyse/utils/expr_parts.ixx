@@ -2,11 +2,14 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.expr_parts;
+import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.substitution;
 import spp.utils.types;
 import std;
 
+use_alias(spp::analyse::scopes, CompKey);
 use_alias(spp::analyse::scopes, ExprSubst);
+use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
@@ -29,4 +32,10 @@ namespace spp::analyse::utils::expr_parts {
   /// "ReadType"). The copy is of nodes of its own, to be analysed for itself.
   SPP_EXP_FUN auto ReadExpr(
     ExpressionAst const &written, ExprSubst const &sub) -> Shared<ExpressionAst>;
+
+  /// "expr" as an "Opaque" key: how it is built, and what each name, type and
+  /// literal in it is where "scope" is, so two written differently that mean the
+  /// same are one, and two written alike that do not are two.
+  SPP_EXP_FUN auto OpaqueKeyOf(
+    ExpressionAst const &expr, Scope const &scope) -> CompKey;
 }

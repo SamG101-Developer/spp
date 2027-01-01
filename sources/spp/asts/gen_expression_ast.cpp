@@ -196,7 +196,7 @@ auto spp::asts::GenExpressionAst::ResolveYield(
   // yield type asks for.
   if (Expr != nullptr and Conv == nullptr) {
     fn_values::InstantiateFnValue(
-      TypeRef::Of(*expr_type, *sm.CurrentScope), yield_ref, sm, meta);
+      *Expr, TypeRef::Of(*expr_type, *sm.CurrentScope), yield_ref, sm, meta);
   }
 }
 

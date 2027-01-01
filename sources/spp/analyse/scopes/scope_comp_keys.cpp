@@ -22,8 +22,9 @@ import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.binary_expression_ast;
 import spp.asts.case_expression_ast;
+import spp.asts.char_literal_ast;
+import spp.asts.elements_literal_ast;
 import spp.asts.expression_ast;
-import spp.asts.float_literal_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.literal_ast;
@@ -39,6 +40,7 @@ import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_keyword_not_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
+import spp.asts.string_literal_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -56,6 +58,7 @@ import spp.utils.numbers;
 import spp.utils.per_compile;
 import spp.utils.ptr;
 import spp.utils.stats;
+import spp.utils.strings;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -81,7 +84,7 @@ namespace spp::analyse::scopes {
   using spp::asts::TypeAst;
   using spp::asts::TypeIdentifierAst;
 
-  /// The value each opaque comp identity (an "Opaque" node, its spelling) stands for, recorded as it is keyed
+  /// The value each opaque comp identity (an "Opaque" node, or a "Literal") stands for, recorded as it is keyed
   /// ("RawCompKey"): no identity names it, so this is the only way back to it ("Scope::CompAstOf"). Keys are
   /// interned for the process, and the values are clones owned here, their names recording what they mean where
   /// they were first keyed.
@@ -102,10 +105,6 @@ namespace spp::analyse::scopes {
   /// where it is written. None for any other value.
   static auto ReadBackKey(ExpressionAst const &expr, Scope const &scope) -> Opt<CompKey>;
 
-  /// The identity each opaque spelling keys to ("RecordedOpaque"): its own, or that of the literal recorded first that
-  /// its ast equals ("Equals"), so a literal's identity is the literal's own equality ("\x41" and "A" are one).
-  static auto OpaqueIdentities() -> spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>&;
-
   /// What "Self" is where "scope" is, read there: the nearest "sup" block's
   /// type as written ("Box[T]", over the block's own parameters, which its
   /// instantiation binds), else the nearest class over its own parameters; and
@@ -117,11 +116,11 @@ namespace spp::analyse::scopes {
     spp::analyse::scopes::Scope const &scope)
     -> spp::Pair<spp::analyse::scopes::TypeId, spp::analyse::scopes::Scope const*>;
 
-  /// A literal with no value of its own to key (a char, a string), keyed as any recorded literal its ast equals, so
-  /// comp keys cannot drift from "Equals": "\x41" and "A" are one value, as '\x41' and 'A' are.
-  static auto RecordedLiteral(ExpressionAst const &expr) -> CompKey;
+  /// A literal that is no number or bool, keyed as what it decodes to: "\x41" and "A" are one value, as '\x41' and 'A'
+  /// are. One that is no value (a number its type cannot hold, 'ab') is kept as written, for its own check to report.
+  static auto RecordedLiteral(spp::asts::LiteralAst const &lit) -> CompKey;
 
-  /// A value with no part of its own ("f(n)"), keyed as its spelling and what that names, with the value
+  /// A value with no part of its own ("f(n)"), keyed as how it is built ("expr_parts::OpaqueKeyOf"), with the value
   /// recorded under it: the only way back to it ("Scope::CompAstOf"). A call naming nothing open is its result.
   static auto RecordedOpaque(ExpressionAst const &expr, Scope const &scope) -> CompKey;
 
@@ -134,7 +133,7 @@ namespace spp::analyse::scopes {
   static auto ConstantNamedBy(ExpressionAst const &expr, Scope const &scope) -> VariableSymbol const*;
 
   /// A "cmp" constant named by "expr", keyed as its value where it is declared. One whose value names itself again
-  /// ("cmp a = b", "cmp b = a") is its spelling, left for the constant's own checks to report.
+  /// ("cmp a = b", "cmp b = a") is opaque, left for the constant's own checks to report.
   static auto ConstantCompKey(ExpressionAst const &expr, VariableSymbol const &constant, Scope const &scope) -> CompKey;
 
   /// Whether "expr", keyed as "key", is a "Bool": a bool value,
@@ -172,11 +171,6 @@ auto spp::analyse::scopes::ReadBackKey(ExpressionAst const &expr, Scope const &s
   return where != &scope ? Opt<CompKey>(RawCompKey(expr, *where)) : Nullopt;
 }
 
-auto spp::analyse::scopes::OpaqueIdentities() -> spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>& {
-  static auto identities = spp::utils::PerCompile<spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>>();
-  return *identities;
-}
-
 auto spp::analyse::scopes::SelfOwnerIn(
   spp::analyse::scopes::Scope const &scope)
   -> spp::Pair<spp::analyse::scopes::TypeId, spp::analyse::scopes::Scope const*> {
@@ -192,23 +186,23 @@ auto spp::analyse::scopes::SelfOwnerIn(
   return {nullptr, nullptr};
 }
 
-auto spp::analyse::scopes::RecordedLiteral(ExpressionAst const &expr) -> CompKey {
-  const auto spelling = InternCompKey(CompKey::OfLiteral(expr.ToString()));
-  if (const auto hit = OpaqueIdentities().find(spelling); hit != OpaqueIdentities().end()) { return *hit->second; }
-  auto identity = spelling;
-  for (auto const &[id, value] : OpaqueValues()) {
-    if (*value.Expr == expr) { identity = id; break; }
+auto spp::analyse::scopes::RecordedLiteral(spp::asts::LiteralAst const &lit) -> CompKey {
+  // Marked by how it opens, so no two kinds share a text: a string's bytes after '"', a char's code point after "'".
+  auto text = lit.ToString();
+  if (auto const *const str = lit.To<spp::asts::StringLiteralAst>(); str != nullptr) {
+    text = (str->BytePrefix ? "b\"" : "\"") + str->CppVal();
   }
-  if (identity == spelling) { OpaqueValues().emplace(identity, OpaqueValue{AstCloneShared(&expr), nullptr}); }
-  OpaqueIdentities().emplace(spelling, identity);
-  return *identity;
+  else if (auto const *const chr = lit.To<spp::asts::CharLiteralAst>();
+    chr != nullptr and spp::utils::strings::IsSingleCharLiteral(chr->Val.Text)) {
+    text = (chr->BytePrefix ? "b'" : "'") + std::to_string(chr->CppVal());
+  }
+  auto key = CompKey::OfLiteral(std::move(text));
+  const auto id = InternCompKey(CompKey(key));
+  if (not OpaqueValues().contains(id)) { OpaqueValues().emplace(id, OpaqueValue{AstCloneShared(&lit), nullptr}); }
+  return key;
 }
 
 auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const &scope) -> CompKey {
-  if (expr.To<spp::asts::LiteralAst>() != nullptr and expr.To<spp::asts::ArrayLiteralRepeatedElementAst>() == nullptr) {
-    return RecordedLiteral(expr);
-  }
-
   // In this scope's terms first: a parameter bound here is its value, so only those still open are left to name.
   // A name on its own is no parameter ("RawCompKey" keys those), and reading one keys it.
   const auto read = expr.To<spp::asts::IdentifierAst>() != nullptr
@@ -216,34 +210,15 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
     : utils::expr_parts::ReadExpr(expr, ExprSubst::Across(scope, GenericSubst(), scope));
   utils::type_resolution::StampCompParts(*read, scope);
 
-  // What it names, beside its spelling: each comp parameter and type, and where any other name is declared.
-  auto text = read->ToString();
-  auto comps = Vec<CompId>();
-  auto types = Vec<std::uint64_t>();
-  auto runs_code = false;
-  auto reads_object = false;
-  ignore = utils::expr_parts::AnyCompPart(
-    *read,
-    [&](spp::asts::IdentifierAst const &name) {
-      auto const *const sym = scope.FindVarSymbol(name);
-      if (sym == nullptr) { return false; }
-      if (sym->IsGn()) { comps.push_back(InternCompKey(RawCompKey(name, scope))); }
-      else { text += " " + sym->FqName()->ToString(); }
-      return false;
-    },
-    [&](spp::asts::TypeAst const &type) {
-      if (const auto id = scope.TypeIdOf(type); id != nullptr) { types.push_back(TypeIdWord(id)); }
-      return false;
-    },
-    [&](ExpressionAst const &part) {
-      runs_code = runs_code or spp::asts::IsFuncCall(part) or part.To<spp::asts::UnaryExpressionAst>() != nullptr
-        or part.To<spp::asts::InnerScopeExpressionAst>() != nullptr
-        or part.To<spp::asts::CaseExpressionAst>() != nullptr or part.To<spp::asts::LoopExpressionAst>() != nullptr;
-      reads_object = reads_object or part.To<spp::asts::ObjectInitializerAst>() != nullptr
-        or IsRuntimeMemberAccess(part);
-      return false;
-    });
-  auto key = CompKey::OfOpaque(text, std::move(comps), std::move(types));
+  const auto runs_code = utils::expr_parts::AnyCompPart(*read, nullptr, nullptr, [](ExpressionAst const &part) {
+    return spp::asts::IsFuncCall(part) or part.To<spp::asts::UnaryExpressionAst>() != nullptr
+      or part.To<spp::asts::InnerScopeExpressionAst>() != nullptr
+      or part.To<spp::asts::CaseExpressionAst>() != nullptr or part.To<spp::asts::LoopExpressionAst>() != nullptr;
+  });
+  const auto reads_object = utils::expr_parts::AnyCompPart(*read, nullptr, nullptr, [](ExpressionAst const &part) {
+    return part.To<spp::asts::ObjectInitializerAst>() != nullptr or IsRuntimeMemberAccess(part);
+  });
+  auto key = utils::expr_parts::OpaqueKeyOf(*read, scope);
   key.IsUnread = (runs_code and IsConcreteCompId(InternCompKey(CompKey(key))))
     or (reads_object and not utils::comp_generics::CanReadValues());
   const auto id = InternCompKey(CompKey(key));
@@ -267,10 +242,10 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
 
 auto spp::analyse::scopes::ObjectCompKey(
   spp::asts::ObjectInitializerAst const &object, Scope const &scope) -> Opt<CompKey> {
-  // One whose own type names it ("cls A { b: B[A()] }") has no end to its attributes, so is its spelling inside itself.
+  // One whose own type names it ("cls A { b: B[A()] }") has no end to its attributes, so is opaque inside itself.
   static auto reading = Set<Pair<CompId, Scope const*>>();
   const auto entry = spp::utils::functions::ScopedInsert(
-    reading, {InternCompKey(CompKey::OfOpaque(object.ToString())), &scope});
+    reading, {InternCompKey(utils::expr_parts::OpaqueKeyOf(object, scope)), &scope});
   if (not entry.Inserted()) { return Nullopt; }
 
   const auto key_of = [&scope](spp::asts::ObjectInitializerAst const &read) -> Opt<CompKey> {
@@ -336,7 +311,7 @@ auto spp::analyse::scopes::PostfixCompKey(PostfixExpressionAst const &pf, Scope 
 
   // "b.not" on a "Bool" is "b == false": the same value, keyed as
   // an operation comp keys already fold, rewrite and spell back.
-  // A "not" of anything else is its spelling, as a call is.
+  // A "not" of anything else is opaque, as a call is.
   if (pf.Op->To<PostfixExpressionOperatorKeywordNotAst>() != nullptr) {
     auto operand = RawCompKey(*pf.Lhs, scope);
     if (not IsBoolOperand(*pf.Lhs, operand, scope)) { return Nullopt; }
@@ -391,11 +366,13 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // and "1.50_f64". A float is its value in its type's format,
   // as a folded one is ("FoldCompValues"), so "0.1_f32" and
   // "0.05_f32 + 0.05_f32" are one value too. One the type
-  // cannot hold is kept as written (opaque), for E16.
+  // cannot hold is kept as written, for E16.
   if (auto key = spp::analyse::utils::comp_time_intrinsics::ValueKeyOf(expr); key.has_value()) {
     return std::move(*key);
   }
-  if (expr.To<FloatLiteralAst>() != nullptr) { return RecordedOpaque(expr, scope); }
+  if (auto const *const lit = expr.To<LiteralAst>(); lit != nullptr and expr.To<ElementsLiteralAst>() == nullptr) {
+    return RecordedLiteral(*lit);
+  }
   if (auto key = ReadBackKey(expr, scope); key.has_value()) { return std::move(*key); }
 
   // A "cmp" constant ("k", "ns::k") is its value, keyed where
@@ -496,7 +473,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
     if (auto key = ObjectCompKey(*object, scope); key.has_value()) { return std::move(*key); }
   }
 
-  // Anything else is its spelling ("x.f()").
+  // Anything else is how it is built ("x.f()").
   return RecordedOpaque(expr, scope);
 }
 
@@ -583,7 +560,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
         std::move(lhs), lex::Token(*tok), std::move(rhs));
     }
 
-    // The opaque expression, or a literal kept by its spelling, don't have a conversion method,
+    // The opaque expression, or a literal that is no number, don't have a conversion method,
     // so instead, use the static map to grab the value out,
     // and clone the correct target.
     case CompKey::Part::Literal:

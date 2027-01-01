@@ -35,7 +35,7 @@ exported `drop_utils::RaiseIfPathStrandsDestructor`, which temporaries share.)
 **2026-10-16 regrouping** (functions moved to the module of their twin or their job):
 - `ValidateInconsistentMemory`: memory_state → case_utils (beside `JoinBranches`, which replaced `ValidateInconsistentTypes` in N9.1).
 - `CheckForConflictingOverload`, `SameSignature`, `CheckForConflictingOverride`: fn_values → new `fn_signatures`.
-  fn_values no longer imports overload_resolution.
+  fn_values imports overload_resolution again since 2027-01-01, for `BestRanked`.
 - `VariantMembers`, `VariantMemberRefs`: type_compare → type_members (`OrderVariantMembers` removed, N14.8).
 - `ConvertIsExprToFnCall` → `operator_desugaring::ConvertIsExprToCase`.
 - `DoesTypeNameAGnParam` (from type_resolution) and `IsOrExtendsTemplate` (from type_members) → type_predicates.

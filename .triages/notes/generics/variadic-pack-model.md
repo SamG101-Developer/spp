@@ -1,7 +1,7 @@
 ---
 name: variadic-pack-model
 description: "Packs after the 2026-11 redesign: every pack (type, comp, function) is a list, never a tuple and never named; a function or comp pack is no value (E123), a type pack no type (E124); tuples and variants are classes over a pack; helpers"
-updated: 2026-12-30
+updated: 2027-01-01
 ---
 
 Three kinds of pack: a type pack (`..Ts`), a comp pack (`cmp ..n`) and a function pack (`..xs: Ts`, `..xs: T`,
@@ -47,6 +47,10 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   instance (`CallArgsId`) and becomes its parameters (`ExpandClosedPack`); a tuple of it is built once, as the
   instance's pack symbol, and once for an open forward checked whole (`ValidateArgsMatchParams`). N14.3, 2026-11-04.
   In an instance a closed pack is its elements (`ExpandClosedPack`, `xs#0`, ...); see also [[pack-constraints-pairwise]].
+- **Function values.** A variadic function held as a `FunRef` needs the same list a call gives: `MatchFnValue` reads it off the
+  function type's `Args` (`FnValueMatch::Pack`), for both `RequireFnInstance` and `FindRequiredFnInstance`; without it the instance's
+  pack stays open and has no llvm declaration. `()` is keyed as bare `Tup`, so `Unify` matches it to `Tup[Ts]` as an empty list. A
+  pack of one element type, or of borrows (`&Ts`, open bug 159), is no value yet. 2027-01-01.
 - **Variants** are their positional members (`Var[S32, Bool]`), normalised, flattened and ordered where written
   (`TypeIdentifierAst`) and keyed as `Var`'s instance, its pack the members (canonicalised in `InstanceIdOfArgs`). Reading a written type's members off its arguments
   (`type_members::VariantMembers`) is only for `Var` itself: check the written name's own symbol

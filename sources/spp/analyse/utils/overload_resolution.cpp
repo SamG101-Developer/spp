@@ -363,12 +363,7 @@ namespace spp::analyse::utils::overload_resolution {
     -> std::uint8_t;
 
   /**
-   * Keep the overloads no other beats. One beats another when none of the call's arguments matched it worse
-   * ("MatchRank") and one matched it better - compared argument by argument, a variadic parameter's rank standing for
-   * each argument it takes - or, matching every argument alike, when it takes their count more tightly
-   * ("ArityLooseness"), or, alike in that too, when it is the narrower: within the other, its block and constraints
-   * accepting only calls the other's do ("fn_signatures::IsWithin"). Several left is an ambiguity
-   * ("ManageMatchedOverloads").
+   * Keep the overloads no other beats ("BestRanked"), an argument a variadic parameter takes ranked as that parameter.
    * @param pass_overloads The overloads that matched, narrowed in place.
    * @param arg_count The number of the call's arguments (its receiver included).
    */
@@ -1289,52 +1284,60 @@ auto spp::analyse::utils::overload_resolution::ArityLooseness(
   return element != nullptr and pack_name != nullptr and *element == *pack_name ? 2 : 1;
 }
 
+auto spp::analyse::utils::overload_resolution::BestRanked(
+  Vec<RankedOverload> const &overloads) -> Vec<std::size_t> {
+  const auto beats = [](RankedOverload const &a, RankedOverload const &b) {
+    auto better = false;
+    for (auto const &[rank_a, rank_b] : genex::views::zip(a.Ranks, b.Ranks)) {
+      if (rank_a > rank_b) { return false; }
+      better |= rank_a < rank_b;
+    }
+    if (better) { return true; }
+    const auto loose_a = ArityLooseness(*a.Proto);
+    const auto loose_b = ArityLooseness(*b.Proto);
+    if (loose_a != loose_b) { return loose_a < loose_b; }
+    return fn_signatures::IsWithin(*a.Proto, a.Params, *b.Proto, b.Params)
+      and not fn_signatures::IsWithin(*b.Proto, b.Params, *a.Proto, a.Params);
+  };
+
+  auto best = Vec<std::size_t>();
+  for (auto i = 0uz; i < overloads.size(); ++i) {
+    const auto beaten = genex::any_of(overloads, [&](auto const &other) {
+      return &other != &overloads[i] and beats(other, overloads[i]);
+    });
+    if (not beaten) { best.emplace_back(i); }
+  }
+  return best;
+}
+
+auto spp::analyse::utils::overload_resolution::RaiseAmbiguous(
+  const asts::Site use, const StrView what, Vec<FunctionPrototypeAst const*> const &protos,
+  const StrView attempted) -> void {
+  using namespace std::string_literals;
+  auto signatures = Str();
+  for (auto const *proto : protos) { signatures += "\n    - "s + proto->PrintSignature(""); }
+  Raise<errors::SppFunctionCallOverloadAmbiguousError>(ERR_ARGS(use, what, StrView(signatures), attempted));
+}
+
 auto spp::analyse::utils::overload_resolution::SelectBestRanked(
   Vec<PassedOverload> &pass_overloads,
   const std::size_t arg_count)
   -> void {
   if (pass_overloads.size() < 2) { return; }
-  const auto ranks_of = [arg_count](PassedOverload const &o) {
-    auto ranks = Vec<MatchRank>(arg_count, MatchRank::Unbound);
+  const auto ranked_of = [arg_count](PassedOverload const &o) {
+    auto ranked = RankedOverload{
+      o.Proto, Vec<MatchRank>(arg_count, MatchRank::Unbound), Vec<FunctionParameterAst const*>(arg_count, nullptr)};
     for (auto const &slot : o.Slots) {
-      for (const auto i : slot.Args) { ranks[i] = slot.Rank; }
+      for (const auto i : slot.Args) {
+        ranked.Ranks[i] = slot.Rank;
+        if (not slot.IsSelf) { ranked.Params[i] = slot.Param; }
+      }
     }
-    return ranks;
+    return ranked;
   };
-  const auto params_of = [arg_count](PassedOverload const &o) {
-    auto params = Vec<FunctionParameterAst const*>(arg_count, nullptr);
-    for (auto const &slot : o.Slots) {
-      if (slot.IsSelf) { continue; }
-      for (const auto i : slot.Args) { params[i] = slot.Param; }
-    }
-    return params;
-  };
-  const auto ranks = pass_overloads | genex::views::transform(ranks_of) | genex::to<Vec>();
-  const auto params = pass_overloads | genex::views::transform(params_of) | genex::to<Vec>();
-  const auto looseness = pass_overloads
-    | genex::views::transform([](auto const &o) { return ArityLooseness(*o.Proto); })
-    | genex::to<Vec>();
-  const auto within = [&](std::size_t a, std::size_t b) {
-    return fn_signatures::IsWithin(*pass_overloads[a].Proto, params[a], *pass_overloads[b].Proto, params[b]);
-  };
-  const auto beats = [&](std::size_t a, std::size_t b) {
-    auto better = false;
-    for (auto i = 0uz; i < arg_count; ++i) {
-      if (ranks[a][i] > ranks[b][i]) { return false; }
-      better |= ranks[a][i] < ranks[b][i];
-    }
-    if (better) { return true; }
-    if (looseness[a] != looseness[b]) { return looseness[a] < looseness[b]; }
-    return within(a, b) and not within(b, a);
-  };
-
-  auto beaten = Vec<bool>(pass_overloads.size(), false);
-  for (auto a = 0uz; a < pass_overloads.size(); ++a) {
-    for (auto b = 0uz; b < pass_overloads.size() and not beaten[a]; ++b) { beaten[a] = a != b and beats(b, a); }
-  }
   auto best = Vec<PassedOverload>();
-  for (auto a = 0uz; a < pass_overloads.size(); ++a) {
-    if (not beaten[a]) { best.emplace_back(std::move(pass_overloads[a])); }
+  for (const auto i : BestRanked(pass_overloads | genex::views::transform(ranked_of) | genex::to<Vec>())) {
+    best.emplace_back(std::move(pass_overloads[i]));
   }
   pass_overloads = std::move(best);
 }
@@ -1383,13 +1386,10 @@ auto spp::analyse::utils::overload_resolution::ManageMatchedOverloads(
 
   // If there are multiple pass overloads, raise an error.
   if (pass_overloads.size() > 1) {
-    auto signatures = "\n" + (pass_overloads
-      | genex::views::transform([](auto const &x) { return "    - "s + x.Proto->PrintSignature(""); })
-      | genex::views::intersperse("\n"_str)
-      | genex::views::join
-      | genex::to<Str>());
-
-    Raise<errors::SppFunctionCallOverloadAmbiguousError>(ERR_ARGS(fn_call, signatures, arg_usage_signature()));
+    const auto protos = pass_overloads
+      | genex::views::transform([](auto const &x) -> FunctionPrototypeAst const* { return x.Proto; })
+      | genex::to<Vec>();
+    RaiseAmbiguous(fn_call, "function call", protos, arg_usage_signature());
   }
 }
 
@@ -2053,7 +2053,7 @@ auto spp::analyse::utils::overload_resolution::RequireMethodOn(
   solver.Give(ReceiverGns(FromPtr(found->FnScope), FromPtr(receiver_type.get()), tm));
   if (found->ReachedThrough != nullptr) { solver.Give(BoundGnsOf(*found->ReachedThrough)); }
   PinSelfToReceiver(*found->FnScope, receiver_type, solver, tm);
-  return monomorphization::RequireFnInstance(*found->Proto, *found->FnScope, solver.SolvedArgsId(), tm, meta);
+  return monomorphization::RequireFnInstance(*found->Proto, *found->FnScope, solver.SolvedArgsId(), Nullopt, tm, meta);
 }
 
 /// [CHECKED]

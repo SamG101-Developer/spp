@@ -5,6 +5,7 @@ export module spp.analyse.utils.overload_resolution;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.packs;
+import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.ptr;
 import spp.utils.types;
@@ -113,6 +114,32 @@ namespace spp::analyse::utils::overload_resolution {
     /// receiver is the "self" argument resolution injected first.
     bool HasReceiver = false;
   };
+
+  /// An overload that fits, as it is compared with the others that do
+  /// ("BestRanked"): how each argument matched, and the parameter
+  /// each went to (null for one that is not compared, "self").
+  SPP_EXP_CLS struct RankedOverload {
+    FunctionPrototypeAst const *Proto;
+    Vec<MatchRank> Ranks;
+    Vec<FunctionParameterAst const*> Params;
+  };
+
+  /// The overloads no other beats, as indices. One beats another
+  /// when none of the arguments matched it worse ("MatchRank") and
+  /// one matched it better, or, matching every argument alike, when
+  /// it takes their count more tightly ("ArityLooseness"), or, alike
+  /// in that too, when it is the narrower: within the other, its
+  /// block and constraints accepting only calls the other's do
+  /// ("fn_signatures::IsWithin"). Several left is an ambiguity
+  /// ("RaiseAmbiguous"). For a call and for a function value alike.
+  SPP_EXP_FUN auto BestRanked(
+    Vec<RankedOverload> const &overloads) -> Vec<std::size_t>;
+
+  /// E52 at "use", a "what" ("function call") that "attempted" leaves
+  /// several overloads for.
+  SPP_EXP_FUN auto RaiseAmbiguous(
+    asts::Site use, StrView what, Vec<FunctionPrototypeAst const*> const &protos,
+    StrView attempted) -> void;
 
   SPP_EXP_CLS struct FailedOverload {
     FunctionPrototypeAst *Proto;

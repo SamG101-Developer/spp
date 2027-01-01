@@ -19,8 +19,6 @@ import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.utils.ice;
-import spp.utils.interner;
-import spp.utils.numbers;
 import spp.utils.strings;
 import genex;
 
@@ -75,24 +73,8 @@ namespace spp::codegen::mangle {
     Opt<analyse::scopes::TypeSymbol const&> naming)
     -> Str;
 
-  /// A comp identity ("CompKey") written out, for a value that builds no ast
-  /// to print (an opaque one): a value as its literal ("V2_uz"), a comp
-  /// parameter by its module and name ("Cmain.n"), a pack
-  /// ("P(V1_uz, Cmain.n)"), an operation over two of them
-  /// ("(Cmain.n + V1_uz)"), a constant named through a type
-  /// ("M<type>.name", the type as "MangleTypeId" writes it), or anything else
-  /// as its spelling, length-prefixed ("O5:x.y()"). None is a counter or an
-  /// address, so a symbol reads the same however much was compiled before it.
-  /// The prefixes keep a value and a parameter apart, and the brackets keep
-  /// "(a + b) * c" and "a + (b * c)" apart.
-  static auto MangleCompKey(
-    analyse::scopes::Scope const &scope,
-    analyse::scopes::CompKey const &node)
-    -> Str;
-
   /// A comp argument by its identity ("Scope::CompAstOf"): "1_uz + 1_uz" and
-  /// "2_uz" are one value, and print alike. The identity written out where it
-  /// builds no value (an opaque one).
+  /// "2_uz" are one value, and print alike.
   static auto MangleCompId(
     analyse::scopes::Scope const &scope,
     const analyse::scopes::CompId id)
@@ -169,53 +151,14 @@ auto spp::codegen::mangle::MangleTypeArg(
   return id != nullptr ? MangleTypeId(*scope, id, naming) : type.ToString();
 }
 
-auto spp::codegen::mangle::MangleCompKey(
-  analyse::scopes::Scope const &scope,
-  analyse::scopes::CompKey const &node)
-  -> Str {
-  using Kind = analyse::scopes::CompKey::Part;
-  switch (node.Kind) {
-    case Kind::Value:
-      if (auto const *const value = node.AsBool(); value != nullptr) { return *value ? "Vtrue" : "Vfalse"; }
-      if (auto const *const value = node.AsFloat(); value != nullptr) {
-        return "V" + *spp::utils::numbers::ApFloatToStr(*value) + "_" + node.Text;
-      }
-      return "V" + spp::utils::numbers::ApIntToStr(*node.AsInt(), node.Text) + "_" + node.Text;
-    case Kind::Param: {
-      auto const *const param = analyse::scopes::FindGnCompParamById(node.ParamId);
-      if (param == nullptr or param->ScopeDefinedIn == nullptr) {
-        Ice("a comp parameter that is declared nowhere was mangled");
-      }
-      return "C" + MangleModName(*param->ScopeDefinedIn) + "." + param->Name->ToString();
-    }
-    case Kind::Opaque:
-      return "O" + std::to_string(node.Text.size()) + ":" + node.Text;
-    case Kind::Member:
-      return "M" + MangleTypeId(scope, analyse::scopes::TypeIdOfWord(node.Type), Nullopt)
-        + "." + Str(spp::utils::InternedText(node.Name));
-    case Kind::Pack: {
-      auto out = Str("P(");
-      for (auto i = 0uz; i < node.Kids.size(); ++i) {
-        if (i != 0) { out += ", "; }
-        out += MangleCompKey(scope, *node.Kids[i]);
-      }
-      return out + ")";
-    }
-    case Kind::Op:
-      return "(" + MangleCompKey(scope, *node.Kids[0]) + " " + node.Text + " "
-        + MangleCompKey(scope, *node.Kids[1]) + ")";
-    default:
-      Ice("a comp value of a kind the mangler does not write was mangled");
-  }
-}
-
 auto spp::codegen::mangle::MangleCompId(
   analyse::scopes::Scope const &scope,
   const analyse::scopes::CompId id)
   -> Str {
   if (id == nullptr) { Ice("a comp argument with no identity was mangled"); }
   const auto value = scope.CompAstOf(id);
-  return value != nullptr ? value->ToString() : MangleCompKey(scope, *id);
+  if (value == nullptr) { Ice("a comp argument with no value to spell was mangled"); }
+  return value->ToString();
 }
 
 auto spp::codegen::mangle::ManglePackTypeId(

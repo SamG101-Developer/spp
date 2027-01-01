@@ -245,7 +245,7 @@ auto spp::analyse::utils::drop_utils::DropProtoFor(
   const auto bound_id = scopes::ArgsIdOfBindings(bound, *tm.CurrentScope);
   const auto args_id = bound_id != nullptr ? bound_id : scopes::InternTypeKey(scopes::TypeKey());
   return instantiate
-    ? monomorphization::RequireFnInstance(*overload.Proto, *overload.FnScope, args_id, tm, meta, at)
+    ? monomorphization::RequireFnInstance(*overload.Proto, *overload.FnScope, args_id, Nullopt, tm, meta, at)
     : monomorphization::FindRequiredFnInstance(*overload.Proto, args_id);
 }
 

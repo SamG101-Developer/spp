@@ -163,7 +163,7 @@ auto spp::asts::LetStatementInitializedAst::Analyse(
     // A function named as the value stands for the overload
     // the declared type asks for.
     fn_values::InstantiateFnValue(
-      TypeRef::Of(*val_type, *sm.CurrentScope),
+      *Val, TypeRef::Of(*val_type, *sm.CurrentScope),
       TypeRef::Of(*type, *sm.CurrentScope), sm, meta);
   }
 

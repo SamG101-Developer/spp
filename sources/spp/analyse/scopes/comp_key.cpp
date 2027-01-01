@@ -188,7 +188,8 @@ auto spp::analyse::scopes::IsReadableCompId(
   // keyed before it could be read is out of date once it can be.
   if (id == nullptr or (id->HasUnread and utils::comp_generics::IsEvaluatingKeys())) { return false; }
   return not id->Any([](CompKey const &part) {
-    return part.Kind == CompKey::Part::Member and not part.IsUnread and MemberUnresolved(part.Type, part.Name);
+    return (part.Kind == CompKey::Part::Member and not part.IsUnread and MemberUnresolved(part.Type, part.Name))
+      or genex::any_of(part.Words, [](const auto word) { return CompKey::MarkOf(word) == CompKey::Mark::Unresolved; });
   });
 }
 

@@ -147,7 +147,7 @@ auto spp::asts::RetStatementAst::Analyse(
     // return type asks for.
     if (Expr != nullptr) {
       fn_values::InstantiateFnValue(
-        TypeRef::Of(*expr_type, *sm.CurrentScope),
+        *Expr, TypeRef::Of(*expr_type, *sm.CurrentScope),
         TypeRef::Of(*ret_target, *sm.CurrentScope), sm, meta);
     }
   }

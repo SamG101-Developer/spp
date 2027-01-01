@@ -76,20 +76,23 @@ namespace spp::analyse::utils::monomorphization {
 
   /// As "FindOrMakeFnInstance", for arguments already named (read
   /// off a "sup" block that binds them: a destructor, a function
-  /// value), and require the instance, so it is analysed and
+  /// value, which gives a variadic parameter its "pack" as a call
+  /// does), and require the instance, so it is analysed and
   /// emitted. "at" is what asked for it (a drop point), shown with an
   /// error in its body ("Instantiated here"); none for a request no
   /// source position stands for.
   SPP_EXP_FUN auto RequireFnInstance(
     FunctionPrototypeAst &fn_proto, Scope const &fn_scope, TypeId args_id,
-    ScopeManager &sm, CompilerMetaData &meta, asts::Site at = {}) -> FunctionPrototypeAst*;
+    Opt<packs::GivenPack const&> pack, ScopeManager &sm, CompilerMetaData &meta, asts::Site at = {})
+    -> FunctionPrototypeAst*;
 
   /// The instance of "fn_proto" for the arguments whose identity
-  /// is "args_id", once required ("RequireFnInstance"): the
+  /// is "args_id", and "pack" (read in "scope"), once required ("RequireFnInstance"): the
   /// template itself when they pin nothing, and null when it has
   /// not been required.
   SPP_EXP_FUN auto FindRequiredFnInstance(
-    FunctionPrototypeAst &fn_proto, TypeId args_id) -> FunctionPrototypeAst*;
+    FunctionPrototypeAst &fn_proto, TypeId args_id, Opt<packs::GivenPack const&> pack = Nullopt,
+    Opt<Scope const&> scope = Nullopt) -> FunctionPrototypeAst*;
 
   // Instantiating on read.
 

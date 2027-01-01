@@ -282,7 +282,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
     // A function named as the value stands for the overload the
     // attribute's type asks for.
     fn_values::InstantiateFnValue(
-      arg_ref, attr_ref, sm, meta);
+      *arg->Val, arg_ref, attr_ref, sm, meta);
   }
 
   // Type check the default argument (if it exists).

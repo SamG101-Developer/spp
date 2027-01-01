@@ -11,7 +11,10 @@
 #   - a std type's static and "&self" methods, named through its full path;
 #   - method values held in "let"s;
 #   - a generic owner's static and "&self" methods ("Box[S32]::new"), which
-#     passed the mock's empty constant on, so the call jumped to null.
+#     passed the mock's empty constant on, so the call jumped to null;
+#   - a function over a generic pack, given what the function type lists, in order (open bug 158);
+#   - an overloaded function, which is the overload a direct call makes, with its overloads declared in either order
+#     (open bug 157, where the order chose).
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-fn-values.sh [path/to/spp]
 
@@ -97,6 +100,54 @@ fun main() -> Void {
 }
 SPP
 
+read -r -d '' PACK <<'SPP'
+fun all[..Ts](..xs: Ts) -> Tup[Ts] { ret (..xs) }
+fun after[T: Copy, ..Ts](t: T, ..xs: Ts) -> T {
+    std::mem::ops::drop(xs)..
+    ret t
+}
+fun none[..Ts](..xs: Ts) -> S32 { ret 5 }
+
+fun call_all(f: FunRef[(S32, Str, S32), (S32, Str, S32)]) -> (S32, Str, S32) { ret f(1, Str::from("two"), 3) }
+fun call_after(f: FunRef[(S32, Str, Bool), S32]) -> S32 { ret f(3, Str::from("dropped"), true) }
+fun call_none(f: FunRef[(), S32]) -> S32 { ret f() }
+fun twice_of[T: Copy](x: T, f: FunRef[(T, T), (T, T)]) -> (T, T) { ret f(x, x) }
+
+fun main() -> Void {
+    let (a, b, c) = call_all(all)
+    check(a == 1 and b == "two" and c == 3, "pack of three")
+    check(call_after(after) == 3, "pack after a parameter")
+    check(call_none(none) == 5, "empty pack")
+    check(twice_of(6, all).1 == 6, "pack through a template")
+    let (d, e) = all(7, 8)
+    check(d == 7 and e == 8, "called directly")
+}
+SPP
+
+# Each "gN"'s two overloads, then the program: "1" is the overload a direct call makes, checked beside the value.
+read -r -d '' FIRST <<'SPP'
+fun g1[T: Copy and Mark](a: T) -> S32 { ret 1 }
+fun g2[T: Copy](a: T) -> S32 { ret 1 }
+fun g3(a: S32) -> S32 { ret 1 }
+SPP
+
+read -r -d '' SECOND <<'SPP'
+fun g1[T: Copy](a: T) -> S32 { ret 2 }
+fun g2[..Ts](..a: Ts) -> S32 { ret 2 }
+fun g3[T: Copy](a: T) -> S32 { ret 2 }
+SPP
+
+read -r -d '' OVERLOADS <<'SPP'
+cls Mark { }
+sup S32 ext Mark { }
+
+fun main() -> Void {
+    check(call_s32(g1, 7) == 1 and g1(7) == 1, "narrower constraint")
+    check(call_s32(g2, 7) == 1 and g2(7) == 1, "fixed before variadic")
+    check(call_s32(g3, 7) == 1 and g3(7) == 1, "same type before generic")
+}
+SPP
+
 # Build "name" from COMMON and "program" at "mode", run it, and expect each of
 # the remaining arguments as a line of its output.
 expect_lines() {
@@ -125,6 +176,11 @@ for mode in dev rel; do
         "free" "namespaced" "intrinsic" "static and ref method" "mut method" "value method" "std type methods" \
         "held in lets"
     expect_lines generic "${GENERIC}" "${mode}" "generic owner static method" "generic owner ref method"
+    expect_lines pack "${PACK}" "${mode}" "pack of three" "pack after a parameter" "empty pack" \
+        "pack through a template" "called directly"
+    chosen=("narrower constraint" "fixed before variadic" "same type before generic")
+    expect_lines chosen-first "${OVERLOADS}"$'\n'"${FIRST}"$'\n'"${SECOND}" "${mode}" "${chosen[@]}"
+    expect_lines chosen-last "${OVERLOADS}"$'\n'"${SECOND}"$'\n'"${FIRST}" "${mode}" "${chosen[@]}"
 done
 
 finish

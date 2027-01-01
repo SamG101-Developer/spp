@@ -1143,12 +1143,12 @@ spp::analyse::errors::SppFunctionCallNoValidSignaturesError::SppFunctionCallNoVa
 }
 
 spp::analyse::errors::SppFunctionCallOverloadAmbiguousError::SppFunctionCallOverloadAmbiguousError(
-  Ast const &call, const StrView sigs, const StrView attempted) {
+  const asts::Site use, const StrView what, const StrView sigs, const StrView attempted) {
   AddHeader(52, "Function Call Overload Ambiguous Error");
-  AddErr(call, "Function call introduced here");
+  AddErr(use, INLINE_INFO(what) + " introduced here");
   AddFooter(
-    "The function call is ambiguous between multiple overloads.\n\nAvailable signatures: " + INLINE_NOTE(sigs) +
-    "\n\nAttempted: " + INLINE_NOTE(attempted),
+    "This " + INLINE_NOTE(what) + " is ambiguous between multiple overloads.\n\nAvailable signatures: " +
+    INLINE_NOTE(sigs) + "\n\nAttempted: " + INLINE_NOTE(attempted),
     "Specify types or adjust arguments to resolve the ambiguity.");
 }
 

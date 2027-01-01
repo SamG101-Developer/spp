@@ -1621,6 +1621,7 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   FunctionPrototypeAst &fn_proto,
   Scope const &fn_scope,
   const TypeId args_id,
+  Opt<packs::GivenPack const&> given_pack,
   ScopeManager &sm,
   CompilerMetaData &meta,
   const asts::Site at)
@@ -1630,18 +1631,20 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   // for inference to do, and the substitution itself is the
   // whole of what a call site would reach.
   const auto instance = get<0>(FindOrMakeFnInstance(
-    fn_proto, fn_scope, args_id, Nullopt, sm, meta));
+    fn_proto, fn_scope, args_id, given_pack, sm, meta));
   instance->RequireInstance(sm.Tree().Instances, at);
   return instance;
 }
 
 auto spp::analyse::utils::monomorphization::FindRequiredFnInstance(
   FunctionPrototypeAst &fn_proto,
-  const TypeId args_id)
+  const TypeId args_id,
+  Opt<packs::GivenPack const&> given_pack,
+  Opt<Scope const&> scope)
   -> FunctionPrototypeAst* {
   // Nothing to substitute means the template is the only prototype there is, exactly as
   // "FindOrMakeFnInstance" decides it.
-  const auto id = CallArgsId(fn_proto, args_id, Nullopt, Nullopt);
+  const auto id = CallArgsId(fn_proto, args_id, given_pack, scope);
   if (id == nullptr) { return &fn_proto; }
   auto const *const made = fn_proto.Instances != nullptr ? fn_proto.Instances->Find(id) : nullptr;
   return made != nullptr and made->IsRequired ? made->Proto.get() : nullptr;

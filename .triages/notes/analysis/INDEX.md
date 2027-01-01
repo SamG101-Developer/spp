@@ -43,7 +43,7 @@
 - [Memory state outside flows](memory-state-outside-flows.md) — the memory check of a body (a cmp value is one) uses the flow, and always has one; `DeclareNames` and analysis use MemInfo (state as declared)
 - [Template instances include open ones](template-instances-include-open-ones.md) — Instances holds open instances, so says nothing about use; never gate analysis on use (AnyDynMade removed)
 - [Diverges depends on the stage](diverges-depends-on-stage.md) — a GenOnce's gen diverges under kOnce, at codegen only; never cache Diverges on the AST across stages
-- [A static access's owner stays as written](static-access-owner-as-written.md) — Lhs written, Operand() resolved; ToString prints the resolved one (opaque comp keys are spellings)
+- [A static access's owner stays as written](static-access-owner-as-written.md) — Lhs written, Operand() resolved; ToString prints the resolved one (symbol names show it)
 - [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded in analysis as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
 - [Analysed operands are shared](analysed-operand-is-shared.md) — OperandRefAst: analysis no-op, clones share, To looks through; compare with ==, not Equals
 - [Errors render before leaving a compile](errors-render-before-leaving-compile.md) — lazy what() reads the compile's formatters; SPP_TEARDOWN frees the compile while the error unwinds

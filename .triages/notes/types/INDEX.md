@@ -12,7 +12,7 @@
 - [Generic leak into shared instantiations](generic-leak-shared-instantiations.md) — ancestor sweep gone (H18)
 - [Self type resolution](spp-self-type-resolution.md) — Self is declared in `DeclareNames` (class) or the sup header; ~14 sites can't fold into FqName; FqName drops the convention (#54)
 - [Comp keys fold by intrinsics](comp-key-folds-by-intrinsics.md) — FoldBinaryOp op table; key refuses what the call raises (E90/E91)
-- [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque (spelling + what it names); a closed call is its value from analysis; an object is its type + every attribute
+- [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque (how it is built + what its names mean, not text); a closed call is its value from analysis; an object is its type + every attribute
 - [Aliased constraint scopes, on first read](aliased-constraint-scope-after-sweep.md) — an alias's own LinkedScope is its target's template; generic constraint scopes attach on first read, via TypeRef::Of
 - [Alias params read on demand](alias-params-read-on-demand.md) — an alias is read when first looked up (FindTypeSymbol), linked when first named; no stage does either
 - [Types held back until read](types-held-back-until-read.md) — a type holding a call is stamped, not made, until sup blocks are matched; its declaration puts itself off and is asked for

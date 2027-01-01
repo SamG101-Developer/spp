@@ -7,6 +7,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.type_compare;
+import spp.analyse.utils.type_predicates;
 import spp.asts.class_prototype_ast;
 import spp.asts.convention_ast;
 import spp.asts.generic_parameter_group_ast;
@@ -313,6 +314,16 @@ auto spp::analyse::scopes::Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx
       if (not Unify(g.VariantMembers[i], d.VariantMembers[i], ctx)) { return false; }
     }
     return true;
+  }
+
+  // "()" is keyed as "Tup" itself ("InstanceIdOfArgs"): opposite a tuple pattern its pack is the empty list, not the
+  // template's own parameter.
+  if (g.Kind == sc::TypeKey::Tag::Symbol and d.Kind == sc::TypeKey::Tag::Inst
+    and utils::type_predicates::IsTypeTuple(sc::TypeRef::Of(sc::BareOf(given), ctx.Given), ctx.Given)) {
+    return genex::all_of(sc::ArgsOf(d.Args), [&ctx](sc::TypeIdArg const &arg) {
+      return sc::IsPackTypeId(arg.TypeVal)
+        and UnifyList(spp::Vec<sc::TypeId>(), sc::HeaderOf(arg.TypeVal).PackElements, ctx);
+    });
   }
   return UnifyArgs(g, d, *d_sym, ctx);
 }

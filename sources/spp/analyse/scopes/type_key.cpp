@@ -155,6 +155,17 @@ auto spp::analyse::scopes::StableCompareNodes(
   if (&lhs == &rhs) { return Ordering::equal; }
   if (const auto c = lhs.Kind <=> rhs.Kind; std::is_neq(c)) { return c; }
   if (const auto c = lhs.Text <=> rhs.Text; std::is_neq(c)) { return c; }
+  for (auto i = 0uz; i < lhs.Words.size() and i < rhs.Words.size(); ++i) {
+    if (lhs.Words[i] == rhs.Words[i]) { continue; }
+
+    // Text by its spelling: its id is the order it was first seen.
+    using Mark = CompKey::Mark;
+    const auto mark = CompKey::MarkOf(lhs.Words[i]);
+    const auto is_text = mark == Mark::Name or mark == Mark::Symbol or mark == Mark::Unresolved;
+    if (not is_text or CompKey::MarkOf(rhs.Words[i]) != mark) { return lhs.Words[i] <=> rhs.Words[i]; }
+    return TextOfWord(PayloadOf(lhs.Words[i])) <=> TextOfWord(PayloadOf(rhs.Words[i]));
+  }
+  if (const auto c = lhs.Words.size() <=> rhs.Words.size(); std::is_neq(c)) { return c; }
   if (const auto c = lhs.ParamId <=> rhs.ParamId; std::is_neq(c)) { return c; }
   if (lhs.Type != rhs.Type) {
     if (const auto c = StableCompareIds(TypeIdOfWord(lhs.Type), TypeIdOfWord(rhs.Type)); std::is_neq(c)) { return c; }

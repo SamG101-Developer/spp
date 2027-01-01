@@ -1,7 +1,7 @@
 ---
 name: narrower-overload-wins
 description: IsWithin (pattern + constraints, type and comp) orders overloads and every member an instance reaches through several blocks; narrowest wins, none narrowest is an error at the instance
-updated: 2026-12-22
+updated: 2027-01-01
 ---
 
 Since 2026-11-27 overloads and `sup` blocks that differ only by their constraints or block pattern are told apart by
@@ -20,7 +20,7 @@ on the templates (`Scope::NonGnScope`, `Template`):
 How each place uses it:
 - **Declaration conflict, E23** (`CheckForConflictingOverload`): the same signature conflicts only when each is
   within the other. `f[T: A](a: T)` beside `f[T: B](a: T)`, or `f[T]` beside `f[T: A]`, is allowed.
-- **Call, E52** (`SelectBestRanked`): when argument ranks and arity looseness tie, the strictly narrower candidate
+- **Call or function value, E52** (`BestRanked`): when argument ranks and arity looseness tie, the strictly narrower candidate
   wins.
 - **Members an instance reaches through several of its blocks at one level** (`sup_attachment::SettleMemberClashes`,
   run once all of an instance's blocks are attached). One rule covers every kind: an `ext` of one super class, a
