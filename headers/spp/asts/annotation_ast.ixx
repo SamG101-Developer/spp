@@ -42,7 +42,8 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// Which builtin annotation this is ("kNone" for a custom one), resolved from
-  /// the function it names once every name is declared ("ApplyBuiltin").
+  /// the function it names once every name is declared ("ApplyBuiltin"); a
+  /// "!cfg" or "!extends" sooner, by how it is written ("cfg::ApplyCfg").
   analyse::utils::annotation_utils::BuiltinAnnotation Builtin{};
 
   AnnotationAst(

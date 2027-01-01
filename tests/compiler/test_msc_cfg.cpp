@@ -204,9 +204,35 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   sup A { }
 )");
 
-// Open bug 164: the prelude's own "!cfg" lines find this function, and are refused (E141).
+// A module's own "cfg" is no "!cfg", and the prelude's own "!cfg" line does not find it.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCfg,
-  DISABLED_test_valid_function_named_cfg, R"(
+  test_valid_function_named_cfg, R"(
   fun cfg() -> U32 { ret 1_u32 }
+)");
+
+// An annotation of one's own named "cfg" leaves nothing out of a build, by its path or its bare name.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCfg,
+  test_valid_own_cfg_is_not_the_builtin, R"(
+  !annotation(target=Annotation::function)
+  cmp fun cfg(mode: &StrView = "", level: U32 = 0_u32) -> Void { }
+
+  !main::cfg(mode="!dev|rel") fun a() -> Void { }
+  !cfg(mode="!dev|rel") fun b() -> Void { }
+  !cfg(level=3_u32) fun c() -> Void { }
+  fun f() -> Void {
+    a()
+    b()
+    c()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCfg,
+  test_invalid_builtin_cfg_beside_own,
+  SppIdentifierUnknownError, R"(
+  fun cfg() -> U32 { ret 1_u32 }
+  !std::annotations::cfg(mode="!dev|rel") fun a() -> Void { }
+  fun f() -> Void { a() }
 )");

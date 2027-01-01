@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.annotation_utils;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
@@ -54,21 +55,11 @@ use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
-  /// Whether an annotation is "!extends", by the name it is written with: it is
-  /// acted on in pre-processing, before any name resolves (as "!cfg" is).
-  static auto IsExtends(AnnotationAst const &annotation) -> bool;
-
   /// The empty "sup [params] Cls[params] ext Super { }" block an "!extends"
   /// argument stands for, written where the argument is, so its errors point
   /// at it. The class's parameters keep their constraints, not defaults.
   static auto MakeExtendsSup(
     ClassPrototypeAst const &cls, GenericArgumentAst const &arg) -> Unique<SupPrototypeExtensionAst>;
-}
-
-auto spp::asts::IsExtends(AnnotationAst const &annotation) -> bool {
-  // The bare name, as the prelude imports it, or a qualified one.
-  const auto name = annotation.Name->ToString();
-  return name == "extends" or name.ends_with("::extends");
 }
 
 auto spp::asts::MakeExtendsSup(
@@ -141,7 +132,7 @@ auto spp::asts::ClassPrototypeAst::PreProcess(
   // class, and checked as one written by hand would be. Any other argument is
   // left for the annotation's own analysis to reject.
   for (auto const &a : Annotations) {
-    if (not IsExtends(*a)) { continue; }
+    if (a->Builtin != analyse::utils::annotation_utils::BuiltinAnnotation::kExtends) { continue; }
     auto &ctx_members = AstMembers(*ctx);
     auto at = std::next(genex::find_if(ctx_members, [this](auto const &x) { return x.get() == this; }));
     for (auto const &arg : a->GnArgGroup->Args) {

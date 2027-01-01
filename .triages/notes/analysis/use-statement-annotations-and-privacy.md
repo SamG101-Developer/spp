@@ -1,7 +1,7 @@
 ---
 name: use-statement-annotations-and-privacy
 description: "A use moves its annotations onto its generated type/cmp but stays their _Ctx; only !cfg is allowed; imports are module-private, checked at once"
-updated: 2026-12-30
+updated: 2027-01-01
 ---
 
 A `use` is converted in `DeclareNames` into a generated `TypeStatementAst` (`use_statement_ast.cpp`) or, for a value,
@@ -9,7 +9,7 @@ A `use` is converted in `DeclareNames` into a generated `TypeStatementAst` (`use
 their `_Ctx` (set in the use's pre-processing; the conversion's pre-processing never runs), so `_CheckTarget`'s rules, which test
 for a `TypeStatementAst`/`CmpStatementAst` context, never matched them: any annotation was accepted silently, and
 `_ApplyVisibility` did nothing (a `use` is no `VisibilityAst`). `AnnotationAst::Analyse` now raises
-E141 for any annotation but `!cfg` on a `use`; the prelude's `!cfg(...) use std::number::F128` needs `!cfg`.
+E141 for any annotation but `!cfg` on a `use`; the prelude's `!std::annotations::cfg(...) use std::number::F128` needs `!cfg`.
 
 What a `use` brings in is private to its module whatever its annotations: `IsModuleMemberVisibleImpl` returns
 same-module for `IsImport()` symbols, and `RaiseIfNotVisible` raises E140 naming the defining path. `TypeIdentifierAst::_CheckAccess`

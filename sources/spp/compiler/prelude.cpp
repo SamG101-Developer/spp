@@ -13,7 +13,8 @@ import std;
 // Defined here, not inline in the interface: MSVC emits no definition
 // for an exported inline variable with a dynamic initialiser.
 // "F128" is compiled only where SPP-STL declares it (its "!cfg" in
-// "std/number.spp", float-upgrade L1): the two conditions must match.
+// "std/number.spp", float-upgrade L1): the two conditions must match. It names
+// "cfg" in full, as a module this is copied into may have a "cfg" of its own.
 const spp::Str spp::compiler::kPrelude = R"(
 use std::annotations::annotation
 use std::annotations::public
@@ -54,7 +55,7 @@ use std::number::F8
 use std::number::F16
 use std::number::F32
 use std::number::F64
-!cfg(os="linux", pointer_width="64") use std::number::F128
+!std::annotations::cfg(os="linux", pointer_width="64") use std::number::F128
 use std::void::Void
 use std::option::Opt
 use std::option::None
