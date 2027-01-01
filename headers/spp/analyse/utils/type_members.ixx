@@ -165,22 +165,10 @@ namespace spp::analyse::utils::type_members {
     scopes::TypeId cls, Scope const &cls_scope, Vec<std::uint64_t> const &free, scopes::TypeId wanted,
     Scope const &wanted_scope, bool check_variant, bool check_constraints) -> bool;
 
-  /// How many pointers a value of the type "ref" is: 2 for the
-  /// "Fun*" family (and a "$" mock of one), a { fn_ptr, env_ptr }
-  /// pair; 1 for "Gen"/"GenOnce", the bare "llvm.coro.begin"
-  /// handle; 0 for anything else. The one place this is decided:
-  /// lowering such a type ("RegisterLlvmTypeInfo") and the fields
-  /// a class superimposing one gets prepended
-  /// ("GetSuperimposedFatPointerFieldCount") both read it.
-  SPP_EXP_FUN auto FatPointerWidthOf(
-    TypeRef const &ref, Scope const &scope) -> std::size_t;
-
-  /// Get the number of synthetic fat-pointer fields on this
-  /// type: those of the first "Fun*"/"Gen*" type it superimposes
-  /// ("FatPointerWidthOf"), prepended ahead of its own declared
-  /// fields. The fat pointer fields are always at the start of
-  /// the types for simplicity.
-  SPP_EXP_FUN auto GetSuperimposedFatPointerFieldCount(
+  /// How many generator handles a value of this type starts with: 1
+  /// for a class superimposing "Gen"/"GenOnce" ("Iterator[T]" over
+  /// "Gen[T]"), ahead of its own attributes, else 0.
+  SPP_EXP_FUN auto GenHandleCountOf(
     TypeSymbol const &type_sym) -> std::size_t;
 
   /// The first type a value of @p ref holds by value (itself

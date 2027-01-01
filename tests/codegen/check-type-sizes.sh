@@ -116,7 +116,7 @@ variant 32 8
 outer 32 8
 gen 8 8
 gen and a field 16 8
-fun and a field 24 8
+fun and a field 8 8
 cmp 24 8
 beside 56
 beside 56

@@ -468,3 +468,115 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cls C[T, cmp n: U32] { a: T }
   sup C[U32, n()] { }
 )");
+
+// A method over its block's pack is overridden by one with a parameter for each type the super class binds the pack to,
+// named as it likes (E62 until 2027-01-01).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverrides,
+  test_valid_override_of_a_pack_by_its_parameters, R"(
+  cls Call[Args, Out] { }
+  sup [Out, ..Ts] Call[Tup[Ts], Out] {
+    !abstract_method
+    !public
+    fun call(&self, ..args: Ts) -> Out { }
+  }
+
+  cls A { }
+  sup A ext Call[(S32, Bool), U8] {
+    fun call(&self, x: S32, y: Bool) -> U8 { ret 1_u8 }
+  }
+
+  cls B { }
+  sup B ext Call[(), U8] {
+    fun call(&self) -> U8 { ret 1_u8 }
+  }
+
+  fun f() -> U8 {
+    let a = A()
+    let b = B()
+    ret a.call(1_s32, true) + b.call()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverrides,
+  test_invalid_override_of_a_pack_by_another_type,
+  SppSuperimpositionExtensionMethodInvalidError, R"(
+  cls Call[Args, Out] { }
+  sup [Out, ..Ts] Call[Tup[Ts], Out] {
+    !abstract_method
+    !public
+    fun call(&self, ..args: Ts) -> Out { }
+  }
+
+  cls A { }
+  sup A ext Call[(S32,), U8] {
+    fun call(&self, x: Bool) -> U8 { ret 1_u8 }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverrides,
+  test_invalid_override_of_a_pack_by_fewer_parameters,
+  SppSuperimpositionExtensionMethodInvalidError, R"(
+  cls Call[Args, Out] { }
+  sup [Out, ..Ts] Call[Tup[Ts], Out] {
+    !abstract_method
+    !public
+    fun call(&self, ..args: Ts) -> Out { }
+  }
+
+  cls A { }
+  sup A ext Call[(S32, S32), U8] {
+    fun call(&self, x: S32) -> U8 { ret 1_u8 }
+  }
+)");
+
+// A pack of one type is of any length, so no one parameter overrides it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverrides,
+  test_invalid_override_of_a_pack_of_one_type_by_a_parameter,
+  SppSuperimpositionExtensionMethodInvalidError, R"(
+  cls A { }
+  sup A {
+    !virtual_method
+    !public
+    fun f(&self, ..xs: S32) -> Void { }
+  }
+
+  cls B { }
+  sup B ext A {
+    fun f(&self, xs: S32) -> Void { }
+  }
+)");
+
+// A block whose super class is over its own pack binds it, so the type is that super class with its own list (E78 until
+// 2027-01-01, as the super class was left "Take[Tup[Ts], Out]").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverrides,
+  test_valid_super_class_over_the_blocks_pack_meets_a_constraint, R"(
+  cls Call[Args, Out] { }
+  sup [Out, ..Ts] Call[Tup[Ts], Out] {
+    !abstract_method
+    !public
+    fun call(&self, ..args: Ts) -> Out { }
+  }
+
+  cls Take[Args, Out] { }
+  sup [Out, ..Ts] Take[Tup[Ts], Out] {
+    !abstract_method
+    !public
+    fun take(&self, ..args: Ts) -> Out { }
+  }
+  sup [Out, ..Ts] Call[Tup[Ts], Out] ext Take[Tup[Ts], Out] {
+    fun take(&self, ..args: Ts) -> Out { ret self.call(..args) }
+  }
+
+  cls A { }
+  sup A ext Call[(S32, Bool), U8] {
+    fun call(&self, x: S32, y: Bool) -> U8 { ret 1_u8 }
+  }
+
+  fun g[U, F: Take[(S32, Bool), U]](f: F) -> U { ret f.take(1_s32, true) }
+  fun h() -> U8 { ret g(A()) }
+)");

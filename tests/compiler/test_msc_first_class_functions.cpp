@@ -181,10 +181,9 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// A user callable receives its arguments as one tuple ("args"), which cannot hold a borrow (E2), so one taking "&mut S32"
-// is refused at "call_mut". Until 2026-12-01 the "(&mut S32,)" spelling slipped past the check, and the call was emitted
-// with the element loaded where its address was wanted: an invalid module. A callable taking borrows needs its
-// arguments as parameters, not a tuple.
+// A parameter that is a tuple of borrows is refused (E2), in a functor's method as anywhere: its arguments are its
+// parameters ("call_mut(&mut self, x: &mut S32)"). Until 2026-12-01 the "(&mut S32,)" spelling slipped past the check,
+// and the call was emitted with the element loaded where its address was wanted: an invalid module.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestFirstClassFunctions,
   test_invalid_user_callable_taking_a_tuple_of_borrows,

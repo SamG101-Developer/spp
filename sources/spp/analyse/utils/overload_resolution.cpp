@@ -187,8 +187,16 @@ namespace spp::analyse::utils::overload_resolution {
   /// retrieve all the overload candidates that could match
   /// the call (by symbol name, no argument checks yet).
   static auto RetrieveAllOverloads(
-    CallSite const &site, ScopeManager &sm,
+    CallSite &site, ScopeManager &sm,
     CompilerMetaData &meta) -> OverloadCandidates;
+
+  /// What a call gives a pack has no borrows, as none binds a generic. A
+  /// pack the receiver binds already can have them: "Ts" of a
+  /// "FunMut[(&Str,), R]" is "&Str", which each element given is then.
+  static auto KeepBoundPackBorrows(
+    FunctionParameterVariadicAst const &param, Scope const &fn_scope,
+    generic_inference::GenericSolver const &solver, packs::GivenPack &given,
+    ScopeManager const &sm) -> void;
 
   /// The generics of a "sup" block that a candidate was written
   /// in, bound by matching the block's pattern against the type
@@ -587,8 +595,8 @@ auto spp::analyse::utils::overload_resolution::InjectReceiver(
   // If a mapped forwarding method has been created, then
   // this is what becomes the "receiver", as the method is
   // on that target type (the View for example). Only
-  // "IsMethod" calls reach here, so the site has both.
-  const auto fwd_receiver = site.MemberAccess->GetFwdReceiver(meta);
+  // "IsMethod" calls reach here, so the site has a receiver.
+  const auto fwd_receiver = site.MemberAccess != nullptr ? site.MemberAccess->GetFwdReceiver(meta) : nullptr;
   const auto self_expr = fwd_receiver != nullptr
     ? fwd_receiver
     : site.Receiver;
@@ -670,7 +678,7 @@ auto spp::analyse::utils::overload_resolution::IndirectPrototypeOf(
 }
 
 auto spp::analyse::utils::overload_resolution::RetrieveAllOverloads(
-  CallSite const &site, ScopeManager &sm,
+  CallSite &site, ScopeManager &sm,
   CompilerMetaData &meta) -> OverloadCandidates {
   // For named functions (ie non-closures), get all the
   // function overload implementation scopes. Empty list
@@ -692,6 +700,20 @@ auto spp::analyse::utils::overload_resolution::RetrieveAllOverloads(
   // through its function type (a closure, a "Fun*" field
   // or parameter, a constrained generic).
   auto indirect = fn_values::IndirectFnTypeOf(*site.Written, sm, meta);
+
+  // A class extending a function type is no such value: it has the
+  // method itself, so calling it is calling that on it.
+  if (indirect != nullptr and fn_values::IsFunctor(site.Written->InferTypeRef(sm, meta), *sm.CurrentScope)) {
+    site.OwnerType = site.Written->InferType(sm, meta);
+    site.OwnerScope = sm.CurrentScope->FindTypeSymbol(FromPtr(site.OwnerType.get()))->LinkedScope;
+    site.FnName = MakeShared<IdentifierAst>(
+      site.Written->PosStart(), fn_values::CallMethodOf(fn_values::CallConvOf(*indirect, *sm.CurrentScope)));
+    site.CalledOn = site.OwnerType.get();
+    site.MemberAccess = nullptr;
+    site.Receiver = site.Written;
+    return OverloadCandidates{nullptr, GetAllFnScopes(*site.FnName, FromPtr(site.OwnerScope), sm, meta)};
+  }
+
   if (const auto proto = indirect != nullptr ? IndirectPrototypeOf(*indirect, *sm.CurrentScope) : nullptr;
     proto != nullptr) {
     all_overloads.emplace_back(overload_resolution::FnOverload{.FnScope = sm.CurrentScope, .Proto = proto});
@@ -1396,6 +1418,22 @@ auto spp::analyse::utils::overload_resolution::ManageMatchedOverloads(
   }
 }
 
+auto spp::analyse::utils::overload_resolution::KeepBoundPackBorrows(
+  FunctionParameterVariadicAst const &param, Scope const &fn_scope,
+  generic_inference::GenericSolver const &solver, packs::GivenPack &given, ScopeManager const &sm) -> void {
+  const auto bindings = param.OverTypePack and not given.Open ? solver.KnownBindings() : Nullopt;
+  const auto pack = bindings.has_value()
+    ? SubstituteTypeId(fn_scope.TypeIdOf(*param.Type.Get()), *bindings)
+    : nullptr;
+  if (pack == nullptr or not scopes::IsPackTypeId(pack)) { return; }
+  const auto elems = scopes::HeaderOf(pack).PackElements;
+  if (elems.size() != given.Elems.size()) { return; }
+  for (auto i = 0uz; i < elems.size(); ++i) {
+    if (scopes::HeaderOf(elems[i]).Conv == 0) { continue; }
+    if (auto spelled = sm.CurrentScope->TypeAstOf(elems[i]); spelled != nullptr) { given.Elems[i] = std::move(spelled); }
+  }
+}
+
 auto spp::analyse::utils::overload_resolution::CheckCandidate(
   PostfixExpressionOperatorFunctionCallAst const &fn_call,
   FnOverload &candidate, CallSite const &site, const bool is_indirect,
@@ -1482,6 +1520,7 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
         copy->ClearPartsSourceWritten();
         given_pack->Elems.emplace_back(std::move(copy));
       }
+      KeepBoundPackBorrows(*variadic_param, *fn_scope, solver, *given_pack, sm);
     }
   }
 

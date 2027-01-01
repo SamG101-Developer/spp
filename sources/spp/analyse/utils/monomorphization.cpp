@@ -506,7 +506,7 @@ auto spp::analyse::utils::monomorphization::ExpandClosedPack(
     auto name = MakeShared<IdentifierAst>(pack_name->PosStart(), packs::PackElementNameId(*pack_name, i));
     auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
     auto param = MakeUnique<FunctionParameterRequiredAst>(
-      std::move(var), element->WithConvention(AstClone(conv)));
+      std::move(var), conv != nullptr ? element->WithConvention(AstClone(conv)) : AstCloneShared(element));
     param->Analyse(ptm, meta);
     pack->Pack->Elements.emplace_back(std::move(name));
     elements.emplace_back(std::move(param));

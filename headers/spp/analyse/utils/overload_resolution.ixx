@@ -170,12 +170,13 @@ namespace spp::analyse::utils::overload_resolution {
 
     /// For a method called on a value ("obj.method()"), its member
     /// access (".method") and the value it is called on ("obj", the
-    /// receiver); nullptr for every other call.
+    /// receiver); nullptr for every other call. A functor ("f(x)",
+    /// which is "f.call_ref(x)") is a receiver with no access written.
     PostfixExpressionOperatorRuntimeMemberAccessAst const *MemberAccess = nullptr;
     ExpressionAst *Receiver = nullptr;
 
     /// Whether it is a method called on a value ("obj.method()").
-    SPP_ATTR_NODISCARD auto IsMethod() const -> bool { return MemberAccess != nullptr; }
+    SPP_ATTR_NODISCARD auto IsMethod() const -> bool { return Receiver != nullptr; }
   };
 
   /// The overloads a call could resolve to: the named function's,

@@ -203,6 +203,11 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
   /// "PassedOverload::HasReceiver".
   bool HasReceiver = false;
 
+  /// What a functor's method returns, where the constraint it is called
+  /// through promises a wider type, which is then the call's ("Type"):
+  /// "F: FunRef[(T,), Opt[U]]" given one returning "Some[U]".
+  TypeRef Returned;
+
   /// Set for a value called through its function type.
   Opt<IndirectCall> Indirect = Nullopt;
 

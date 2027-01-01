@@ -18,6 +18,7 @@ import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.ast;
 import spp.asts.class_prototype_ast;
+import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
@@ -31,6 +32,7 @@ import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.utils.ptr;
 import spp.utils.types;
@@ -46,6 +48,7 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstAs);
 use_alias(spp::asts, AstBody);
+use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts, IdentifierAst);
@@ -316,6 +319,36 @@ auto spp::analyse::utils::fn_values::FindFnValue(
   const auto args_id = scopes::ArgsIdOfBindings(matches[0].Bindings, *sm.CurrentScope);
   if (args_id == nullptr) { return matches[0].Proto; }
   return monomorphization::FindRequiredFnInstance(*matches[0].Proto, args_id, PackOf(matches[0]), *sm.CurrentScope);
+}
+
+auto spp::analyse::utils::fn_values::IsFunctor(
+  TypeRef const &type, Scope const &scope) -> bool {
+  // A parameter not bound yet has no class, so is called through its
+  // constraint.
+  if (type.Symbol == nullptr) { return false; }
+  auto const &sym = *type.Symbol->AsBound();
+  if (sym.Kind != TypeKind::Cls or sym.LinkedScope == nullptr or sym.IsMock()) { return false; }
+  return not type_predicates::IsTypeFunction(TypeRef::ForKindCheck(sym, scope), scope)
+    and marker_sups::FindFnSup(*sym.FqName(), scope).Symbol != nullptr;
+}
+
+auto spp::analyse::utils::fn_values::CallConvOf(
+  TypeAst const &fn_type, Scope const &scope) -> ConventionTag {
+  using asts::generate::common_types_precompiled::FUN_MUT;
+  using asts::generate::common_types_precompiled::FUN_REF;
+  const auto head = TypeRef::ForKindCheck(fn_type, scope);
+  if (head.KindSymbol() == nullptr) { return ConventionTag::MOV; }
+  if (head.IsA(*FUN_MUT, scope)) { return ConventionTag::MUT; }
+  return head.IsA(*FUN_REF, scope) ? ConventionTag::REF : ConventionTag::MOV;
+}
+
+auto spp::analyse::utils::fn_values::CallMethodOf(
+  const ConventionTag conv) -> Str {
+  switch (conv) {
+    case ConventionTag::REF: { return "call_ref"; }
+    case ConventionTag::MUT: { return "call_mut"; }
+    default: { return "call_mov"; }
+  }
 }
 
 /// [CHECKED]

@@ -441,16 +441,11 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
       | genex::to<Vec>();
   }
 
-  // A class that superimposes one of the "Fun*"/"Gen*" family (eg
-  // "Iterator[T]" over "Gen[T]") shares its exact runtime shape too.
-  // The fat pointer's fields go ahead of whatever fields this class
-  // declares of its own.
-  const auto fat_pointer_field_count = type_members::GetSuperimposedFatPointerFieldCount(type_sym);
-  if (fat_pointer_field_count > 0) {
-    const auto ptr_ty = llvm::PointerType::get(*ctx.Context, 0);
-    auto prefixed = Vec<llvm::Type*>(fat_pointer_field_count, ptr_ty);
-    prefixed.append_range(types);
-    types = std::move(prefixed);
+  // A class that superimposes a generator (eg "Iterator[T]" over
+  // "Gen[T]") is one at runtime, so its handle goes ahead of whatever
+  // fields this class declares of its own.
+  if (type_members::GenHandleCountOf(type_sym) > 0) {
+    types.insert(types.begin(), llvm::PointerType::get(*ctx.Context, 0));
   }
 
   // An "!ffi" class is laid out as C lays out its struct, so every

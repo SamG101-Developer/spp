@@ -110,8 +110,12 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::CaptureCallee(
   if (auto const *const name = call.Lhs->To<IdentifierAst>(); name != nullptr) {
     auto const *const sym = scope.FindVarSymbol(FromPtr(name));
     if (sym == nullptr or sym->ScopeDefinedIn == scope.GetParentModule()) { return; }
+    // A functor is captured as its method takes "self".
     const auto callee = typed.IndirectCallee(meta);
-    const auto tag = callee.has_value() ? callee->second : ConventionTag::MOV;
+    auto const *const proto = typed.HasReceiver(meta) ? typed.ResolvedProto(meta) : nullptr;
+    const auto tag = callee.has_value() ? callee->second
+      : proto != nullptr and proto->FnParamGroup->GetSelfParam()->Conv != nullptr
+      ? proto->FnParamGroup->GetSelfParam()->Conv->Tag() : ConventionTag::MOV;
     auto conv = Unique<ConventionAst>();
     if (tag == ConventionTag::MUT) { conv = MakeUnique<ConventionMutAst>(nullptr, nullptr); }
     if (tag == ConventionTag::REF) { conv = MakeUnique<ConventionRefAst>(nullptr); }

@@ -271,7 +271,7 @@ SHAPES: dict[str, list[Type]] = {
 }
 
 # The pointers a superimposed type puts ahead of a class's own fields.
-KINDS = {"plain": 0, "generic": 0, "comp_generic": 0, "inherits": 0, "gen": 1, "fun": 2}
+KINDS = {"plain": 0, "generic": 0, "comp_generic": 0, "inherits": 0, "gen": 1, "fun": 0}
 
 
 @dataclass
@@ -658,15 +658,7 @@ class Known:
 
 # The first that covers a case is its bug. One that now does what it should fails the check, so an entry goes with the
 # fix.
-OWNED = tuple(shape for shape, parts in SHAPES.items() if any(map(owns, parts)))
-KNOWN = [
-    # A class extending a "Fun*" type is called and dropped as a closure, through pointers nothing sets
-    # (.triages/notes/language/user-callables-extend-closure-types.md).
-    Known("user callables", kinds=("fun",), ops=("call",)),
-    Known("user callables", shapes=OWNED, kinds=("fun",), ops=tuple(OPS.keys() - {"size", "take_field"})),
-    # Right with its only owned field taken, as nothing is then left to drop.
-    Known("user callables", shapes=("owned",), kinds=("fun",), ops=("take_field",)),
-]
+KNOWN: list[Known] = []
 
 
 def known_bug(abi: str, shape: str, kind: str, op: str) -> str | None:
@@ -741,7 +733,7 @@ def declared(c: Case) -> list[str]:
     if c.kind == "gen":
         out.append(f"sup C{n} ext Gen[S32] {{ }}")
     if c.kind == "fun":
-        call = f'fun call_mov(self, args: (S32,)) -> Void {{ println("called {{}}", args.0)\nsee{n}(&self) }}'
+        call = f'fun call_mov(self, x: S32) -> Void {{ println("called {{}}", x)\nsee{n}(&self) }}'
         out.append(f"sup C{n} ext FunMov[(S32,), Void] {{\n{call}\n}}")
     if not c.owns:
         bound_to = {"generic": "[T: Copy] "}.get(c.kind)

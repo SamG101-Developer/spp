@@ -495,11 +495,9 @@ auto spp::analyse::utils::type_members::GetFieldIndexInType(
   TypeSymbol const &type_sym,
   IdentifierAst const &field_name)
   -> std::size_t {
-  // A class superimposing "Gen"/"GenOnce"/a "FunXXX" gets
-  // that interface's fat-pointer fields prepended ahead of
-  // its own declared attributes, so an attribute's declared
-  // index has to be shifted past them.
-  const auto base = GetSuperimposedFatPointerFieldCount(type_sym);
+  // A class superimposing a generator has its handle ahead of
+  // its own attributes.
+  const auto base = GenHandleCountOf(type_sym);
 
   // The first attribute so named; past the last when none is (a name access to a shared one is ambiguous, so
   // the first is the one).
@@ -624,27 +622,14 @@ auto spp::analyse::utils::type_members::UnifySuperClsFreeGns(
   return not fixed_rebound;
 }
 
-auto spp::analyse::utils::type_members::FatPointerWidthOf(
-  TypeRef const &ref, Scope const &scope)
-  -> std::size_t {
-  // "Gen"/"GenOnce" lower to a single opaque llvm coroutine handle
-  // (the "llvm.coro.begin" result) rather than a true 2-pointer fat
-  // pointer - only the "FunXXX" family is a { fn_ptr, env_ptr } pair.
-  if (type_predicates::IsTypeGenerator(ref, scope)) { return 1uz; }
-  if (type_predicates::IsTypeFunction(ref, scope)) { return 2uz; }
-  return 0uz;
-}
-
-auto spp::analyse::utils::type_members::GetSuperimposedFatPointerFieldCount(
+auto spp::analyse::utils::type_members::GenHandleCountOf(
   TypeSymbol const &type_sym)
   -> std::size_t {
-  // The first "Fun*"/"Gen*" type superimposed decides it.
   if (type_sym.LinkedScope == nullptr) { return 0uz; }
   auto const &scope = *type_sym.LinkedScope;
-  for (auto const &sup : SuperClsRefs(TypeRef::ForKindCheck(type_sym, scope), scope)) {
-    if (const auto width = FatPointerWidthOf(sup, scope); width > 0) { return width; }
-  }
-  return 0uz;
+  return genex::any_of(SuperClsRefs(TypeRef::ForKindCheck(type_sym, scope), scope), [&](auto const &sup) {
+    return type_predicates::IsTypeGenerator(sup, scope);
+  }) ? 1uz : 0uz;
 }
 
 auto spp::analyse::utils::type_members::FindHeldByValue(

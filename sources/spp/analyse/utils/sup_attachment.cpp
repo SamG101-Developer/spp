@@ -184,7 +184,7 @@ namespace spp::analyse::utils::sup_attachment {
   /// What a block's match bound, kept to the block's own generics: its pattern can name others' parameters too
   /// ("sup [T] Vec[T]" matched against "Vec[Box[U]]", "U" a parameter of the type's own scope). A block over a pack
   /// ("sup [..Items] Tup[Items]") is attached with its pack unbound, whatever the match bound it to: the block stands
-  /// for every element set at once.
+  /// for every element set at once. One whose super class names the pack keeps it, as its super class is each set's own.
   static auto OwnBindings(
     Scope const &block, GenericSubst const &bindings) -> GenericSubst;
 
@@ -589,7 +589,15 @@ auto spp::analyse::utils::sup_attachment::OwnBindings(
   auto const *const params = sup_blocks::GnParamsOf(block);
   if (params == nullptr) { return {}; }
   auto out = BindingsFor(bindings, *params);
-  if (auto const *const pack = params->GetVariadicParam(); pack != nullptr) { out.Erase(pack->ParamId()); }
+  auto const *const pack = params->GetVariadicParam();
+  if (pack == nullptr) { return out; }
+
+  // A block over a pack stands for every list at once, unless its super
+  // class is over the pack too ("sup [Out, ..Ts] FunRef[Tup[Ts], Out] ext
+  // FunMut[Tup[Ts], Out]"): each list then has its own.
+  auto const *const ext = AstAs<SupPrototypeExtensionAst>(block.AstNode);
+  const auto super_id = ext != nullptr ? block.TypeIdOf(*ext->SuperCls) : nullptr;
+  if (super_id == nullptr or not scopes::ParamsNamedBy(super_id).Has(pack->ParamId())) { out.Erase(pack->ParamId()); }
   return out;
 }
 

@@ -216,13 +216,13 @@ auto spp::codegen::LayoutOf(
       return AggregateLayout(Vec{IntLayout(kVariantTagBits), Layout{.Size = payload_size, .Align = payload_elem.Align}});
     }
 
-    // The fields of a class, in the order its own convention puts them in: the pointers of a superimposed
-    // "Fun*"/"Gen*" type, then its attributes ("ClassPrototypeAst::FillLlvmLayout").
+    // The fields of a class, in the order its own convention puts them in: the handle of a superimposed
+    // generator, then its attributes ("ClassPrototypeAst::FillLlvmLayout").
     case TypeShape::Struct: {
       auto const &sym = *ref.Symbol->AsBound();
       analyse::utils::type_members::QueryHoldsNoSelf(sym, sm);
       auto fields = Vec<Layout>(
-        analyse::utils::type_members::GetSuperimposedFatPointerFieldCount(sym), PtrLayout());
+        analyse::utils::type_members::GenHandleCountOf(sym), PtrLayout());
       for (auto const &attr : analyse::utils::type_members::GetAllAttrs(sym)) {
         fields.emplace_back(LayoutOf(sm, spp::get<1>(attr)));
       }

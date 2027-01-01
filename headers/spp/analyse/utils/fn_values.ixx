@@ -13,6 +13,7 @@ import std;
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::asts, enum class ConventionTag);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct IdentifierAst);
@@ -84,6 +85,22 @@ namespace spp::analyse::utils::fn_values {
   SPP_EXP_FUN auto FindFnValue(
     TypeRef const &value, TypeRef const &target,
     ScopeManager const &sm) -> FunctionPrototypeAst*;
+
+  /// Whether a type is a functor: a class of its own extending a
+  /// function type, called by the method it has from it. A closure, a
+  /// named function and a "Fun*" value are not.
+  SPP_EXP_FUN auto IsFunctor(
+    TypeRef const &type, Scope const &scope) -> bool;
+
+  /// How a call through a function type holds what is called: a
+  /// "FunRef" borrowed, a "FunMut" borrowed mutably, a "FunMov" taken.
+  SPP_EXP_FUN auto CallConvOf(
+    TypeAst const &fn_type, Scope const &scope) -> ConventionTag;
+
+  /// The method of a functor called that way: "call_ref", "call_mut"
+  /// or "call_mov".
+  SPP_EXP_FUN auto CallMethodOf(
+    ConventionTag conv) -> Str;
 
   /// The function type an expression is called indirectly
   /// through: the "Fun*" its type is or superimposes, or the

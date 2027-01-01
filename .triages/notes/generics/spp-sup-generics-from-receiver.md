@@ -1,13 +1,15 @@
 ---
 name: spp-sup-generics-from-receiver
 description: "Blanket \"sup [T] T\" and pack sup generics stay unbound at attach; a call binds them off its receiver (ReceiverGns, UnifyInHierarchy), then the block's own (BoundGnsOf)"
-updated: 2026-11-19
+updated: 2027-01-01
 ---
 
 Attaching a `sup` block to a type (`sup_attachment::AttachSpecificSuperScopesImpl`) binds the block's generics by
 matching the type against its pattern. Two kinds stay unbound:
 - **A trailing variadic pack** (`sup [First, ..Rest] Tup[First, Rest]`). The block is attached with its pack unbound:
-  it stands for every element set at once.
+  it stands for every element set at once. Except where its super class names the pack (`sup [Out, ..Ts] FunRef[Tup[Ts],
+  Out] ext FunMut[Tup[Ts], Out]`): bound since 2027-01-01 (`OwnBindings`), as the super class is each list's own, and one
+  left open met no constraint (E78).
 - **A blanket block's own type** (`sup [T] T`). Blanket blocks take the unsubstituted branch, on
   `not genex::contains(GnSupBlocks, sup_scope)`.
 

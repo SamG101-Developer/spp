@@ -16,6 +16,7 @@ import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
 import spp.asts.function_parameter_required_ast;
 import spp.asts.function_parameter_self_ast;
+import spp.asts.function_parameter_variadic_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
@@ -40,6 +41,7 @@ use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, FunctionParameterAst);
 use_alias(spp::asts, FunctionParameterRequiredAst);
 use_alias(spp::asts, FunctionParameterSelfAst);
+use_alias(spp::asts, FunctionParameterVariadicAst);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, IdentifierAst);
@@ -324,20 +326,38 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   if (*fn_a.Name != *fn_b.Name) { return false; }
 
   // The same number of parameters, with the same names; a pattern's
-  // hidden name says what it binds ("param_patterns").
+  // hidden name says what it binds ("param_patterns"). A pack is as
+  // many as it is bound to, each unnamed: "call_ref(&self, x: S32)"
+  // overrides "call_ref(&self, ..args: Ts)" where "Ts" is "S32".
   const auto params_a = fn_a.FnParamGroup->GetNonSelfParams();
   const auto params_b = fn_b.FnParamGroup->GetNonSelfParams();
-  if (params_a.size() != params_b.size()) { return false; }
-  for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
-    if (*p->ExtractName() != *q->ExtractName()) { return false; }
+  const auto is_pack = [](auto const *param) { return param->template To<FunctionParameterVariadicAst>() != nullptr; };
+  const auto expands = genex::any_of(params_a, is_pack) != genex::any_of(params_b, is_pack);
+  if (not expands) {
+    if (params_a.size() != params_b.size()) { return false; }
+    for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
+      if (*p->ExtractName() != *q->ExtractName()) { return false; }
+    }
   }
 
   // All parameters must have the same types, read in "fn_a"'s terms.
   const auto terms = SigTermsOf(fn_a, scope_a, fn_b, scope_b);
   if (not terms.has_value()) { return false; }
-  for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
-    if (not terms->Same(*p->Type.Get(), *q->Type.Get())) { return false; }
-  }
+  const auto ids_of = [&](auto const &params, auto const &id_of) {
+    auto ids = Vec<TypeId>();
+    for (auto const *param : params) {
+      const auto id = id_of(*param->Type.Get());
+      if (is_pack(param) and id != nullptr and scopes::IsPackTypeId(id)) {
+        ids.append_range(scopes::HeaderOf(id).PackElements);
+      }
+      // One of any length ("..xs: S32") is no fixed parameter.
+      else { ids.emplace_back(expands and is_pack(param) ? nullptr : id); }
+    }
+    return ids;
+  };
+  const auto ids_a = ids_of(params_a, [&](TypeAst const &type) { return terms->IdA(type); });
+  const auto ids_b = ids_of(params_b, [&](TypeAst const &type) { return terms->IdB(type); });
+  if (ids_a != ids_b or genex::contains(ids_a, nullptr)) { return false; }
 
   // The function type (subroutine vs coroutine) must match, as must the "self" parameters' conventions.
   if (fn_a.TokFun.Kind() != fn_b.TokFun.Kind()) { return false; }

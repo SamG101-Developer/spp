@@ -217,16 +217,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveIndirect(
   TypeAst const &indirect, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  using generate::common_types_precompiled::FUN_REF;
-  using generate::common_types_precompiled::FUN_MUT;
 
-  // A "FunRef" is borrowed, a "FunMut" borrowed mutably, and a
-  // "FunMov" taken.
-  const auto head = TypeRef::ForKindCheck(indirect, *sm.CurrentScope);
-  const auto is_fun = [&](auto const &tmpl) {
-    return head.KindSymbol() != nullptr and head.IsA(*tmpl, *sm.CurrentScope);
-  };
-  const auto conv = is_fun(FUN_MUT) ? ConventionTag::MUT : is_fun(FUN_REF) ? ConventionTag::REF : ConventionTag::MOV;
+  const auto conv = fn_values::CallConvOf(indirect, *sm.CurrentScope);
   auto &lhs = *Lhs();
   const auto callee = lhs.InferTypeRef(sm, meta);
   auto &resolved = meta.Facts->Calls.Edit(*this);
@@ -236,15 +228,32 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveIndirect(
       *lhs.InferType(sm, meta)->WithConvention(nullptr), *sm.CurrentScope),
     .Borrowed = callee.IsBorrowed()};
 
-  // A "FunMov" (that is not a "FunMut") is called by value, so
+  // A "FunMov" is called by value, so
   // calling one held through a borrow ("v[i]", a "&FunMov"
   // parameter) moves it out of the borrow - the rule a method
   // taking "self" by value has (see "FunctionCallArgumentGroupAst"
   // ::CheckMemory). The function type has its borrow
   // stripped, so the expression's own type is read.
-  if (conv != ConventionTag::MUT and callee.IsBorrowed() and callee.WithoutConvention().IsMoveOnly()) {
+  if (conv == ConventionTag::MOV and callee.IsBorrowed() and callee.WithoutConvention().IsMoveOnly()) {
     common_errors::RaiseMovedOutOfBorrow(lhs, FromPtr(sm.CurrentScope->FindVarSymbolOutermost(lhs).first));
   }
+}
+
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_WidenToPromised(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // Only a parameter declared as a constrained generic, called by name, was
+  // promised anything.
+  auto const *const name = Unparenthesised(*Lhs())->To<IdentifierAst>();
+  auto &resolved = meta.Facts->Calls.Edit(*this);
+  if (name == nullptr or not resolved.HasReceiver) { return; }
+  auto const *const callee = sm.CurrentScope->FindVarSymbol(FromPtr(name));
+  if (callee == nullptr or callee->IndirectFnType == nullptr) { return; }
+
+  const auto promised = callee->IndirectFnType->LastTypePart()->GnArgGroup->At("Out")->TypeVal;
+  const auto returned = InferTypeRef(sm, meta);
+  if (TypeRef::Of(*promised, *sm.CurrentScope).SameAs(returned)) { return; }
+  resolved.Returned = returned;
+  resolved.Type = AstCloneShared(promised);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
@@ -361,6 +370,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
       params[i]->Type.In(*sm.CurrentScope), sm, meta);
   }
   _RequireValueTypes(sm, meta);
+  _WidenToPromised(sm, meta);
 
   // A call through a "dyn" type resolves (above, against the type it is written over) to a method a vtable slot holds,
   // or it cannot be made at all. Code generation calls through that slot of the receiver's vtable.
@@ -707,7 +717,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
   // made, so two from one site overwrote each other and outlived the slot (note "coro-elide-safe-unsound"). Frames
   // whose lifetime llvm can prove are still elided ("CoroElide").
 
-  return llvm_call;
+  return resolved.Returned.Symbol != nullptr
+    ? codegen::CoerceToSlot(llvm_call, InferTypeRef(sm, meta), resolved.Returned, sm, "functor.ret", ctx)
+    : llvm_call;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_WriteBackMutArgs(

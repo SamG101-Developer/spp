@@ -649,12 +649,8 @@ auto spp::codegen::DebugTypeOf(
         return fields;
       }
 
-      const auto prefix = analyse::utils::type_members::GetSuperimposedFatPointerFieldCount(*sym);
-      if (prefix > 0) {
-        const auto void_ptr = di.createPointerType(nullptr, ptr_bits, ptr_align);
-        add("fn", 0, void_ptr);
-        if (prefix > 1) { add("env", 1, void_ptr); }
-      }
+      const auto prefix = analyse::utils::type_members::GenHandleCountOf(*sym);
+      if (prefix > 0) { add("handle", 0, di.createPointerType(nullptr, ptr_bits, ptr_align)); }
       auto index = prefix;
       for (auto const &[attr_name, attr_ref, attr_scope] : analyse::utils::type_members::GetAllAttrs(*sym)) {
         static_cast<void>(attr_scope);

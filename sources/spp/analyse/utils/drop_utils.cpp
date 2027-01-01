@@ -11,6 +11,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.fn_values;
 import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
@@ -205,7 +206,12 @@ auto spp::analyse::utils::drop_utils::FindDropOverloadInfo(
   auto overloads = overload_resolution::GetAllFnScopes(
     drop_name, FromPtr(type_sym.LinkedScope), sm, meta);
 
+  // "FunMov::drop" frees a closure's environment, which a functor (a
+  // class extending a function type) does not have.
+  static const auto closure_drop = spp::utils::Intern("std.function.FunMov.drop");
+  const auto is_functor = fn_values::IsFunctor(TypeRef::ForKindCheck(type_sym, *type_sym.LinkedScope), *type_sym.LinkedScope);
   for (auto &overload : overloads) {
+    if (is_functor and overload.Proto->IntrinsicName == closure_drop) { continue; }
     if (IsDestructor(*overload.Proto)) { return std::move(overload); }
   }
 

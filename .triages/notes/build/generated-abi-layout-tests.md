@@ -18,8 +18,8 @@ checks by hand covered one set of fields, built and read. On the compiler before
   Write the rule from the convention's definition, not from what the compiler gives.
 - A new use of a whole value gets an `op_*` function, found by name.
 - To look at one case: `abi_layouts.py emit <dir> <case number>`. The numbers change when a choice is added.
-- `KNOWN` holds the classes extending `Fun*`, which crash when called, or dropped owning something
-  ([[user-callables-extend-closure-types]]). A fixed one fails the check until it is taken out.
+- `KNOWN` is for bugs not fixed yet; empty since 2027-01-01, when functors ([[user-callables-extend-closure-types]]) were.
+  A fixed one fails the check until it is taken out. The cases picked depend on it, so their count moves with it.
 - A class extending `Gen` is only measured: it cannot be initialised (E44). What C receives is `check-ffi-abi.sh`.
 
 Related: [[generated-ownership-tests]], [[abi-conventions-table]], [[special-lowering-needs-matching-layout]].

@@ -250,15 +250,6 @@ auto spp::asts::ObjectInitializerAst::CodeGen(
   // cases for the recursive default initialization.
   if (attrs.empty()) { return llvm::Constant::getNullValue(layout.LlvmType); }
 
-  // A class superimposing "Gen"/"GenOnce"/a "FunXXX" gets
-  // that interface's fat-pointer fields prepended ahead of
-  // its own declared attributes. An object initializer only
-  // ever fills in the class's own attributes, never the
-  // synthesized fields, so every declared index has to be
-  // shifted past them.
-  const auto fat_pointer_field_count = type_members::GetSuperimposedFatPointerFieldCount(
-    *type_sym);
-
   // Where an argument's attribute sits in the type's own
   // declaration order: analysis records it on every argument
   // ("ObjectInitializerArgumentAst::AttrIndex"), as two base
@@ -273,7 +264,7 @@ auto spp::asts::ObjectInitializerAst::CodeGen(
   // padding, so every attribute's index has to be resolved
   // through the type's field index map.
   const auto llvm_attr_index = [&](const std::size_t attr_index) {
-    return layout.FieldIndex(fat_pointer_field_count + attr_index);
+    return layout.FieldIndex(attr_index);
   };
 
   // Each argument is generated, paired with the physical

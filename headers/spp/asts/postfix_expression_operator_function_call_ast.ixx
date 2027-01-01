@@ -126,6 +126,10 @@ private:
   /// how the call holds it ("ResolvedCall::Indirect"), and that a "FunMov" is not taken out of a borrow.
   auto _ResolveIndirect(TypeAst const &indirect, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
+  /// A functor called through a generic's constraint gives what the
+  /// constraint promises, as a closure does ("ResolvedCall::Returned").
+  auto _WidenToPromised(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// After a comp-time call: each "&mut" argument's place (by its
   /// parameter's name) takes the value the callee left the parameter
   /// with, as an assignment to it would.

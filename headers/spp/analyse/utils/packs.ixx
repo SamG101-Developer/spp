@@ -15,7 +15,7 @@ use(spp::asts, struct TypeIdentifierAst);
 
 namespace spp::analyse::utils::packs {
   /// What a call gives a function pack: the types of its elements, in order, conventions stripped (a pack's convention
-  /// is its parameter's). A template forwarding its own pack ("f(x, ..b)", "b: Tup[Ts]") gives that pack's list after
+  /// is its parameter's) but for those its receiver's own pack has ("Ts" of "FunRef[(&Str,), R]"). A template forwarding its own pack ("f(x, ..b)", "b: Tup[Ts]") gives that pack's list after
   /// its own elements ("A, Ts"), which leaves it "Open": its length is still unknown.
   SPP_EXP_CLS struct GivenPack {
     Vec<Shared<TypeAst>> Elems;
