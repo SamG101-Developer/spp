@@ -284,7 +284,7 @@ auto spp::codegen::PushTemporary(
   LlvmCtx &ctx)
   -> void {
   ctx.Pending->Held.push_back(
-    {.Ptr = ptr, .Type = MakeShared<analyse::scopes::TypeRef>(type), .Moved = std::move(moved)});
+    {.Ptr = ptr, .Type = type, .Moved = std::move(moved)});
 }
 
 auto spp::codegen::TemporaryDepth(
@@ -304,7 +304,7 @@ auto spp::codegen::EmitTemporaryDrops(
   for (auto i = held.size(); i > from; --i) {
     const auto block = ctx.Builder.GetInsertBlock();
     if (block == nullptr or block->hasTerminator()) { return; }
-    EmitDrop(*held[i - 1uz].Type, held[i - 1uz].Ptr, sm, meta, ctx, held[i - 1uz].Moved);
+    EmitDrop(held[i - 1uz].Type, held[i - 1uz].Ptr, sm, meta, ctx, held[i - 1uz].Moved);
   }
 }
 

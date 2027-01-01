@@ -399,8 +399,8 @@ auto spp::asts::CaseExpressionAst::CodeGen(
     subject_ptr = codegen::LlvmEntrySpill(llvm_cond, "case.temporary", ctx);
   }
   const auto subject_ref = keeps_temporary
-    ? MakeShared<TypeRef>(plan.SubjectHeld.WithoutConvention())
-    : nullptr;
+    ? Opt<TypeRef>(plan.SubjectHeld.WithoutConvention())
+    : Nullopt;
 
   // Create the end basic block. The branches start in the block
   // the condition ended in, with no block between: a branch hint
@@ -413,7 +413,7 @@ auto spp::asts::CaseExpressionAst::CodeGen(
     *ctx.Context, "case.end", func);
 
   auto phi = static_cast<llvm::PHINode*>(nullptr);
-  auto ret_ref = Shared<TypeRef>(nullptr);
+  auto ret_ref = Opt<TypeRef>();
   if (not meta.Facts->Discarded.Has(*this)) {
     // The phi merges the value yielded by each branch, so it
     // belongs in the end block (where every branch body branches
@@ -424,7 +424,7 @@ auto spp::asts::CaseExpressionAst::CodeGen(
     // branch that might get entered for this "case" expression.
     const auto n = static_cast<unsigned>(Branches.size());
 
-    ret_ref = MakeShared<TypeRef>(InferTypeRef(sm, meta));
+    ret_ref = InferTypeRef(sm, meta);
     const auto llvm_phi_ty = codegen::GetLlvmTypeOf(*ret_ref, ctx);
     if (not codegen::IsValuelessType(llvm_phi_ty)) {
       phi = ctx.Builder.CreatePHI(
@@ -438,8 +438,8 @@ auto spp::asts::CaseExpressionAst::CodeGen(
     meta.CaseCondition = &case_subject;
     meta.LlvmCaseCondition = llvm_cond;
     const auto target = CaseExpressionBranchAst::Target{
-      .End = case_end_bb, .Phi = phi, .Type = FromPtr(ret_ref.get()),
-      .Temporary = keeps_temporary ? subject_ptr : nullptr, .TemporaryType = FromPtr(subject_ref.get())};
+      .End = case_end_bb, .Phi = phi, .Type = ret_ref,
+      .Temporary = keeps_temporary ? subject_ptr : nullptr, .TemporaryType = subject_ref};
 
     // Generate each branch (no return value because branches don't
     // return generated ir, rather the PHI nodes get registered as

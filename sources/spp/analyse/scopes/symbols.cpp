@@ -1001,7 +1001,7 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
     // check).
     return MakeShared<TypePostfixExpressionAst>(
       AstCloneShared(owner_sym->FqName()),
-      MakeShared<TypePostfixExpressionOperatorNestedTypeAst>(nullptr, AstCloneShared(Name)));
+      MakeUnique<TypePostfixExpressionOperatorNestedTypeAst>(nullptr, AstCloneShared(Name)));
   }
 
   // Everything above returns a name that already exists. What

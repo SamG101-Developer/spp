@@ -32,7 +32,7 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionAst final : TypeAst {
   Shared<TypeAst> Lhs;
 
   /// The postfix operator applied to the left-hand-side type.
-  Shared<TypePostfixExpressionOperatorAst> TokOp;
+  Unique<TypePostfixExpressionOperatorAst> TokOp;
 
   TypePostfixExpressionAst(
     decltype(Lhs) lhs,

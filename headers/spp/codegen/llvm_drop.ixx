@@ -2,7 +2,9 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.codegen.llvm_drop;
+import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
+import spp.asts.ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.interner;
 import spp.utils.types;
@@ -11,9 +13,8 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
-use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct VariableSymbol);
-use(spp::asts, struct Ast);
+use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::asts, Ast);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::codegen, class HeldParts);
 use(spp::codegen, struct PendingTemporaries);
@@ -24,7 +25,7 @@ use(spp::codegen, struct PendingTemporary);
 /// exit leaves it first. Less the parts already moved out of it.
 SPP_EXP_CLS struct spp::codegen::PendingTemporary {
   llvm::Value *Ptr = nullptr;
-  Shared<TypeRef> Type;
+  TypeRef Type;
   Vec<Vec<spp::utils::InternedId>> Moved;
 };
 

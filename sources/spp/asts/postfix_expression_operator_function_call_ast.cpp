@@ -230,9 +230,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveIndirect(
   const auto callee = lhs.InferTypeRef(sm, meta);
   auto &resolved = meta.Facts->Calls.Edit(*this);
   resolved.Indirect = body_facts::IndirectCall{
-    .Conv = conv, .Callee = MakeShared<TypeRef>(callee.WithoutConvention()),
-    .FnSup = MakeShared<TypeRef>(marker_sups::FindFnSup(
-      *lhs.InferType(sm, meta)->WithConvention(nullptr), *sm.CurrentScope)),
+    .Conv = conv, .Callee = callee.WithoutConvention(),
+    .FnSup = marker_sups::FindFnSup(
+      *lhs.InferType(sm, meta)->WithConvention(nullptr), *sm.CurrentScope),
     .Borrowed = callee.IsBorrowed()};
 
   // A "FunMov" (that is not a "FunMut") is called by value, so
@@ -581,7 +581,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
     // own attributes too, and the "spp" layout can reorder any of
     // them - "LayoutOf" maps back from the fixed
     // declared prefix (0, 1) to wherever they actually ended up.
-    auto const &layout = codegen::LayoutOf(*resolved.Indirect->Callee, ctx);
+    auto const &layout = codegen::LayoutOf(resolved.Indirect->Callee, ctx);
     const auto fn_ptr_idx = layout.FieldIndex(0);
     const auto env_ptr_idx = layout.FieldIndex(1);
 
@@ -591,7 +591,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
     auto fn_ptr = static_cast<llvm::Value*>(nullptr);
     auto env_ptr = static_cast<llvm::Value*>(nullptr);
     if (resolved.Indirect->Borrowed) {
-      const auto closure_ty = llvm::cast<llvm::StructType>(codegen::GetLlvmTypeOf(*resolved.Indirect->Callee, ctx));
+      const auto closure_ty = llvm::cast<llvm::StructType>(codegen::GetLlvmTypeOf(resolved.Indirect->Callee, ctx));
       fn_ptr = ctx.Builder.CreateLoad(
         ptr_ty, ctx.Builder.CreateStructGEP(closure_ty, closure_val, fn_ptr_idx, "closure.fn_ptr.ptr"),
         "closure.fn_ptr");
@@ -620,7 +620,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
     // "Opt[U]" asked for. So it is read off the value's type here, not the type the call resolved through.
     const auto expected_ret_ref = InferTypeRef(sm, meta);
     auto actual_ret_ref = expected_ret_ref;
-    auto const &fn_sup = *resolved.Indirect->FnSup;
+    auto const &fn_sup = resolved.Indirect->FnSup;
     if (fn_sup.Symbol != nullptr) {
       if (const auto out = fn_sup.Symbol->TypeArgRef("Out"); out.Symbol != nullptr) { actual_ret_ref = out; }
     }
@@ -644,7 +644,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
 
     // A value of a closure's own type holds that closure's function, which the
     // call is made direct to once the modules are linked ("DirectClosureCalls").
-    codegen::StampClosureCall(*closure_call, *resolved.Indirect->Callee);
+    codegen::StampClosureCall(*closure_call, resolved.Indirect->Callee);
     const auto consumes_closure = not resolved.Indirect->Borrowed and resolved.Indirect->Conv == ConventionTag::MOV;
     if (consumes_closure and not ctx.Builder.GetInsertBlock()->hasTerminator()) {
       codegen::EmitReleaseClosureEnv(env_ptr, ctx);

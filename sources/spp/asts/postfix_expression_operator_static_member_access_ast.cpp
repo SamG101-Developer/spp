@@ -308,7 +308,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferType(
   if (owner != nullptr) {
     if (sym->Kind == VariableKind::FnMock and sym->Type->IsTypeIdentifier()) {
       return MakeShared<TypePostfixExpressionAst>(
-        AstCloneShared(owner->FqName()), MakeShared<TypePostfixExpressionOperatorNestedTypeAst>(
+        AstCloneShared(owner->FqName()), MakeUnique<TypePostfixExpressionOperatorNestedTypeAst>(
           nullptr, shared_cast<TypeIdentifierAst>(AstCloneShared(sym->Type))));
     }
     return sym->Type;

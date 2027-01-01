@@ -73,13 +73,13 @@ auto spp::asts::TypePostfixExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::TypePostfixExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto t = MakeUnique<TypePostfixExpressionAst>(AstClone(Lhs), AstClone(TokOp));
+  auto t = MakeUnique<TypePostfixExpressionAst>(AstCloneShared(Lhs), AstClone(TokOp));
   CopyTypeStateTo(*t);
   return t;
 }
 
 auto spp::asts::TypePostfixExpressionAst::CloneShared() const -> Shared<Ast> {
-  auto t = MakeShared<TypePostfixExpressionAst>(AstClone(Lhs), AstClone(TokOp));
+  auto t = MakeShared<TypePostfixExpressionAst>(AstCloneShared(Lhs), AstClone(TokOp));
   CopyTypeStateTo(*t);
   return t;
 }
@@ -172,7 +172,7 @@ auto spp::asts::TypePostfixExpressionAst::WithoutGns() const -> Shared<TypeAst> 
     const auto rhs = TokOp->As<TypePostfixExpressionOperatorNestedTypeAst>();
     auto new_rhs = MakeUnique<TypePostfixExpressionOperatorNestedTypeAst>(
       nullptr, shared_cast<TypeIdentifierAst>(rhs->Name->WithoutGns()));
-    _CachedWithoutGns = MakeShared<TypePostfixExpressionAst>(AstClone(Lhs), std::move(new_rhs));
+    _CachedWithoutGns = MakeShared<TypePostfixExpressionAst>(AstCloneShared(Lhs), std::move(new_rhs));
   }
   return _CachedWithoutGns;
 }

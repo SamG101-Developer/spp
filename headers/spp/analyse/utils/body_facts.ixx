@@ -174,7 +174,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::IndirectCall {
   /// The value's own type, without its borrow, which lays out its
   /// "{ fn_ptr, env_ptr }"; and the function type it superimposes,
   /// whose "Out" is what the value returns.
-  Shared<TypeRef> Callee, FnSup;
+  TypeRef Callee, FnSup;
   bool Borrowed;
 };
 
