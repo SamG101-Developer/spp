@@ -55,6 +55,7 @@ import spp.codegen.llvm_mangle;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
+import spp.utils.interner;
 import spp.utils.per_compile;
 import spp.utils.uid;
 import genex;
@@ -75,11 +76,11 @@ use_alias(spp::codegen, LlvmCtx);
 namespace spp::asts {
   /// Each minted closure type's function type, by the type's name
   /// ("ClosureExpressionAst::MockFnType").
-  static auto MockFnTypes() -> Map<Str, Shared<TypeAst>>&;
+  static auto MockFnTypes() -> Map<spp::utils::InternedId, Shared<TypeAst>>&;
 }
 
-auto spp::asts::MockFnTypes() -> Map<Str, Shared<TypeAst>>& {
-  static auto types = spp::utils::PerCompile<Map<Str, Shared<TypeAst>>>();
+auto spp::asts::MockFnTypes() -> Map<spp::utils::InternedId, Shared<TypeAst>>& {
+  static auto types = spp::utils::PerCompile<Map<spp::utils::InternedId, Shared<TypeAst>>>();
   return *types;
 }
 
@@ -697,7 +698,7 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // Add the $closure type symbol into the module scope and save
   // then scope into the temp scopes for persistence.
   mod_scope->AddTypeSymbol(mock_sym);
-  MockFnTypes().insert_or_assign(mock_name->Name, fun_type);
+  MockFnTypes().insert_or_assign(mock_name->NameId(), fun_type);
   sm.Tree().TempAsts.emplace_back(std::move(mock_ast));
   sm.Tree().TempScopes.emplace_back(
     std::move(mock_scope));
@@ -706,7 +707,7 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
 
 auto spp::asts::ClosureExpressionAst::MockFnType(
   const StrView mock_name) -> TypeAst const* {
-  const auto it = MockFnTypes().find(Str(mock_name));
+  const auto it = MockFnTypes().find(spp::utils::Intern(mock_name));
   return it != MockFnTypes().end() ? it->second.get() : nullptr;
 }
 
