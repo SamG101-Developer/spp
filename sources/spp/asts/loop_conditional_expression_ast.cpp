@@ -516,16 +516,9 @@ auto spp::asts::LoopConditionalExpressionAst::CodeGen(
     const auto cond_end_bb = ctx.Builder.GetInsertBlock();
     ctx.Builder.CreateCondBr(llvm_cond, loop_body_bb, loop_else_bb);
 
-    // Generate the loop body block. The body itself never yields
-    // the loop's value (only "exit" does), so the assignment
-    // target is cleared to stop the final body statement being
-    // treated as a yielded value.
+    // Generate the loop body block.
     ctx.Builder.SetInsertPoint(loop_body_bb);
-    {
-      const auto _meta_guard = MetaGuard(meta);
-      meta.LlvmAssignmentTarget = nullptr;
-      Body->CodeGen(sm, meta, ctx);
-    }
+    Body->CodeGen(sm, meta, ctx);
     codegen::EmitOwnedDrops(*sm.CurrentScope, drops.CondTemporaries, *this, sm, meta, ctx);
     codegen::EmitOuterDrops(drops.BackEdge, *this, sm, meta, ctx);
     if (not ctx.Builder.GetInsertBlock()->hasTerminator()) {

@@ -37,15 +37,13 @@ namespace spp::asts {
   namespace {
     /// An argument is its parameter's value: what the call's own
     /// result goes into ("let y = k(..)") is no target of the
-    /// argument's, neither a type to check it against nor a slot to
-    /// store it into. Cleared while this lives, and restored after;
-    /// nothing is saved when no target is set.
+    /// argument's to be checked against. Cleared while this lives,
+    /// and restored after; nothing is saved when no target is set.
     struct WithoutCallersTarget {
       explicit WithoutCallersTarget(CompilerMetaData &meta) {
-        if (meta.AssignmentTargetType == nullptr and meta.LlvmAssignmentTarget == nullptr) { return; }
+        if (meta.AssignmentTargetType == nullptr) { return; }
         _Guard.emplace(meta);
         meta.ClearAssignmentTarget();
-        meta.LlvmAssignmentTarget = nullptr;
       }
 
     private:

@@ -248,9 +248,6 @@ SPP_EXP_CLS struct spp::asts::meta::ExprContext {
   /// but it appears to, for example with "a@ = 1".
   bool AllowMoveDeref = false;
 
-  /// In code generation, the slot of what the value goes into.
-  llvm::Value *LlvmAssignmentTarget = nullptr;
-
   /// The code generation equivalent of the case condition above, needed
   /// for the case branches and patterns to interact with the
   /// condition, forming expressions and destructures etc.

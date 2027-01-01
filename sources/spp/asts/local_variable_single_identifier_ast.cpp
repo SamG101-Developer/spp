@@ -250,9 +250,6 @@ auto spp::asts::LocalVariableSingleIdentifierAst::CodeGen(
     ctx.Builder.CreateStore(init.Precomputed, alloca);
   }
   else if (init.Value != nullptr) {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.LlvmAssignmentTarget = alloca;
-
     // What a borrow binds is the address of the value, not
     // the value: the same lowering a borrow argument gets.
     auto llvm_val = borrows

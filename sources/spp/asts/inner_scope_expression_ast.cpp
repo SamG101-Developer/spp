@@ -264,7 +264,6 @@ auto spp::asts::InnerScopeExpressionAst::CodeGen(
     }
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    meta.LlvmAssignmentTarget = nullptr;
     ignore = drop_discarded(m->CodeGen(sm, meta, ctx));
     end_statement();
 
@@ -283,7 +282,6 @@ auto spp::asts::InnerScopeExpressionAst::CodeGen(
 
   codegen::LeaveDebugBlock(ctx);
 
-  if (ret_val and meta.LlvmAssignmentTarget) { ctx.Builder.CreateStore(ret_val, meta.LlvmAssignmentTarget); }
   return ret_val;
 }
 

@@ -376,13 +376,6 @@ auto spp::asts::AssignmentStatementAst::CodeGen(
     const auto _meta_guard = MetaGuard(meta);
     _BindTarget(i, sm, meta);
 
-    // Built straight into the target's slot only when it is the one target:
-    // with more, a later value may still read that target. Optimization.
-    auto const *const id = Lhs[i]->To<IdentifierAst>();
-    if (Lhs.size() == 1 and id != nullptr and not drops.Overwrite[i].has_value()) {
-      meta.LlvmAssignmentTarget = sm.CurrentScope->FindVarSymbol(FromPtr(id))->LlvmInfo->Alloca;
-    }
-
     auto value = held.Hold(*Rhs[i], Rhs[i]->CodeGen(sm, meta, ctx), meta);
 
     // Standard slot coercions for variants/function-values. Todo: Can we skip

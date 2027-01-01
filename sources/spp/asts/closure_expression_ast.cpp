@@ -513,7 +513,6 @@ auto spp::asts::ClosureExpressionAst::CodeGen(
       // Copy the memory check's meta reset changes to prevent leakage between
       // info from outside the closure and inside the closure.
       meta.ClearAssignmentTarget();
-      meta.LlvmAssignmentTarget = nullptr;
 
       const auto _outer_guard = sm.Enter(*PcGroup);
       const auto outer_scope = sm.CurrentScope;

@@ -375,7 +375,6 @@ auto spp::asts::CaseExpressionAst::CodeGen(
   if (resolved.SubjectLet != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    meta.LlvmAssignmentTarget = nullptr;
     resolved.SubjectLet->CodeGen(sm, meta, ctx);
   }
 
@@ -384,7 +383,6 @@ auto spp::asts::CaseExpressionAst::CodeGen(
   const auto llvm_cond = [&] {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    meta.LlvmAssignmentTarget = nullptr;
     return case_subject.CodeGen(sm, meta, ctx);
   }();
 

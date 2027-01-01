@@ -616,4 +616,67 @@ for mode in dev rel; do
     check_program "closure-calls-reach-their-closure" "${mode}" "${CLOSURE_CALLS}" "$(printf '3\n101\n15\n35')"
 done
 
+# A block that is only a part of what goes into a variable is no value of the variable's: "t = ({ 5 }, t.0)" wrote the 5
+# into "t" before "t.0" was read, and "let n = (case c { .. } else { .. }).a" wrote the whole object over "n", 4 bytes,
+# and what is beside it on the stack.
+read -r -d '' BLOCK_PARTS <<'EOF'
+cls Pair {
+    !public a: S32
+    !public b: S32
+}
+sup Pair ext Copy { }
+
+cls Big {
+    !public a: S32
+    !public b: [S64; 16_uz]
+}
+
+fun big(a: S32) -> Big { ret Big(a=a, b=[9_s64; 16_uz]) }
+
+fun of_case(c: Bool) -> S32 {
+    let n = (case c { big(1_s32) } else { big(2_s32) }).a
+    ret n
+}
+
+fun of_block() -> S32 {
+    let n = ({ big(3_s32) }).a
+    ret n
+}
+
+fun of_loop_else() -> S32 {
+    let n = (loop false { exit big(4_s32) } else { big(5_s32) }).a
+    ret n
+}
+
+fun assigned(c: Bool) -> S32 {
+    let mut n = 0_s32
+    n = (case c { big(6_s32) } else { big(7_s32) }).a
+    ret n
+}
+
+fun main() -> Void {
+    let mut t = (1_s32, 2_s32)
+    t = ({ 5_s32 }, t.0)
+    std::console::println("{} {}", t.0, t.1)
+    t = (case true { 6_s32 } else { 7_s32 }, t.0)
+    std::console::println("{} {}", t.0, t.1)
+    let mut a = [1_s32, 2_s32]
+    a = [{ 5_s32 }, a[0_uz]@]
+    std::console::println("{} {}", a[0_uz]@, a[1_uz]@)
+    let mut p = Pair(a=1_s32, b=2_s32)
+    p = Pair(a={ 5_s32 }, b=p.a)
+    std::console::println("{} {}", p.a, p.b)
+    let whole = { 8_s32 }
+    t = { (whole, t.0) }
+    std::console::println("{} {}", t.0, t.1)
+    std::console::println("{} {}", of_case(true), of_case(false))
+    std::console::println("{} {}", of_block(), of_loop_else())
+    std::console::println("{} {}", assigned(true), assigned(false))
+}
+EOF
+for mode in dev rel; do
+    check_program "block-as-a-part" "${mode}" "${BLOCK_PARTS}" \
+        "$(printf '5 1\n6 5\n5 1\n5 1\n8 6\n1 2\n3 5\n6 7')"
+done
+
 finish

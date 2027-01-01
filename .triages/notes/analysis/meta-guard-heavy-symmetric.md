@@ -1,7 +1,7 @@
 ---
 name: meta-guard-heavy-symmetric
 description: "CompilerMetaData is saved only through MetaGuard; any stage that sets a heavy (Enclosing*) field takes a heavy guard, in every stage of that ast"
-updated: 2026-12-27
+updated: 2027-01-01
 ---
 
 `CompilerMetaData::Save` and `Restore` are private (N6.6): the only way to snapshot and put back the context is a
@@ -21,5 +21,6 @@ past a function hold nothing to discharge), but wrong.
 
 **How to apply:** when adding a stage that sets an `Enclosing*` field, use a heavy guard and check the ast's other
 stages match. Clearing the assignment target for a subtree is `meta.ClearAssignmentTarget()`
-inside a guard; `LlvmAssignmentTarget` is cleared separately at the codegen sites. Related:
+inside a guard. Codegen has no slot to clear with it since 2027-01-01 (`LlvmAssignmentTarget`, removed): a value is stored by
+what takes it, once it is coerced, never by the expression making it, which may be only a part of it. Related:
 [[spp-meta-flags-are-per-stage]].
