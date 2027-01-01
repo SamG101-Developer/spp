@@ -66,6 +66,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct GenericParameterAst;
   SPP_EXP_CLS struct GenericParameterGroupAst;
   SPP_EXP_CLS struct GenericParameterTypeConstraintsAst;
+  SPP_EXP_CLS struct HeldValueAst;
   SPP_EXP_CLS struct IdentifierAst;
   SPP_EXP_CLS struct InnerScopeExpressionAst;
   SPP_EXP_CLS struct IntegerLiteralAst;
@@ -557,6 +558,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kGenericParameterTypeConstraintsAst;
     static constexpr auto Last = AstKind::kGenericParameterTypeConstraintsAst;
+  };
+
+  template <>
+  struct AstKindRange<HeldValueAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kHeldValueAst;
+    static constexpr auto Last = AstKind::kHeldValueAst;
   };
 
   template <>

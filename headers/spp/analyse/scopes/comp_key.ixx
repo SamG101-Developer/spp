@@ -50,7 +50,8 @@ namespace spp::analyse::scopes {
     /// detail of a node (its kind, a token, a count); a name the expression
     /// declares, or of a member; the full name of what a name means; that the
     /// next of "Kids" or of "Types" goes here; or the text of a name or a type
-    /// nothing was found for.
+    /// nothing was found for. A "Type" with a detail of 1 is what the part
+    /// before it is held as ("KeyWalk::_MarkHeld").
     enum class Mark : std::uint8_t {
       None, Detail, Name, Symbol, Kid, Type, Unresolved
     };

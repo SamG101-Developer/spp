@@ -29,6 +29,7 @@ import spp.asts.case_pattern_variant_else_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
+import spp.asts.literal_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.site;
@@ -55,6 +56,7 @@ use_alias(spp::asts, BooleanLiteralAst);
 use_alias(spp::asts, CaseExpressionAst);
 use_alias(spp::asts, CaseExpressionBranchAst);
 use_alias(spp::asts, ExpressionAst);
+use_alias(spp::asts, LiteralAst);
 use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, SubjectOnMatch);
@@ -112,8 +114,8 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
   pattern_solver::MatchPlan const &plan, Vec<pattern_solver::PatternCheck> const &checks, ScopeManager &sm,
   CompilerMetaData &meta) -> bool {
   // Every check has to hold. A tag holds when the comptime value
-  // there is an object of one of the members (one of another type
-  // does not; a value that is no object says nothing, so passes).
+  // there is an object or a literal of one of the members (one of
+  // another type does not; any other value says nothing, so passes).
   // A literal holds when its "eq" call does; one whose value the
   // subject does not have (another member of a variant) does not.
   for (auto const &check : checks) {
@@ -123,8 +125,8 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
       const auto value = CompTimeValueAt(*subject, check.Path);
       if (value == nullptr) { return false; }
       const auto obj = value->To<ObjectInitializerAst>();
-      if (obj == nullptr) { continue; }
-      const auto held = obj->Type.In(*sm.CurrentScope);
+      if (obj == nullptr and value->To<LiteralAst>() == nullptr) { continue; }
+      const auto held = obj != nullptr ? obj->Type.In(*sm.CurrentScope) : value->InferTypeRef(sm, meta);
       const auto is_member = genex::any_of(check.MemberRefs, [&](auto const &member) {
         // In a template's body, the member as the call being evaluated has it.
         return scopes::SubstituteTypeId(member.Id, meta.CompTimeGns) == held.Id

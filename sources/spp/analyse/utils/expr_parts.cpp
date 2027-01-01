@@ -5,6 +5,7 @@ module spp.analyse.utils.expr_parts;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -47,6 +48,7 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
+import spp.asts.held_value_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
@@ -375,6 +377,10 @@ auto PartWalk::Parts(spp::asts::Ast &node) -> bool {
   switch (node.Kind()) {
     // Operations.
     case AstKind::kParenthesisedExpressionAst: { return Expr(node.As<ParenthesisedExpressionAst>()->Expr); }
+    case AstKind::kHeldValueAst: {
+      auto &held = *node.As<HeldValueAst>();
+      return Expr(held.Value) or Type(held.Type);
+    }
     case AstKind::kSpreadExpressionAst: { return Expr(node.As<SpreadExpressionAst>()->Expr); }
     case AstKind::kUnaryExpressionAst: {
       auto &unary = *node.As<UnaryExpressionAst>();
@@ -582,7 +588,11 @@ auto ReadWalk::OnExpr(spp::asts::ExpressionAst &part, const ReplaceExpr replace)
   using namespace spp::asts;
   const auto kind = part.Kind();
   if (kind == AstKind::kIdentifierAst or kind == AstKind::kOperandRefAst or part.To<TypeAst>() != nullptr) {
-    replace(AstClone(spp::analyse::utils::expr_parts::ReadExpr(part, Sub)));
+    auto read = AstClone(spp::analyse::utils::expr_parts::ReadExpr(part, Sub));
+    auto const *const name = part.To<IdentifierAst>();
+    replace(name != nullptr
+      ? spp::analyse::utils::comp_generics::HeldAs(std::move(read), *name, Sub)
+      : std::move(read));
     return false;
   }
   if (kind == AstKind::kTupleLiteralAst) { _ReadTupleElems(*part.As<TupleLiteralAst>()); }

@@ -48,6 +48,14 @@ An `and` or `or` whose left has an `is` is keyed whole (`BindsNames`): its right
 values that are no numbers (`P(x=1) + P(x=2)`) is evaluated by `FoldOrOp` (`comp_generics::EvaluateOperation`). `Scope::FoldedCompAstOf`
 is the one way to ask for a value's result; it raises the error of a closed value that has none.
 
+A value does not say the type of a variant it is in: `None` is one key as an `Opt[U32]`, an `Opt[Bool]` or itself, so that `A[None]`
+is one type however it is written. What is *asked* of it depends on the type, so the type goes with it (#162, 2027-01-01):
+- in an expression, `ReadExpr` replaces a name by a `HeldValueAst` (the value and its type) where the value does not say it
+  (`comp_generics::HeldAs`). It is transparent to keys; `Unparenthesised` does not look through it.
+- in an `Opaque` key, a part is followed by what it is held as (`KeyWalk::_MarkHeld`), or `f(nu, j)` and `f(nb, j)` are one.
+A new way to put a value in place of a name must do the first; a value in a symbol needs neither, as the symbol has the type.
+A `!zero_type` named as a value (`None`) keys as its object, before it is analysed too.
+
 A call already being evaluated stays `Opaque` when it is keyed again inside that (`EvaluateKeyed`'s `evaluating` set). A type can need
 it there: with `f() -> A[f(1)]` and `f(k)`, choosing the overload of `f(1)` reads `A[f(1)]`. By then the argument is analysed, so
 `GenericArgumentAst::AnalyseCompValInPlace` evaluates it itself. Left out, it was an internal error ("no fact was recorded").

@@ -13,6 +13,7 @@ ast:sup_implementation                # walks into its members; emits no code th
 ast:spread_expression                 # expanded into its tuple's elements before codegen (tuple_literal)
 ast:postfix_expression                # dispatches to its operator, each benchmarked on its own
 ast:operand_ref                       # generates the operand it refers to; emits nothing of its own
+ast:held_value                        # a comp value read into a default: a constant, put in its slot by llvm_coerce
 
 codegen:llvm_mangle                   # names only
 codegen:llvm_abi_signature            # how a call is declared: data for llvm_abi, emits nothing itself

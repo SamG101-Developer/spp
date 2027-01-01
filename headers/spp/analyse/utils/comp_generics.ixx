@@ -143,6 +143,17 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto SettleValueType(
     ExpressionAst &value, VariableSymbol const &holder, Scope const &scope) -> void;
 
+  /// "value", read in place of the name "name" ("sub"), with the type of what it names. A value does not say it where
+  /// that is a variant ("None" for an "Opt[U32]", "1_u32" for a "U32 or Bool"), so what is asked of it ("k is
+  /// Some(val)", "f(k)") would be answered for the value's own type.
+  SPP_EXP_FUN auto HeldAs(
+    Unique<ExpressionAst> value, IdentifierAst const &name, ExprSubst const &sub) -> Unique<ExpressionAst>;
+
+  /// The type "part" has where its value "id" does not say it ("HeldAs"), else null: two parts of one value, "None" of
+  /// an "Opt[U32]" and of an "Opt[Bool]", call different overloads.
+  SPP_EXP_FUN auto HeldTypeIdOf(
+    ExpressionAst const &part, CompId id, Scope const &scope) -> TypeId;
+
   /// The constant "sym" ("k", "ns::k", "Self::k") evaluated into "meta->CompTimeResult", read where "in" is (where it
   /// is declared): analysed first if analysis has not reached it. One with no value, or whose value reaches it again
   /// ("cmp a = b", "cmp b = a", "cmp a = Self::b"), has nothing to resolve to: an error at "at".

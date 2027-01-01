@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
@@ -29,6 +30,7 @@ import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
+import spp.asts.held_value_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
 import spp.asts.object_initializer_argument_ast;
@@ -52,11 +54,13 @@ import std;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, CompId);
 use_alias(spp::analyse::scopes, CompKey);
+use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::analyse::scopes, TypeKey);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, ElementsLiteralAst);
 use_alias(spp::asts, ExpressionAst);
@@ -84,10 +88,19 @@ namespace spp::analyse::utils::comp_generics {
 
     explicit KeyedAnalysis(Scope const &scope) :
       At(const_cast<Scope&>(scope)), Sm(ScopeManager(*At.Tree()).NewManagerAt(At)) {}
+
+    /// A scope of its own in "At", as a block opens one, for a copy of "value". One analysed in "At" itself would leave
+    /// the scopes it opens there, naming a copy that is gone.
+    auto OwnScope(ExpressionAst const &value) const -> Scope&;
   };
 
   /// Off while a key is asked for what it names only ("IsOpen"), or is of what may not run ("ConditionId").
   static auto is_evaluating = true;
+
+  /// Whether "value" has the type "slot" by itself. One in a variant's slot is of a member of it; an object says its
+  /// own type, and so what each attribute is held as.
+  static auto SaysItsType(
+    ExpressionAst const &value, TypeRef const &slot, Scope const &scope) -> bool;
 
   /// "SettleValueType", for a value held in a slot of "slot".
   static auto SettleTypeInSlot(
@@ -141,6 +154,83 @@ auto spp::analyse::utils::comp_generics::SettleValueType(
   const auto has_parts = value.To<ElementsLiteralAst>() != nullptr
     or value.To<ObjectInitializerAst>() != nullptr;
   if (has_parts) { SettleTypeInSlot(value, holder.TypeRefIn(scope), scope); }
+}
+
+auto spp::analyse::utils::comp_generics::KeyedAnalysis::OwnScope(ExpressionAst const &value) const -> Scope& {
+  return *At.Tree()->TempScopes.emplace_back(MakeUnique<Scope>(
+    scopes::ScopeBlockName::FromParts("cmp-value", {}, value.PosStart()), At, FromPtr(At.AstNode)));
+}
+
+auto spp::analyse::utils::comp_generics::SaysItsType(
+  ExpressionAst const &value, TypeRef const &slot, Scope const &scope) -> bool {
+  if (slot.Symbol == nullptr) { return true; }
+  if (type_predicates::IsTypeVariant(slot, scope)) { return false; }
+  auto const *const literal = Unparenthesised(value)->To<ElementsLiteralAst>();
+  if (literal == nullptr) { return true; }
+  const auto elems = literal->Elements();
+  return genex::all_of(genex::views::iota(0uz, elems.size()), [&](const std::size_t i) {
+    return SaysItsType(*elems[i], type_members::GetNthTypeOfIndexableType(i, slot, scope), scope);
+  });
+}
+
+auto spp::analyse::utils::comp_generics::HeldAs(
+  Unique<ExpressionAst> value, IdentifierAst const &name, ExprSubst const &sub) -> Unique<ExpressionAst> {
+  auto const *sym = sub.Written->FindVarSymbol(name);
+  if (sym != nullptr) { sym = sym->UseTarget(); }
+  if (sym == nullptr or not (sym->IsGn() or sym->Kind == VariableKind::Constant)) { return value; }
+
+  // The type as it is read there. A pack's is each element's.
+  const auto slot_of = [&](TypeRef const &written) {
+    return written.Id != nullptr
+      ? TypeRef::FindOrMake(scopes::SubstituteTypeId(written.Id, sub.Bindings), *sub.Reading)
+      : TypeRef();
+  };
+  const auto hold = [&](Unique<ExpressionAst> held, TypeRef const &slot) -> Unique<ExpressionAst> {
+    // A name still open says its own type, which is another where it is passed on as a wider one.
+    if (auto const *const open = held->To<IdentifierAst>(); open != nullptr) {
+      const auto id = sub.Reading->CompIdOf(*open);
+      auto const *const param = id->Kind == CompKey::Part::Param ? scopes::FindGnCompParamById(id->ParamId) : nullptr;
+      if (param == nullptr or param->ScopeDefinedIn == nullptr
+        or param->TypeRefIn(*param->ScopeDefinedIn).Id == slot.Id) { return held; }
+    }
+    if (SaysItsType(*held, slot, *sub.Reading)) { return held; }
+    return MakeUnique<asts::HeldValueAst>(std::move(held), slot.AstIn(*sub.Reading));
+  };
+  const auto type = sym->TypeRefIn(*sub.Written);
+  auto *const list = sym->IsVariadic ? value->To<TupleLiteralAst>() : nullptr;
+  if (list == nullptr) { return sym->IsVariadic ? std::move(value) : hold(std::move(value), slot_of(type)); }
+  if (sym->Pack.has_value() and sym->Pack->Element != nullptr) {
+    const auto slot = slot_of(TypeRef::Of(*sym->Pack->Element, *sub.Written));
+    for (auto &elem : list->Elems) { elem = hold(std::move(elem), slot); }
+  }
+  return value;
+}
+
+auto spp::analyse::utils::comp_generics::HeldTypeIdOf(
+  ExpressionAst const &part, const CompId id, Scope const &scope) -> TypeId {
+  auto const &value = *Unparenthesised(part)->As<ExpressionAst>();
+  if (auto const *const held = value.To<asts::HeldValueAst>(); held != nullptr) { return scope.TypeIdOf(*held->Type); }
+  const auto is_literal = value.To<LiteralAst>() != nullptr and value.To<ElementsLiteralAst>() == nullptr;
+  if (is_literal or value.To<ObjectInitializerAst>() != nullptr or not scopes::IsValueCompId(id)) { return nullptr; }
+
+  // A name's is what declares it; anything else has to be analysed, but for an operation on numbers.
+  auto type = TypeRef();
+  auto const *const sym = value.To<IdentifierAst>() != nullptr or asts::IsStaticMemberAccess(value)
+    ? scope.FindVarSymbolOutermost(value).first
+    : nullptr;
+  if (sym != nullptr) {
+    auto const *const target = sym->UseTarget();
+    type = target->TypeRefIn(target->ScopeDefinedIn != nullptr ? *target->ScopeDefinedIn : scope);
+  }
+  else {
+    if (not CanReadValues() or operator_desugaring::OperationOf(value).has_value()) { return nullptr; }
+    auto with = KeyedAnalysis(scope);
+    auto sm = with.Sm.NewManagerAt(with.OwnScope(value));
+    const auto analysed = AstClone(&value);
+    analysed->Analyse(sm, with.Meta);
+    type = analysed->InferTypeRef(sm, with.Meta);
+  }
+  return SaysItsType(*scope.CompAstOf(id), type, scope) ? nullptr : type.Id;
 }
 
 auto spp::analyse::utils::comp_generics::CanReadValues() -> bool {
@@ -225,11 +315,8 @@ auto spp::analyse::utils::comp_generics::EvaluateKeyed(
   const auto entry = spp::utils::functions::ScopedInsert(evaluating, id);
   if (not entry.Inserted()) { return nullptr; }
 
-  // In a scope of its own, as a block opens one.
   auto with = KeyedAnalysis(scope);
-  auto &own_scope = *with.At.Tree()->TempScopes.emplace_back(MakeUnique<Scope>(
-    scopes::ScopeBlockName::FromParts("cmp-value", {}, value.PosStart()), with.At, FromPtr(scope.AstNode)));
-  auto result = EvaluateIn(*AstClone(&value), own_scope, with.Sm, with.Meta, true);
+  auto result = EvaluateIn(*AstClone(&value), with.OwnScope(value), with.Sm, with.Meta, true);
   RaiseIf<SppCompTimeConstantError>(result == nullptr, ERR_ARGS(value));
   return result;
 }

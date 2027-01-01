@@ -911,15 +911,173 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// Open bug 162: a "None" read in place of "k" does not say of what, so "Some" has no "T" to infer.
+// A "None" read in place of "k" is still an "Opt[U32]", so "Some" has a "T" to infer.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCompKeyOpenCall,
-  DISABLED_test_valid_bare_condition_using_what_is_binds_of_none, OPEN_CALL_DECLS R"(
+  test_valid_bare_condition_using_what_is_binds_of_none, OPEN_CALL_DECLS R"(
   cmp nothing: Opt[U32] = None
   cls Flag[cmp b: Bool] { }
   fun f[cmp k: Opt[U32]](b: Flag[k is Some(val) and val > 1_u32]) -> Void { }
   fun g() -> Void { f[nothing](Flag[false]()) }
 )");
+
+// A value read in place of a name has the type the name has, which the value does not say where that is a variant: what
+// is asked of it, and which overload takes it, is the same as for the name ("comp_generics::HeldAs", open bug 162).
+#define HELD_DECLS R"(
+  cls Flag[cmp b: Bool] { }
+  cls Num[cmp n: U32] { }
+  cmp no_num: Opt[U32] = None
+  cmp no_bool: Opt[Bool] = None
+  cmp fun none_num() -> Opt[U32] { ret None }
+  cmp fun none_bool() -> Opt[Bool] { ret None }
+  cmp fun pick(o: Opt[U32], j: U32) -> U32 { ret 1_u32 + j }
+  cmp fun pick(o: Opt[Bool], j: U32) -> U32 { ret 2_u32 + j }
+  cmp fun pick(o: None, j: U32) -> U32 { ret 3_u32 + j }
+  cmp fun is_wide(v: U32 or Bool) -> Bool { ret true }
+  cmp fun is_wide(v: U32) -> Bool { ret false }
+)"
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_other_variant, HELD_DECLS R"(
+  cmp failed: Res[U32, Bool] = Fail(err=true)
+  fun f[cmp k: Res[U32, Bool]](b: Flag[k is Pass(val) and val > 1_u32]) -> Void { }
+  fun g() -> Void { f[failed](Flag[false]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_nested_variant, HELD_DECLS R"(
+  cmp inner: Opt[Opt[U32]] = Some(val=None)
+  fun f[cmp k: Opt[Opt[U32]]](b: Flag[k is Some(val=Some(val)) and val > 1_u32]) -> Void { }
+  fun g() -> Void { f[inner](Flag[false]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_variant_of_a_generic, HELD_DECLS R"(
+  fun f[T: Copy, cmp k: Opt[T]](a: T, b: Flag[k is Some(val)]) -> Void { }
+  fun g() -> Void { f[U32, no_num](1_u32, Flag[false]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_variant_in_a_tuple, HELD_DECLS R"(
+  cmp both: (Opt[U32], U32) = (None, 1_u32)
+  fun f[cmp k: (Opt[U32], U32)](b: Flag[k.0 is Some(val) and val > 1_u32], c: Num[pick(k.0, k.1)]) -> Void { }
+  fun g() -> Void { f[both](Flag[false](), Num[2_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_variant_in_an_array, HELD_DECLS R"(
+  cmp all: Arr[Opt[U32], 2_uz] = [None, Some(val=5_u32)]
+  fun f[cmp k: Arr[Opt[U32], 2_uz]](b: Flag[k.1 is Some(val) and val > 1_u32], c: Flag[k.0 is Some(val)]) -> Void { }
+  fun g() -> Void { f[all](Flag[true](), Flag[false]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_parameter_of_a_class, HELD_DECLS R"(
+  cls Box[cmp k: Opt[U32]] { !public b: Flag[k is Some(val) and val > 1_u32] }
+  fun g() -> Void { let x = Box[no_num](b=Flag[false]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_default_argument, HELD_DECLS R"(
+  fun f[cmp k: Opt[U32]](a: U32, b: Bool = k is Some(val) and val > 1_u32) -> Bool { ret b }
+  fun g() -> Bool { ret f[no_num](1_u32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_overload_taking_the_variant, HELD_DECLS R"(
+  cmp three: U32 or Bool = 3_u32
+  fun f[cmp k: Opt[U32]](b: Num[pick(k, 0_u32)]) -> Void { }
+  fun h[cmp k: U32 or Bool](b: Flag[is_wide(k)]) -> Void { }
+  fun g() -> Void {
+    f[no_num](Num[1_u32]())
+    h[three](Flag[true]())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_overload_by_what_a_constant_is, HELD_DECLS R"(
+  fun g(a: Num[pick(no_num, 0_u32)], b: Num[pick(no_bool, 0_u32)]) -> Void { }
+  fun h() -> Void { g(Num[1_u32](), Num[2_u32]()) }
+)");
+
+// One value of two types is two keys: what is still open was keyed by the value, so the second was the first.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_same_value_of_two_types_in_an_open_call, HELD_DECLS R"(
+  fun f[cmp j: U32](a: Num[pick(no_num, j)], b: Num[pick(no_bool, j)]) -> Void { }
+  fun g() -> Void { f[0_u32](Num[1_u32](), Num[2_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_same_value_from_two_calls_in_an_open_call, HELD_DECLS R"(
+  fun f[cmp j: U32](a: Num[pick(none_num(), j)], b: Num[pick(none_bool(), j)]) -> Void { }
+  fun g() -> Void { f[0_u32](Num[1_u32](), Num[2_u32]()) }
+)");
+
+// A constant, a parameter bound to it and a call giving it are one value of one type, so one key.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_same_value_of_one_type_in_an_open_call, HELD_DECLS R"(
+  fun f[cmp k: Opt[U32], cmp j: U32](a: Num[pick(k, j)]) -> Void { }
+  fun g[cmp j: U32](a: Num[pick(no_num, j)], b: Num[pick(none_num(), j)]) -> Void {
+    f[no_num, j](a)
+    f[no_num, j](b)
+  }
+  fun h() -> Void { g[0_u32](Num[1_u32](), Num[1_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_same_value_passed_on_while_open, HELD_DECLS R"(
+  fun f[cmp k: Opt[U32], cmp l: Opt[Bool], cmp j: U32](a: Num[pick(k, j)], b: Num[pick(l, j)]) -> Void { }
+  fun g[cmp i: U32]() -> Void { f[no_num, no_bool, i](Num[pick(no_num, i)](), Num[pick(no_bool, i)]()) }
+  fun h() -> Void { g[0_u32]() }
+)");
+
+// "None" is the object it makes before it is evaluated too: a default given it kept the name "k" (internal error).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_default_argument_passing_none_on, HELD_DECLS R"(
+  cmp fun size(o: Opt[U32]) -> U32 { ret 3_u32 }
+  fun f[cmp k: Opt[U32]](a: U32, b: U32 = size(k)) -> U32 { ret b }
+  fun g() -> U32 { ret f[no_num](1_u32) }
+)");
+
+// A literal is of one member of a variant, as an object is: any was taken for the member asked for.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_valid_literal_of_another_member, HELD_DECLS R"(
+  cmp three: U32 or Bool = 3_u32
+  cmp truth: U32 or Bool = true
+  fun f[cmp k: U32 or Bool](b: Flag[k is U32()]) -> Void { }
+  fun g(a: Flag[three is U32()], b: Flag[truth is U32()]) -> Void { }
+  fun h() -> Void {
+    g(Flag[true](), Flag[false]())
+    f[three](Flag[true]())
+    f[truth](Flag[false]())
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKeyHeldValue,
+  test_invalid_parameter_passed_on_as_a_wider_one,
+  SppFunctionCallNoValidSignaturesError, HELD_DECLS R"(
+  fun f[cmp k: U32 or Bool](b: Flag[is_wide(k)]) -> Void { }
+  fun g[cmp n: U32](b: Flag[is_wide(n)]) -> Void { f[n](b) }
+  fun h() -> Void { g[3_u32](Flag[false]()) }
+)");
+
+#undef HELD_DECLS
 
 // "**" is no comp operation, over a parameter as over values (it was an internal error there).
 SPP_TEST_SHOULD_FAIL_SEMANTIC(

@@ -27,6 +27,7 @@ import spp.asts.char_literal_ast;
 import spp.asts.closure_expression_ast;
 import spp.asts.elements_literal_ast;
 import spp.asts.expression_ast;
+import spp.asts.held_value_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
@@ -72,6 +73,7 @@ use_alias(spp::asts, AstDuplicate);
 use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
+use_alias(spp::asts, HeldValueAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
@@ -145,6 +147,9 @@ namespace spp::analyse::scopes {
     auto OnMark(CompKey::Mark mark, std::uint64_t detail) -> void override;
 
   private:
+    /// What the part before is held as, if its value does not say ("comp_generics::HeldTypeIdOf").
+    auto _MarkHeld(TypeId type) -> void;
+
     /// Whether the walk is in a block, a "case", a loop or a closure. What is there may never run, so must not be
     /// evaluated to be keyed.
     bool _MayNotRun = false;
@@ -241,6 +246,10 @@ auto spp::analyse::scopes::KeyWalk::Describe(ExpressionAst &part) -> void {
   using Mark = CompKey::Mark;
   if (part.Kind() == AstKind::kOperandRefAst) { return Describe(*part.Referred()->As<ExpressionAst>()); }
   if (auto *const paren = part.To<ParenthesisedExpressionAst>(); paren != nullptr) { return Describe(*paren->Expr); }
+  if (auto const *const held = part.To<HeldValueAst>(); held != nullptr) {
+    Describe(held->Bare());
+    return _MarkHeld(In.TypeIdOf(*held->Type));
+  }
   if (auto const *const type = part.To<TypeAst>(); type != nullptr) {
     OnType(*type, [](auto) {});
     return;
@@ -276,10 +285,18 @@ auto spp::analyse::scopes::KeyWalk::OnExpr(ExpressionAst &part, ReplaceExpr) -> 
   // One using a name declared around it means nothing by itself.
   if (not Splits or _MayNotRun or not _Own.empty() or BindsNames(part)) { Describe(part); }
   else {
+    const auto id = In.CompIdOf(part);
     OnMark(CompKey::Mark::Kid, 0);
-    Key.Kids.push_back(In.CompIdOf(part));
+    Key.Kids.push_back(id);
+    _MarkHeld(utils::comp_generics::HeldTypeIdOf(part, id, In));
   }
   return false;
+}
+
+auto spp::analyse::scopes::KeyWalk::_MarkHeld(const TypeId type) -> void {
+  if (type == nullptr) { return; }
+  OnMark(CompKey::Mark::Type, 1);
+  Key.Types.push_back(TypeIdWord(type));
 }
 
 auto spp::analyse::scopes::KeyWalk::OnCallee(ExpressionAst &part, ReplaceExpr) -> bool {
@@ -528,6 +545,9 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
     return RawCompKey(*paren->Expr, scope);
   }
 
+  // A value is the same one whatever it is held as.
+  if (const auto held = expr.To<HeldValueAst>(); held != nullptr) { return RawCompKey(held->Bare(), scope); }
+
   // A comp generic is the parameter at the end of its chain
   // of bindings to other generics. A binding to a value is
   // that value: its identity, keyed where it was bound
@@ -582,6 +602,14 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // analysed: what infers the one, and fills in those left out.
   if (const auto object = expr.To<ObjectInitializerAst>(); object != nullptr) {
     if (auto key = ObjectCompKey(*object, scope); key.has_value()) { return std::move(*key); }
+  }
+
+  // A "!zero_type" named as a value ("None") is the object it is analysed into.
+  if (const auto type = expr.To<TypeAst>(); type != nullptr) {
+    const auto ref = TypeRef::ForKindCheck(*type, scope);
+    if (ref.Symbol != nullptr and ref.Symbol->IsZeroType()) {
+      return CompKey::OfObject(TypeIdWord(scope.TypeIdOf(*type)), {});
+    }
   }
 
   // Anything else is how it is built ("x.f()").
