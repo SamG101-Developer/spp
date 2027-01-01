@@ -5,56 +5,9 @@ module spp.codegen.llvm_layout;
 import spp.analyse.scopes.symbols;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
-import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, TypeRef);
-
-auto spp::codegen::SortMembersForSppLayout(
-  Vec<llvm::Type*> const &field_types,
-  LlvmCtx const &ctx)
-  -> Pair<Vec<llvm::Type*>, Map<std::size_t, std::size_t>> {
-  // Based on the ABI detected size of each type, re-order for
-  // minimal total object size (minimize padding). Return the
-  // re-ordered fields and the field index mapping.
-  auto const &dl = ctx.Module->getDataLayout();
-
-  // A field with no size yet (a struct still being laid out further up, as a
-  // recursive walk leaves it) sorts last. LLVM is never asked for its layout:
-  // it would cache an empty one for good, which every size and offset this
-  // module asks for later would then read.
-  const auto align_of = [&](llvm::Type *type) {
-    return type->isSized() ? dl.getABITypeAlign(type).value() : 0;
-  };
-  const auto size_of = [&](llvm::Type *type) {
-    return type->isSized() ? dl.getTypeAllocSize(type).getFixedValue() : 0;
-  };
-  // Every field is laid out, a "Void" one ("{}") too: it takes no
-  // storage, and keeps every declaration index in the map.
-  auto order = genex::views::iota(0uz, field_types.size()) | genex::to<Vec>();
-  order |= genex::actions::stable_sort([&](auto a, auto b) {
-    // Sort first on alignment, moving the larger alignments
-    // first.
-    const auto align_a = align_of(field_types[a]);
-    const auto align_b = align_of(field_types[b]);
-    if (align_a != align_b) { return align_a > align_b; }
-
-    // Then sort on type sizes, moving the larger sizes first.
-    const auto size_a = size_of(field_types[a]);
-    const auto size_b = size_of(field_types[b]);
-    return size_a > size_b;
-  });
-
-  // Build the sorted types and the index map.
-  auto sorted_types = Vec<llvm::Type*>(order.size());
-  auto index_map = Map<std::size_t, std::size_t>(order.size());
-  for (auto new_idx = 0uz; new_idx < order.size(); new_idx++) {
-    sorted_types[new_idx] = field_types[order[new_idx]];
-    index_map[order[new_idx]] = new_idx;
-  }
-
-  return {std::move(sorted_types), std::move(index_map)};
-}
 
 auto spp::codegen::EmitPartPtr(
   TypeRef const &owner, llvm::Value *ptr, const std::size_t index, const bool is_array, llvm::Twine const &label,

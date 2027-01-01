@@ -36,9 +36,11 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_abi;
 import spp.codegen.llvm_mangle;
+import spp.codegen.llvm_size;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
+import spp.utils.ice;
 import spp.utils.strings;
 import genex;
 import llvm;
@@ -420,7 +422,7 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   // has no size to sort on. "GetLlvmTypeOf" does that on demand, so
   // the order fields are reached in does not matter.
   const auto lower_field = [&](TypeRef const &field) -> llvm::Type* {
-    return codegen::GetLlvmTypeOf(field.WithoutConvention(), ctx);
+    return codegen::GetLlvmTypeOf(field, ctx);
   };
 
   // Tuple fields are positional based off of the types found
@@ -484,6 +486,15 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   if (genex::all_of(types, [](auto const &x) { return x != nullptr; })) {
     auto const &abi = is_tuple ? codegen::GetCAbi() : codegen::AbiOf(*type_sym.AsBound());
     abi.LayOutStruct(*llvm::cast<llvm::StructType>(lt), types, *type_sym.LlvmInfo, ctx);
+
+    // "size_of", which allocations go by, is worked out apart from this: one
+    // too small would write past them.
+    const auto measured = codegen::SizeOf(sm, TypeRef::ForKindCheck(type_sym, *sm.CurrentScope));
+    const auto laid_out = lt->isSized() ? ctx.Module->getDataLayout().getTypeAllocSize(lt).getFixedValue() : measured;
+    if (measured != laid_out) {
+      Ice(*this, *sm.CurrentScope, std::format(
+        "\"{}\" measures as {} bytes, and is laid out as {}", type_sym.FqName()->ToString(), measured, laid_out));
+    }
   }
 }
 

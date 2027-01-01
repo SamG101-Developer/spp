@@ -55,6 +55,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Codegen checks suite](build/codegen-checks-suite.md) — tests/codegen/run.sh, ~6 min with check-intrinsics (KNOWN list in intrinsics.py); new checks on lib.sh
 - [Generated ownership tests](build/generated-ownership-tests.md) — check-ownership.sh: shapes x parts x early exits, each value dropped once; new owning asts get a `shape_*`
 - [Generated value-in-type tests](build/generated-value-type-tests.md) — check-value-types.sh: each way to write a comp value x place x use does what the literal does; open bugs in KNOWN
+- [Generated ABI layout tests](build/generated-abi-layout-tests.md) — check-abi-layouts.sh: conventions x fields x kinds x uses; a new convention needs a rule in laid_out
 - [Test group bugs](build/spp-test-group-filter-bugs.md) — novel !test group segfaults; --group filter misbehaves
 - [s++ test writing idioms](build/spp-test-writing-idioms.md) — destructure-only patterns, literal-only unary minus; benchmark idioms (Arr type, closures, black_box, formatted println)
 - [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps byte offsets; snippets in raw strings, heredocs, sh quotes

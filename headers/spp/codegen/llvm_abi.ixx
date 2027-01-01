@@ -4,6 +4,7 @@ module;
 export module spp.codegen.llvm_abi;
 import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_ctx;
+import spp.codegen.llvm_size;
 import spp.codegen.llvm_sym_info;
 import spp.utils.types;
 import llvm;
@@ -36,13 +37,19 @@ public:
   /// only "!ffi" functions may take it, and they may take nothing else.
   SPP_ATTR_NODISCARD virtual auto IsForeign() const -> bool = 0;
 
+  /// The order the convention lays "fields" out in, each by its place in
+  /// declaration order. Both what a class is lowered to ("LayOutStruct") and
+  /// what it measures as ("SizeOf") go by it.
+  SPP_ATTR_NODISCARD virtual auto FieldOrder(
+    Vec<codegen::Layout> const &fields) const -> Vec<std::size_t> = 0;
+
   /// Give "type" its body from "fields", the lowered types of a class's
   /// attributes (or a tuple's elements) in declaration order, recording in
   /// "info" where each declared field ended up. A field that carries no
   /// value is not laid out. A body already set is left alone.
-  virtual auto LayOutStruct(
+  auto LayOutStruct(
     llvm::StructType &type, Vec<llvm::Type*> const &fields,
-    LlvmTypeSymbolInfo &info, LlvmCtx const &ctx) const -> void = 0;
+    LlvmTypeSymbolInfo &info, LlvmCtx const &ctx) const -> void;
 
   /// The form a function takes "params" and returns "ret" in ("ret"'s type is
   /// LLVM "void" for no value).

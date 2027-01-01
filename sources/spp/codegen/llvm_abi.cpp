@@ -9,7 +9,7 @@ import spp.analyse.utils.type_predicates;
 import spp.asts.function_prototype_ast;
 import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_layout;
+import spp.codegen.llvm_size;
 import spp.codegen.llvm_target;
 import spp.codegen.llvm_type;
 import spp.utils.types;
@@ -29,14 +29,16 @@ namespace spp::codegen {
       auto Name() const -> StrView override { return "spp"; }
       auto IsForeign() const -> bool override { return false; }
 
-      auto LayOutStruct(
-        llvm::StructType &type, Vec<llvm::Type*> const &fields,
-        LlvmTypeSymbolInfo &info, LlvmCtx const &ctx) const -> void override {
-        // Record where each declared attribute ended up, so that
-        // codegen can map a declaration index to its physical one.
-        auto [sorted_types, index_map] = SortMembersForSppLayout(fields, ctx);
-        if (type.isOpaque()) { type.setBody(sorted_types, false); }
-        info.FieldIndexMap = std::move(index_map);
+      // Like Rust's: the widest alignment first, then the largest,
+      // which minimises the padding between them.
+      auto FieldOrder(Vec<Layout> const &fields) const -> Vec<std::size_t> override {
+        auto order = genex::views::iota(0uz, fields.size()) | genex::to<Vec>();
+        order |= genex::actions::stable_sort([&](const auto a, const auto b) {
+          return fields[a].Align != fields[b].Align
+            ? fields[a].Align > fields[b].Align
+            : fields[a].Size > fields[b].Size;
+        });
+        return order;
       }
 
       auto SignatureOf(
@@ -122,14 +124,6 @@ namespace spp::codegen {
   /// that reads the whole register a wrong value.
   static auto CExtendOf(llvm::Type const *type, const bool is_signed) -> llvm::Attribute::AttrKind;
 
-  /// Lay "fields" out in declaration order, natural padding
-  /// between them ("packed" would drop it): the C order. The
-  /// field map is empty: the declaration order is kept outright,
-  /// "Void" fields ("{}", no storage) included.
-  static auto LayOutInOrder(
-    llvm::StructType &type, Vec<llvm::Type*> const &fields,
-    LlvmTypeSymbolInfo &info, const bool packed) -> void;
-
   namespace {
     /// The target's C convention: fields in declaration order; a struct
     /// passed and returned by the target's rule ("PassCStruct", checked by
@@ -140,10 +134,8 @@ namespace spp::codegen {
       auto Name() const -> StrView override { return "C"; }
       auto IsForeign() const -> bool override { return true; }
 
-      auto LayOutStruct(
-        llvm::StructType &type, Vec<llvm::Type*> const &fields,
-        LlvmTypeSymbolInfo &info, LlvmCtx const &) const -> void override {
-        LayOutInOrder(type, fields, info, false);
+      auto FieldOrder(Vec<Layout> const &fields) const -> Vec<std::size_t> override {
+        return genex::views::iota(0uz, fields.size()) | genex::to<Vec>();
       }
 
       auto SignatureOf(
@@ -585,12 +577,36 @@ auto spp::codegen::EmitAbiCall(
   return ctx.Builder.CreateLoad(ret.Value, slot, "cabi.ret");
 }
 
-auto spp::codegen::LayOutInOrder(
+SPP_MOD_BEGIN
+auto spp::codegen::Abi::LayOutStruct(
   llvm::StructType &type, Vec<llvm::Type*> const &fields,
-  LlvmTypeSymbolInfo &info, const bool packed) -> void {
-  if (type.isOpaque()) { type.setBody(fields, packed); }
+  LlvmTypeSymbolInfo &info, LlvmCtx const &ctx) const -> void {
+  // A field with no size yet (a struct still being laid out further up, as a
+  // recursive walk leaves it) measures as nothing. LLVM is never asked for its
+  // layout: it would cache an empty one for good, which every size and offset
+  // this module asks for later would then read.
+  auto const &dl = ctx.Module->getDataLayout();
+  const auto order = FieldOrder(fields
+    | genex::views::transform([&](auto *const field) {
+      return field->isSized()
+        ? Layout{.Size = dl.getTypeAllocSize(field).getFixedValue(), .Align = dl.getABITypeAlign(field).value()}
+        : Layout{.Size = 0, .Align = 0};
+    })
+    | genex::to<Vec>());
+
+  // Record where each declared field ended up, so that codegen can map a
+  // declaration index to its physical one. Every field is laid out, a "Void"
+  // one ("{}") too: it takes no storage, and keeps every index in the map.
+  auto body = Vec<llvm::Type*>();
+  body.reserve(order.size());
   info.FieldIndexMap.clear();
+  for (const auto declared : order) {
+    info.FieldIndexMap[declared] = body.size();
+    body.emplace_back(fields[declared]);
+  }
+  if (type.isOpaque()) { type.setBody(body, false); }
 }
+SPP_MOD_END
 
 auto spp::codegen::FindAbi(
   const StrView name)

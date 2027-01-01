@@ -23,7 +23,7 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   mangled `#[Self=<receiver>]#`; nothing is minted where the receiver *is* the declaring type. It replaced
   `SignatureNamesSelf`/`declared_on_abstract` on 2026-10-09 (open-bugs #19). Before that a borrowed `self` pinned
   nothing, so the body was compiled once against the declaring class: its field GEPs used the *base's* sorted layout
-  (`SortMembersForSppLayout` orders each class's fields independently) and its calls resolved against the base's
+  (`Abi::FieldOrder` orders each class's fields independently) and its calls resolved against the base's
   overload set, so an inherited `!virtual_method` default never reached the override. A by-value `self` that pinned
   nothing was invalid ir outright ("Call parameter type does not match function signature"), which cost `std::net`
   its `close(self)`/`drop(self)`. Pinned by `test_inherited_borrowed_self_method_reads_the_derived_layout` and

@@ -1,11 +1,11 @@
 ---
 name: spp-cls-layout-reorders-fields
 description: "a cls is reordered by descending alignment/size unless it is !ffi or !conv(\"C\"); a C struct needs one of them (since 2026-11-10)"
-updated: 2026-11-19
+updated: 2027-01-01
 ---
 
 The default ("spp") convention reorders a `cls`'s fields by descending alignment, then descending size, to minimise
-padding (`SortMembersForSppLayout`, `sources/spp/codegen/llvm_layout.cpp`). `FieldIndexMap` keeps s++ field access
+padding (the "spp" entry's `Abi::FieldOrder`, `sources/spp/codegen/llvm_abi.cpp`). `FieldIndexMap` keeps s++ field access
 correct, so this is invisible from s++, and wrong across the FFI boundary, where C writes the fields in C's order.
 **Since 2026-11-10 an `!ffi` or `!conv("C")` class keeps the order written** ([[abi-conventions-table]]); tuples always
 did. `tests/codegen/check-ffi-layout.sh` checks both orders in the IR.
