@@ -110,6 +110,49 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// An attribute is named once, by keyword ("a=1") or by shorthand ("a").
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerArgumentAst,
+  test_invalid_object_initializer_duplicate_shorthand_and_keyword,
+  SppIdentifierDuplicateError, R"(
+  cls Foo {
+    !public a: std::number::S32
+    !public b: std::number::S32
+  }
+
+  fun f(a: S32) -> std::void::Void {
+    let foo = Foo(a, a=2, b=3)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerArgumentAst,
+  test_invalid_object_initializer_duplicate_keyword_and_shorthand,
+  SppIdentifierDuplicateError, R"(
+  cls Foo {
+    !public a: std::number::S32
+    !public b: std::number::S32
+  }
+
+  fun f(a: S32) -> std::void::Void {
+    let foo = Foo(a=2, a, b=3)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerArgumentAst,
+  test_invalid_object_initializer_duplicate_shorthand,
+  SppIdentifierDuplicateError, R"(
+  cls Foo {
+    !public a: std::number::S32
+    !public b: std::number::S32
+  }
+
+  fun f(a: S32) -> std::void::Void {
+    let foo = Foo(a, a, b=3)
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstObjectInitializerArgumentAst,
   test_valid_object_initializer_named_argument, R"(

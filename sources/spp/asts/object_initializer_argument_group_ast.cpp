@@ -90,12 +90,13 @@ auto spp::asts::CheckArgNames(
     af_args.size() > 1,
     ERR_ARGS(*af_args[0], *af_args[1]));
 
-  // Ensure there are no duplicate member names. This needs to
-  // be done before semantic analysis as other ASTs might try
-  // reading a duplicate attribute before an error is raised.
+  // Ensure there are no duplicate member names, by keyword
+  // ("a=1") or by shorthand ("a"). This needs to be done
+  // before semantic analysis as other ASTs might try reading
+  // a duplicate attribute before an error is raised.
   // One placed already ("AttrIndex") may share its name.
-  const auto duplicates = group.GetKeywordArgs()
-    | genex::views::filter([](auto const &x) { return not x->AttrIndex.has_value(); })
+  const auto duplicates = group.GetNonAutoFillArgs()
+    | genex::views::filter([](auto const &x) { return x->Name != nullptr and not x->AttrIndex.has_value(); })
     | genex::views::transform([](auto const &x) { return x->Name; })
     | genex::to<Vec>()
     | genex::views::duplicates({}, genex::meta::deref)
@@ -103,7 +104,7 @@ auto spp::asts::CheckArgNames(
 
   RaiseIf<SppIdentifierDuplicateError>(
     not duplicates.empty(),
-    ERR_ARGS(*duplicates[0], *duplicates[1], "keyword object initializer argument"));
+    ERR_ARGS(*duplicates[0], *duplicates[1], "object initializer argument"));
 
   // Check there are no invalidly named arguments.
   auto arg_names = group.GetNonAutoFillArgs()
