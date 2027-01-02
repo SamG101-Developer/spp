@@ -325,6 +325,8 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
       // This then loads to codegen later.
       val = default_values::AnalyseDefault(
         *attr_ast->DefaultVal, attr_ref.AstIn(*attr_parent_scope), *cls_sym->LinkedScope, sm, meta);
+      auto tm = sm.NewManagerAt(*cls_sym->LinkedScope);
+      fn_values::InstantiateFnValue(*val, val->InferTypeRef(tm, meta), attr_ref, tm, meta);
     }
     else {
       // Otherwise default initialize the attribute with an empty
