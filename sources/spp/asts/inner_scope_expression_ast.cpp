@@ -275,9 +275,7 @@ auto spp::asts::InnerScopeExpressionAst::CodeGen(
     if (m->Diverges(sm, meta)) { break; }
   }
 
-  // Whatever this scope deferred runs as it is left, after
-  // the value it hands out has been produced.
-  codegen::EmitScopeExit(*sm.CurrentScope->Parent, sm, meta, ctx);
+  // What this scope still owns is dropped as it is left, after the value it hands out has been produced.
   codegen::EmitOwnedDrops(*sm.CurrentScope, drops.End, *this, sm, meta, ctx);
 
   codegen::LeaveDebugBlock(ctx);

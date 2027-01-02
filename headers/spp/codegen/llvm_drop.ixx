@@ -80,7 +80,7 @@ namespace spp::codegen {
   /// loop's own scope. Nothing is emitted on a path that has already left.
   SPP_EXP_FUN auto EmitScopeExit(
     Scope const &into, ScopeManager &sm, CompilerMetaData &meta,
-    LlvmCtx &ctx, analyse::utils::drop_utils::OwnedScopes const &owned = {}) -> void;
+    LlvmCtx &ctx, analyse::utils::drop_utils::OwnedScopes const &owned) -> void;
 
   /// Drop each value "scope" still owns ("owned", newest first, as analysis
   /// lists them), into the current block, unless the path has already left. A

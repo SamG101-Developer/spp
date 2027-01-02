@@ -527,15 +527,13 @@ auto spp::asts::LoopConditionalExpressionAst::CodeGen(
 
     if (loop_else_bb != loop_end_bb) {
       // The condition ended the loop: the else block gives its
-      // value, and the loop is left, so what its own scope
-      // deferred runs.
+      // value, and the loop is left.
       ctx.Builder.SetInsertPoint(loop_else_bb);
       auto else_val = ElseBlock != nullptr ? ElseBlock->CodeGen(sm, meta, ctx) : nullptr;
       if (phi != nullptr and ElseBlock != nullptr) {
         else_val = codegen::CoerceToSlot(
           else_val, ret_ref, ElseBlock->InferTypeRef(sm, meta), sm, "loop.else.coerce", ctx);
       }
-      codegen::EmitScopeExit(*sm.CurrentScope->Parent, sm, meta, ctx);
       codegen::EmitOuterDrops(drops.BadCond, *this, sm, meta, ctx);
       const auto else_end_bb = ctx.Builder.GetInsertBlock();
       if (not else_end_bb->hasTerminator()) {
