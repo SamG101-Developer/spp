@@ -190,13 +190,12 @@ namespace spp::analyse::utils::overload_resolution {
     CallSite &site, ScopeManager &sm,
     CompilerMetaData &meta) -> OverloadCandidates;
 
-  /// What a call gives a pack has no borrows, as none binds a generic. A
-  /// pack the receiver binds already can have them: "Ts" of a
-  /// "FunMut[(&Str,), R]" is "&Str", which each element given is then.
-  static auto KeepBoundPackBorrows(
-    FunctionParameterVariadicAst const &param, Scope const &fn_scope,
-    generic_inference::GenericSolver const &solver, packs::GivenPack &given,
-    ScopeManager const &sm) -> void;
+  /// The list "fn_proto"'s pack is, where what it is called on says ("..args: Ts" of "sup [..Ts] P[Tup[Ts]]" called on
+  /// a "P[(S32,)]"), read off "bindings", which the receiver gave. None where the call gives it, or its length is
+  /// unknown.
+  static auto ReceiversPack(
+    FunctionPrototypeAst const &fn_proto, Scope const &fn_scope, Opt<scopes::GenericSubst> const &bindings)
+    -> Opt<Vec<TypeId>>;
 
   /// The generics of a "sup" block that a candidate was written
   /// in, bound by matching the block's pattern against the type
@@ -1418,20 +1417,20 @@ auto spp::analyse::utils::overload_resolution::ManageMatchedOverloads(
   }
 }
 
-auto spp::analyse::utils::overload_resolution::KeepBoundPackBorrows(
-  FunctionParameterVariadicAst const &param, Scope const &fn_scope,
-  generic_inference::GenericSolver const &solver, packs::GivenPack &given, ScopeManager const &sm) -> void {
-  const auto bindings = param.OverTypePack and not given.Open ? solver.KnownBindings() : Nullopt;
-  const auto pack = bindings.has_value()
-    ? SubstituteTypeId(fn_scope.TypeIdOf(*param.Type.Get()), *bindings)
-    : nullptr;
-  if (pack == nullptr or not scopes::IsPackTypeId(pack)) { return; }
-  const auto elems = scopes::HeaderOf(pack).PackElements;
-  if (elems.size() != given.Elems.size()) { return; }
-  for (auto i = 0uz; i < elems.size(); ++i) {
-    if (scopes::HeaderOf(elems[i]).Conv == 0) { continue; }
-    if (auto spelled = sm.CurrentScope->TypeAstOf(elems[i]); spelled != nullptr) { given.Elems[i] = std::move(spelled); }
-  }
+auto spp::analyse::utils::overload_resolution::ReceiversPack(
+  FunctionPrototypeAst const &fn_proto, Scope const &fn_scope, Opt<scopes::GenericSubst> const &bindings)
+  -> Opt<Vec<TypeId>> {
+  auto const *const param = fn_proto.FnParamGroup->GetVariadicParam();
+  if (param == nullptr or not param->OverTypePack) { return Nullopt; }
+  const auto pack = SubstituteTypeId(
+    fn_scope.TypeIdOf(*param->Type.Get()->WithoutConvention()), bindings.value_or(scopes::GenericSubst()));
+  if (pack == nullptr or not scopes::IsPackTypeId(pack)) { return Nullopt; }
+  auto elems = Vec(scopes::HeaderOf(pack).PackElements);
+  const auto is_open = genex::any_of(elems, [&](const TypeId elem) {
+    const auto spelled = fn_scope.TypeAstOf(elem);
+    return spelled == nullptr or packs::DoesTypeNameAnUnboundPack(*spelled, fn_scope);
+  });
+  return is_open ? Nullopt : Opt<Vec<TypeId>>(std::move(elems));
 }
 
 auto spp::analyse::utils::overload_resolution::CheckCandidate(
@@ -1520,7 +1519,20 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
         copy->ClearPartsSourceWritten();
         given_pack->Elems.emplace_back(std::move(copy));
       }
-      KeepBoundPackBorrows(*variadic_param, *fn_scope, solver, *given_pack, sm);
+
+      // One the receiver binds already is its list: the arguments are then checked against that, as against any
+      // parameters.
+      if (const auto known = ReceiversPack(*fn_proto, *fn_scope, default_bindings); known.has_value()) {
+        RaiseIf<SppFunctionCallTooManyArgumentsError>(
+          given_pack->Open or given_pack->Elems.size() > known->size(),
+          ERR_ARGS(*fn_proto, fn_proto->FnParamGroup->Params.size() - 1 + known->size(), fn_call, fn_args.Args.size()));
+        RaiseIf<errors::SppArgumentMissingError>(
+          given_pack->Elems.size() < known->size(),
+          ERR_ARGS(*variadic_param->ExtractName(), "parameter", fn_call, "argument"));
+        given_pack->Elems = *known
+          | genex::views::transform([&](const TypeId elem) { return AstCloneShared(sm.CurrentScope->TypeAstOf(elem)); })
+          | genex::to<Vec>();
+      }
     }
   }
 
@@ -2095,7 +2107,15 @@ auto spp::analyse::utils::overload_resolution::RequireMethodOn(
   solver.Give(ReceiverGns(FromPtr(found->FnScope), FromPtr(receiver_type.get()), tm));
   if (found->ReachedThrough != nullptr) { solver.Give(BoundGnsOf(*found->ReachedThrough)); }
   PinSelfToReceiver(*found->FnScope, receiver_type, solver, tm);
-  return monomorphization::RequireFnInstance(*found->Proto, *found->FnScope, solver.SolvedArgsId(), Nullopt, tm, meta);
+
+  auto given = Opt<packs::GivenPack>();
+  if (const auto pack = ReceiversPack(*found->Proto, *found->FnScope, solver.KnownBindings()); pack.has_value()) {
+    given = packs::GivenPack();
+    for (const auto elem : *pack) { given->Elems.emplace_back(AstCloneShared(tm.CurrentScope->TypeAstOf(elem))); }
+  }
+  return monomorphization::RequireFnInstance(
+    *found->Proto, *found->FnScope, solver.SolvedArgsId(),
+    given.has_value() ? Opt<packs::GivenPack const&>(*given) : Nullopt, tm, meta);
 }
 
 /// [CHECKED]

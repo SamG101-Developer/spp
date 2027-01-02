@@ -181,13 +181,13 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// A parameter that is a tuple of borrows is refused (E2), in a functor's method as anywhere: its arguments are its
-// parameters ("call_mut(&mut self, x: &mut S32)"). Until 2026-12-01 the "(&mut S32,)" spelling slipped past the check,
+// A functor's arguments are its method's parameters ("call_mut(&mut self, x: &mut S32)"), so one taking them as a tuple
+// overrides nothing (E62). Until 2026-12-01 the "(&mut S32,)" spelling slipped past the check,
 // and the call was emitted with the element loaded where its address was wanted: an invalid module.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestFirstClassFunctions,
   test_invalid_user_callable_taking_a_tuple_of_borrows,
-  SppSecondClassBorrowViolationError, R"(
+  SppSuperimpositionExtensionMethodInvalidError, R"(
   cls Bumper { }
   sup Bumper ext FunMut[(&mut S32,), Void] {
     fun call_mut(&mut self, args: (&mut S32,)) -> Void { args.0@ += 1_s32 }

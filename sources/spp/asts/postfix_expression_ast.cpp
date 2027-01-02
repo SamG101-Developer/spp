@@ -301,7 +301,9 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
   if (auto *const fwd_call = first_read->GetFwdReceiver(meta); fwd_call != nullptr) {
     if (auto const *const call = fwd_call->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
       for (auto *const arg : call->Passed(meta).GetKeywordArgs()) {
-        if (arg->Name->Val == "self") { meta.Facts->BorrowedTemporaries.Mark(*arg); }
+        if (arg->Name->Val == "self" and drop_utils::IsTemporary(*arg->Val, sm, meta)) {
+          meta.Facts->BorrowedTemporaries.Mark(*arg);
+        }
       }
     }
     return;

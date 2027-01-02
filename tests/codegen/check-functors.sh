@@ -8,7 +8,9 @@
 #     an attribute and an element, and through a generic's constraint, of its own kind or a wider one;
 #   - its parameters are ordinary ones, borrows included;
 #   - what it owns is dropped once, called or not, and one field can be moved out of it;
-#   - it is no bigger than its fields.
+#   - it is no bigger than its fields;
+#   - a closure calling it is a "Fun*" value, which it is not itself. What each holds is its own, and dropped once.
+# A temporary lent to what is kept lasts as long as that.
 #
 #   [JOBS=4] [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-functors.sh [path/to/spp]
 
@@ -227,6 +229,162 @@ fun main() -> Void {
 }'
 WANT[sizes]='0 4 8'
 
+BODY[wrapped]='
+cls Two { }
+sup Two ext FunRef[(S32,), S32] { fun call_ref(&self, x: S32) -> S32 { ret x } }
+sup Two ext FunRef[(Bool,), S32] { fun call_ref(&self, x: Bool) -> S32 { ret 77_s32 } }
+fun by_ref(f: FunRef[(S32,), S32]) -> S32 { ret f(1_s32) + f(2_s32) }
+fun by_mov(f: FunMov[(S32,), S32]) -> S32 { ret f(1_s32) }
+fun number[F: FunRef[(S32,), S32]](f: &F) -> S32 { ret f(5_s32) }
+fun flag[F: FunRef[(Bool,), S32]](f: &F) -> S32 { ret f(true) }
+fun run_all(fs: Vec[FunMov[(S32,), S32]]) -> Void {
+    loop f in fs.iter_mov() { println("consumed {}", f(0_s32)) }
+}
+fun main() -> Void {
+    let a = Adds(k=10_s32)
+    let b = Reads(held=Noisy(n=20_s32), k=0_s32)
+    let mut refs = Vec[FunRef[(S32,), S32]]::new()
+    refs.append(|x: S32 caps &a| -> S32 { ret a(x) })
+    refs.append(|x: S32 caps &b| -> S32 { ret b(x) })
+    println("each its own {} {}", (refs[0_uz])(1_s32), (refs[1_uz])(1_s32))
+    println("lent {} {}", by_ref(|x: S32 caps &a| -> S32 { ret a(x) }), a(1_s32))
+    let g = Gives(held=Noisy(n=30_s32))
+    println("given {}", by_mov(|x: S32 caps g| -> S32 { ret g(x) }))
+    let t = Two()
+    println("two kinds {} {}", number(&t), flag(&t))
+    let shared = Noisy(n=9_s32)
+    let mut movs = Vec[FunMov[(S32,), S32]]::new()
+    let mut i = 0_s32
+    loop i < 2_s32 {
+        let own = Noisy(n=i + 100_s32)
+        movs.append(|x: S32 caps own, &shared| -> S32 { ret x + own.n + shared.n })
+        i += 1_s32
+    }
+    run_all(movs)
+    std::mem::ops::drop(shared)
+}'
+WANT[wrapped]='each its own 11 21
+lent 23 11
+drop 30
+given 31
+two kinds 5 77
+drop 100
+consumed 109
+drop 101
+consumed 110
+drop 9
+drop 20'
+
+BODY[several]='
+cls Both { !public k: S32 }
+sup Both ext FunMut[(S32,), S32] { fun call_mut(&mut self, x: S32) -> S32 { ret x + self.k } }
+sup Both ext FunMut[(Bool,), S32] { fun call_mut(&mut self, x: Bool) -> S32 { ret 70_s32 + self.k } }
+cls Each { }
+sup Each ext FunRef[(S32,), S32] { fun call_ref(&self, x: S32) -> S32 { ret x } }
+sup Each ext FunRef[(S32, S32), S32] { fun call_ref(&self, x: S32, y: S32) -> S32 { ret x + y } }
+sup Each ext FunRef[(), S32] { fun call_ref(&self) -> S32 { ret 9_s32 } }
+fun number[F: FunMov[(S32,), S32]](f: F) -> S32 { ret f(1_s32) }
+fun flag[F: FunMov[(Bool,), S32]](f: F) -> S32 { ret f(true) }
+fun none[F: FunMut[(), S32]](mut f: F) -> S32 { ret f() }
+fun pair[F: FunMov[(S32, S32), S32]](f: F) -> S32 { ret f(3_s32, 4_s32) }
+fun main() -> Void {
+    println("wider {} {}", Both(k=1_s32).call_mov(true), Both(k=1_s32).call_mov(5_s32))
+    println("constrained {} {}", number(Both(k=2_s32)), flag(Both(k=2_s32)))
+    println("by count {} {} {}", none(Each()), number(Each()), pair(Each()))
+}'
+WANT[several]='wider 71 6
+constrained 3 72
+by count 9 1 7'
+
+BODY[temporaries]='
+cor counts(n: &Noisy) -> Gen[S32] {
+    gen n.n
+    gen n.n + 1_s32
+}
+fun same(g: Gen[S32]) -> Gen[S32] { ret g }
+fun noisy(n: S32) -> Noisy {
+    println("make {}", n)
+    ret Noisy(n=n)
+}
+fun some() -> Vec[Noisy] {
+    let mut v = Vec[Noisy]::new()
+    v.append(Noisy(n=20_s32))
+    ret v
+}
+cls Pair {
+    !public a: Noisy
+    !public b: Noisy
+}
+fun first(x: S32, g: Gen[S32]) -> Gen[S32] { ret g }
+fun say(n: S32) -> S32 {
+    println("say {}", n)
+    ret n
+}
+fun total(g: Gen[S32]) -> S32 {
+    let mut t = 0_s32
+    loop x in g { t += x }
+    ret t
+}
+fun main() -> Void {
+    {
+        let g = counts(&noisy(1_s32))
+        println("kept")
+        loop x in g { println("{}", x) }
+    }
+    println("{}", total(counts(&noisy(2_s32))))
+    println("after the statement")
+    {
+        let g = first(say(3_s32), same(counts(&noisy(4_s32))))
+        loop x in g { println("{}", x) }
+    }
+    {
+        let x = some()[0_uz]
+        println("{}", x.n)
+    }
+    {
+        let g = counts(&Pair(a=noisy(6_s32), b=noisy(7_s32)).a)
+        loop x in g { println("{}", x) }
+    }
+    let mut i = 8_s32
+    loop i < 10_s32 {
+        let g = counts(&noisy(i))
+        i += 1_s32
+        loop x in g { println("{}", x) }
+    }
+    println("end")
+}'
+WANT[temporaries]='make 1
+kept
+1
+2
+drop 1
+make 2
+5
+drop 2
+after the statement
+say 3
+make 4
+4
+5
+drop 4
+20
+drop 20
+make 6
+make 7
+6
+7
+drop 7
+drop 6
+make 8
+8
+9
+drop 8
+make 9
+9
+10
+drop 9
+end'
+
 # Build and run one group at one mode, leaving its output under "${WORK}".
 run_group() {
     local group="$1" mode="$2" dir="${WORK}/$1-$2"
@@ -241,7 +399,7 @@ run_group() {
 # Cloned once, before the builds that share it start side by side.
 std_vcs > /dev/null
 
-GROUPS_RUN=(calls generics arguments drops sizes)
+GROUPS_RUN=(calls generics arguments drops sizes wrapped several temporaries)
 jobs=0
 for group in "${GROUPS_RUN[@]}"; do
     for mode in dev rel; do

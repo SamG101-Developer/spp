@@ -206,6 +206,14 @@ auto spp::analyse::utils::memory_state::HeldValue::Inside(
   return HeldValue(scope, HiddenHolder(scope, outer->Holder), true, outer->Into, nullptr, outer->Leaves);
 }
 
+auto spp::analyse::utils::memory_state::HeldValue::Given(
+  Scope &scope, Shared<asts::TypeAst> type, const asts::Site into) -> HeldValue {
+  const auto like = VariableSymbol(
+    MakeShared<asts::IdentifierAst>(into.PosStart(), "$given"), std::move(type), &scope,
+    scopes::VariableKind::Temporary);
+  return HeldValue(scope, HiddenHolder(scope, &like), true, into, nullptr, false);
+}
+
 auto spp::analyse::utils::memory_state::HeldValue::Leaving(
   Scope const &scope, const asts::Site into) -> HeldValue {
   return HeldValue(scope, nullptr, true, into, nullptr, true);

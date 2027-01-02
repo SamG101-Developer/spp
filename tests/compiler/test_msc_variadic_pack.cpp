@@ -1540,3 +1540,102 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret .. and xs
   }
 )");
+
+// A pack the receiver's block binds ("Ts" of "P[(S32,)]") is that list, not whatever the call gives (bug 168).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_receivers_pack_as_listed, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32, Bool)], q: &P[()]) -> Void {
+    p.put(1_s32, true)
+    q.put()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_receivers_pack_widening_an_element, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(Opt[S32],)]) -> Void {
+    p.put(Some(val=1_s32))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_receivers_pack_in_a_generic, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f[T, ..Us](p: &P[(T,)], q: &P[Tup[Us]], x: T, ..xs: Us) -> Void {
+    p.put(x)
+    q.put(..xs)
+  }
+  fun g(p: &P[(S32,)], q: &P[(Bool, U8)]) -> Void {
+    f(p, q, 1_s32, true, 2_u8)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_receivers_pack_given_another_type,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32,)]) -> Void {
+    p.put(true)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_receivers_pack_given_too_many,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32,)]) -> Void {
+    p.put(1_s32, 2_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_receivers_pack_given_too_few,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32,)]) -> Void {
+    p.put()
+  }
+)");

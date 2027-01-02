@@ -12,6 +12,7 @@ import spp.analyse.utils.borrows;
 import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
+import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -389,8 +390,12 @@ auto spp::analyse::utils::mem_utils::PassLoans(
   auto &value = Unwrapped(value_ast);
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   if (meta.Value == nullptr or loans.empty()) { return; }
-  const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(value);
-  if (sym == nullptr) { return; }
+  const auto [named, _] = sm.CurrentScope->FindVarSymbolOutermost(value);
+  if (named == nullptr) { return; }
+
+  // A view by value ("x" narrowed by "case x of { is Some[T](..) }") is a part of its owner, which holds the loans.
+  auto const *sym = named;
+  while (regions::IsView(*sym) and not sym->IsBorrow()) { sym = sym->ViewRoot; }
 
   if (meta.Value->Leaves) {
     if (sym->IsBorrow() or not HoldsOwnLoans(loans, *sym)) { return; }
@@ -403,13 +408,63 @@ auto spp::analyse::utils::mem_utils::PassLoans(
   auto *const holder = meta.Value->Holder;
   if (holder == nullptr or holder == sym) { return; }
   const auto ref = value.InferTypeRef(sm, meta);
-  if (value.To<IdentifierAst>() != nullptr) {
-    if (sym->IsBorrow() or not ref.IsCopy()) { loan_utils::TransferLoans(loans, *sym, *holder); }
-    else { loan_utils::ShareLoans(loans, *sym, *holder); }
+  if (sym != named) {
+    if (not ref.IsBorrowed() and ref.CanHoldBorrows()) { loan_utils::ShareLoans(loans, *sym, *holder); }
+  }
+  else if (value.To<IdentifierAst>() != nullptr) {
+    loan_utils::FollowValue(loans, *sym, *holder, sym->IsBorrow() or not ref.IsCopy());
   }
   else if (regions::IsAttr(value, sm)) {
-    if (not ref.IsBorrowed() and ref.Symbol != nullptr and not ref.Symbol->CanHoldBorrows()) { return; }
+    if (not ref.IsBorrowed() and ref.Symbol != nullptr and not ref.CanHoldBorrows()) { return; }
     const auto place = regions::PlaceOf(value, *sm.CurrentScope, meta);
     if (place.has_value()) { loan_utils::ShareLoans(loans, *place->Root, *holder); }
   }
+}
+
+auto spp::analyse::utils::mem_utils::EndYields(
+  VariableSymbol const &gen, const asts::Site by, ScopeManager const &sm) -> void {
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  auto ended = Vec<VariableSymbol*>();
+  for (auto const &loan : loans) {
+    if (loan.Yielded and loan_utils::RootOf(loan) == &gen and not genex::contains(ended, loan.Holder)) {
+      ended.emplace_back(loan.Holder);
+    }
+  }
+  for (auto *const holder : ended) {
+    memory_state::StateOf(*sm.CurrentScope, *holder).MovedBy(by);
+    loan_utils::ReleaseLoans(loans, *holder);
+  }
+}
+
+auto spp::analyse::utils::mem_utils::HoldYield(
+  VariableSymbol const &gen, ExpressionAst &gen_ast, scopes::TypeRef const &yield, scopes::TypeRef const &result,
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // Only what the yield went to holds it: a borrow, or a binding that can hold this resume's own result ("&Str or
+  // GenDone" from a "Gen", or a wider variant of it). One set around this resume that cannot ("f(&mut g.res().a, x)",
+  // whose result is "x") holds nothing of it.
+  auto *const holder = meta.Value != nullptr ? meta.Value->Holder : nullptr;
+  if (holder == nullptr) { return; }
+  auto const &scope = *sm.CurrentScope;
+  if (not holder->IsBorrow() and (result.Id == nullptr or not type_compare::Assignable(
+    holder->TypeRefIn(scope).WithoutConvention(), result.WithoutConvention(), scope, scope))) { return; }
+
+  auto &loans = memory_state::LoansOf(scope);
+  if (yield.IsBorrowed()) {
+    // The yield is reached through the generator, an opaque step into it.
+    auto yielded = regions::PlaceAtOf(gen_ast, scope, meta);
+    if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
+    loan_utils::Lend(loans, loan_utils::Loan{
+      .Borrowed = std::move(yielded), .IsMut = yield.Conv == asts::ConventionTag::MUT,
+      .Holder = holder, .Yielded = true});
+  }
+  else if (yield.CanHoldBorrows()) { loan_utils::ShareLoans(loans, gen, *holder); }
+}
+
+auto spp::analyse::utils::mem_utils::EndFuture(
+  VariableSymbol const &future, scopes::TypeRef const &result, ScopeManager const &sm,
+  CompilerMetaData const &meta) -> void {
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  auto *const holder = meta.Value != nullptr ? meta.Value->Holder : nullptr;
+  if (holder != nullptr and result.CanHoldBorrows()) { loan_utils::TransferLoans(loans, future, *holder, false); }
+  else { loan_utils::ReleaseLoans(loans, future); }
 }

@@ -169,14 +169,14 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
   const auto args = given.Symbol != nullptr ? given.Symbol->TypeArgRefs() : Vec<TypeRef>();
   for (auto const *ext_scope : mock_sym->LinkedScope->GetDirectSupScopes()) {
     const auto [ext, proto] = FnBlockOf(*ext_scope);
-    const auto kind_sym = proto != nullptr
-      ? ext_scope->FindHeadSymbol(*ext->SuperCls)
-      : nullptr;
+    if (proto == nullptr) { continue; }
+    auto const *const kind_sym = TypeRef::Of(*ext->SuperCls, *ext_scope).Symbol;
     if (kind_sym == nullptr or kind_sym->LinkedScope == nullptr) { continue; }
 
-    // Checks whether the function types are compatible; so a FunRef
-    // cannot be used where a FunMov is needed (generics aside); but
-    // a FunMov can be used in place of a FunRef (constraint).
+    // Checks whether the function types are compatible: a "FunRef" is also
+    // a "FunMut" and a "FunMov", not the other way round. Asked of the
+    // overload's own type, as "FunRef" extends them over a tuple of its
+    // arguments ("sup [Out, ..Ts] FunRef[Tup[Ts], Out]"), not as a template.
     const auto target_kind = func_scope.FindHeadSymbol(func_type);
     if (target_kind == nullptr) { continue; }
     const auto target_tmpl = TypeRef::ForKindCheck(*target_kind, func_scope).Template();

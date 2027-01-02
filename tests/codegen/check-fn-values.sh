@@ -63,6 +63,9 @@ fun bump(mut f: FunMut[(&mut Counter, S32), Void], c: &mut Counter) -> Void {
     std::mem::ops::drop(f)
 }
 fun consume(f: FunMov[(Counter,), S32], c: Counter) -> S32 { ret f(c) }
+fun once(f: FunMov[(S32,), S32]) -> S32 { ret f(4) }
+fun often(mut f: FunMut[(S32,), S32]) -> S32 { ret f(1) + f(2) }
+fun same[T: Copy](x: T) -> T { ret x }
 fun dur_make(f: FunRef[(U64,), std::time::duration::Duration], x: U64) -> std::time::duration::Duration { ret f(x) }
 fun dur_read(f: FunRef[(&std::time::duration::Duration,), U64], d: &std::time::duration::Duration) -> U64 { ret f(d) }
 
@@ -76,6 +79,9 @@ fun main() -> Void {
     bump(Counter::add, &mut c)
     check(c.get() == 6, "mut method")
     check(consume(Counter::take, c) == 6, "value method")
+
+    let wider: FunMov[(S32,), S32] = twice
+    check(once(twice) == 8 and often(twice) == 6 and once(same) == 4 and wider(5) == 10, "as a wider kind")
 
     let d = dur_make(std::time::duration::Duration::from_millis, 1500_u64)
     check(dur_read(std::time::duration::Duration::as_millis, &d) == 1500_u64, "std type methods")
@@ -108,6 +114,7 @@ fun after[T: Copy, ..Ts](t: T, ..xs: Ts) -> T {
 }
 fun none[..Ts](..xs: Ts) -> S32 { ret 5 }
 
+fun once_all(f: FunMov[(S32, S32), (S32, S32)]) -> (S32, S32) { ret f(4, 5) }
 fun call_all(f: FunRef[(S32, Str, S32), (S32, Str, S32)]) -> (S32, Str, S32) { ret f(1, Str::from("two"), 3) }
 fun call_after(f: FunRef[(S32, Str, Bool), S32]) -> S32 { ret f(3, Str::from("dropped"), true) }
 fun call_none(f: FunRef[(), S32]) -> S32 { ret f() }
@@ -119,6 +126,7 @@ fun main() -> Void {
     check(call_after(after) == 3, "pack after a parameter")
     check(call_none(none) == 5, "empty pack")
     check(twice_of(6, all).1 == 6, "pack through a template")
+    check(once_all(all).1 == 5, "pack as a wider kind")
     let (d, e) = all(7, 8)
     check(d == 7 and e == 8, "called directly")
 }
@@ -178,11 +186,11 @@ expect_lines() {
 
 for mode in dev rel; do
     expect_lines plain "${PLAIN}" "${mode}" \
-        "free" "namespaced" "intrinsic" "static and ref method" "mut method" "value method" "std type methods" \
+        "free" "namespaced" "intrinsic" "static and ref method" "mut method" "value method" "as a wider kind" "std type methods" \
         "held in lets"
     expect_lines generic "${GENERIC}" "${mode}" "generic owner static method" "generic owner ref method"
     expect_lines pack "${PACK}" "${mode}" "pack of three" "pack after a parameter" "empty pack" \
-        "pack through a template" "called directly"
+        "pack through a template" "pack as a wider kind" "called directly"
     chosen=("narrower constraint" "fixed before variadic" "same type before generic" "pattern before parameter")
     expect_lines chosen-first "${OVERLOADS}"$'\n'"${FIRST}"$'\n'"${SECOND}" "${mode}" "${chosen[@]}"
     expect_lines chosen-last "${OVERLOADS}"$'\n'"${SECOND}"$'\n'"${FIRST}" "${mode}" "${chosen[@]}"

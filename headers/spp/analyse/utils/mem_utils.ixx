@@ -9,6 +9,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct IdentifierAst);
@@ -18,8 +19,8 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::mem_utils {
   /// Where a moved value goes. Staying in the frame, it is a name, a binding or a "case" here, which takes over the
-  /// loans a holder of them has ("loan_utils::TransferLoans"); escaping, it goes where they cannot be followed (a
-  /// call's argument, "ret", "gen", a field of a new object, a capture).
+  /// loans a holder of them has ("loan_utils::TransferLoans"), or a call's argument, whose call hands them on;
+  /// escaping, it goes where they cannot be followed ("ret", "gen", a field of a new object, a capture).
   SPP_EXP_CLS enum class MoveDest : std::uint8_t { kEscapes, kStaysInFrame };
 
   /// What "ValidateSymbolMemory" checks and records for a use: everything by default.
@@ -86,4 +87,24 @@ namespace spp::analyse::utils::mem_utils {
   /// holder. Of a value leaving the function, none may be held: refused.
   SPP_EXP_FUN auto PassLoans(
     ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// End every borrow the generator "gen" yielded before, as "by" resumes it: one into its frame ("gen &a" of a local)
+  /// is left pointing at whatever the frame does next, and two live "&mut" borrows of one element would alias. Each
+  /// binding holding one is moved, so using it afterwards is an error, and holds nothing at all.
+  SPP_EXP_FUN auto EndYields(
+    VariableSymbol const &gen, asts::Site by, ScopeManager const &sm) -> void;
+
+  /// What the value being worked out ("CompilerMetaData::Value") holds of a resume of "gen" (written "gen_ast") that
+  /// gives a "result", yielding a "yield". A borrow is a loan on the generator until its next resume, drop or move, as
+  /// it may point into its frame, or into what it borrows. A value is the generator's no more, but may hold what that
+  /// does ("fs.iter_mov()" of a "Vec" of closures).
+  SPP_EXP_FUN auto HoldYield(
+    VariableSymbol const &gen, ExpressionAst &gen_ast, scopes::TypeRef const &yield, scopes::TypeRef const &result,
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// "future" is awaited, giving a "result": what it borrowed goes to what holds that, if it can hold a borrow (a
+  /// generator), and is free again otherwise.
+  SPP_EXP_FUN auto EndFuture(
+    VariableSymbol const &future, scopes::TypeRef const &result, ScopeManager const &sm,
+    CompilerMetaData const &meta) -> void;
 }

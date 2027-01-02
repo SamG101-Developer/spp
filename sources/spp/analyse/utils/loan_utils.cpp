@@ -74,6 +74,7 @@ auto spp::analyse::utils::loan_utils::CopyLoansOf(
     copy.Borrowed = regions::Reached(copy.Borrowed, as.Borrowed.Of);
     copy.Holder = as.Holder;
     copy.Escaped = false;
+    copy.Gained = as.Gained;
     copy.Yielded = as.Yielded or (keeps_yields and copy.Yielded);
     loans.push_back(std::move(copy));
   }
@@ -120,9 +121,22 @@ auto spp::analyse::utils::loan_utils::Lend(
   loans.push_back(std::move(loan));
 }
 
+auto spp::analyse::utils::loan_utils::KeepLoan(
+  LoanSet &loans, Loan const &loan, VariableSymbol &keeper, const bool gained) -> void {
+  if (loan.Holder == &keeper or RootOf(loan) == &keeper) { return; }
+  auto kept = Loan{.Borrowed = loan.Borrowed, .IsMut = loan.IsMut, .Holder = &keeper, .Gained = gained};
+  if (FindLoan(loans, kept) == nullptr) { Lend(loans, std::move(kept)); }
+}
+
 auto spp::analyse::utils::loan_utils::ShareLoans(
   LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void {
   CopyLoansOf(loans, from, Loan{.Holder = &to}, true);
+}
+
+auto spp::analyse::utils::loan_utils::FollowValue(
+  LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, const bool moved, const bool keeps_yields) -> void {
+  if (moved) { TransferLoans(loans, from, to, keeps_yields); }
+  else { ShareLoans(loans, from, to); }
 }
 
 /// [CHECKED]
@@ -158,7 +172,7 @@ auto spp::analyse::utils::loan_utils::JoinLoans(
     // present, then it is a disagreement: "maybe".
     const auto match = FindLoan(other, loan);
     if (match == nullptr) {
-      if (not loan.Maybe.has_value()) { loan.Maybe = here; }
+      if (not loan.Maybe.has_value() and not loan.Gained) { loan.Maybe = here; }
     }
 
     // Otherwise, copy over critical information for the memory
@@ -176,7 +190,7 @@ auto spp::analyse::utils::loan_utils::JoinLoans(
   for (auto const &loan : other) {
     if (FindLoan(into, loan) != nullptr) { continue; }
     auto added = loan;
-    if (not added.Maybe.has_value()) { added.Maybe = here; }
+    if (not added.Maybe.has_value() and not added.Gained) { added.Maybe = here; }
     into.emplace_back(std::move(added));
   }
 }

@@ -433,7 +433,38 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
     resolved.YieldsBorrow = resolved.AutoResumes and marker_sups::GenYieldOf(gen).IsBorrowed();
   }
   // A default makes its frames in the call taking it ("CompilerMetaData::DefaultValueScope").
-  if (resolved.AutoResumes and meta.DefaultValueScope == nullptr) { _MakeOnceFrame(sm, meta); }
+  if (meta.DefaultValueScope == nullptr) {
+    _KeepTemporaries(sm, meta);
+    if (resolved.AutoResumes) { _MakeOnceFrame(sm, meta); }
+  }
+}
+
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_KeepTemporaries(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS_AND_UID;
+  auto const &resolved = meta.Facts->Calls.Of(*this);
+
+  // A coroutine's frame holds each borrow it is given, for as long as a "GenOnce" frame's own yield does.
+  if (not resolved.Proto->IsCoroutine() or (resolved.AutoResumes and not resolved.YieldsBorrow)) { return; }
+  for (auto const &arg : Passed(meta).Args) {
+    if (arg->Conv == nullptr) { continue; }
+
+    // The temporary, which a field read off it is a part of ("&mk().a").
+    auto *slot = &arg->Val;
+    while (asts::IsRuntimeMemberAccess(**slot)) { slot = &(*slot)->As<PostfixExpressionAst>()->Lhs; }
+    if ((*slot)->InferTypeRef(sm, meta).IsBorrowed()) { continue; }
+    if (not asts::IsFuncCall(**slot) and regions::PlaceOf(**slot, *sm.CurrentScope, meta).has_value()) { continue; }
+
+    OperandRefAst::Share(*slot);
+    auto [kept, name] = expr_utils::BindHidden(std::move(*slot), **slot, "$kept", *sm.CurrentScope, true);
+    const auto let = Shared<LetStatementInitializedAst>(std::move(kept));
+    *slot = AstClone(name);
+    meta.Facts->Lower(*arg, {nullptr, {let}});
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    let->Analyse(sm, meta);
+    (*slot)->Analyse(sm, meta);
+  }
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
@@ -452,15 +483,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   frame_resolved.Spelled = nullptr;
   frame_resolved.MakesFrame = true;
   if (meta.Facts->Forwarding.Has(*this)) { meta.Facts->Forwarding.Mark(*frame_call); }
-  auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
-  name->TakeSpanOf(*this);
   auto frame = Unique<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs()), std::move(frame_call)));
   OperandRefAst::Share(frame);
-  const auto let = Shared<LetStatementInitializedAst>(MakeLet(name, std::move(frame), true));
   const auto with_binding = resolved.YieldsBorrow and meta.FrameHome != nullptr;
-  let->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = with_binding
-    ? meta.FrameHome
-    : sm.CurrentScope->TemporaryHome();
+  auto [once, name] = expr_utils::BindHidden(
+    std::move(frame), *this, "$once", *sm.CurrentScope, true, with_binding ? meta.FrameHome : nullptr);
+  const auto let = Shared<LetStatementInitializedAst>(std::move(once));
   const auto res = MakeShared<PostfixExpressionAst>(
     AstClone(name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr));
   meta.Facts->Lower(*this, {res, {let}});
@@ -1055,12 +1083,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ResolvedProto(
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAsync(
   CompilerMetaData const &meta) const -> bool {
   return meta.Facts->Spawned.Has(*this);
-}
-
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MakesHolder(
-  CompilerMetaData const &meta) const -> bool {
-  const auto target = ResolvedProto(meta);
-  return IsAsync(meta) or (target != nullptr and target->IsCoroutine() and not meta.Facts->Calls.Of(*this).AutoResumes);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(

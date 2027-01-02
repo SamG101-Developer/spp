@@ -9,7 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
-import spp.analyse.utils.borrows;
+import spp.analyse.utils.call_loans;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
@@ -19,10 +19,6 @@ import spp.analyse.utils.memory_state;
 import spp.analyse.utils.order_utils;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_predicates;
-import spp.asts.closure_expression_ast;
-import spp.asts.closure_expression_capture_ast;
-import spp.asts.closure_expression_capture_group_ast;
-import spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.convention_ast;
 import spp.asts.coroutine_prototype_ast;
 import spp.asts.expression_ast;
@@ -56,152 +52,6 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
-
-namespace spp::asts {
-  namespace {
-    /// The call's loans so far put in the body, shared ("Loan::InCall"), while one argument's own parts are checked,
-    /// and taken out again when this ends, a throw included. The argument itself is checked against the call's loans.
-    struct CallLoansInBody {
-      analyse::utils::memory_state::FlowState &Body;
-      Ast const &Owner;
-
-      CallLoansInBody(
-        analyse::utils::memory_state::FlowState &body, analyse::utils::loan_utils::LoanSet const &call,
-        Ast const &owner) :
-        Body(body), Owner(owner) {
-        Body.Calls.emplace_back(&owner);
-        for (auto loan : call) {
-          loan.IsMut = false;
-          loan.InCall = &owner;
-          Body.Loans.emplace_back(std::move(loan));
-        }
-      }
-
-      CallLoansInBody(CallLoansInBody const &) = delete;
-      auto operator=(CallLoansInBody const &) -> CallLoansInBody& = delete;
-      ~CallLoansInBody() {
-        Body.Calls.pop_back();
-        analyse::utils::loan_utils::ReleaseCallLoans(Body.Loans, Owner);
-      }
-    };
-  }
-
-  /// Whether "closure" carries borrows out of the call: a capture written as a borrow, or one moving in a holder of
-  /// loans ("$0" an "async" call binds "v[0]" to), whose loans the closure's holder then takes.
-  static auto CarriesBorrows(
-    ClosureExpressionAst const &closure, analyse::utils::loan_utils::LoanSet const &loans, ScopeManager const &sm)
-    -> bool;
-
-  /// The borrows a value with no name holds while it lives: a coroutine's or "async" call's borrowed arguments, and
-  /// what a value with no name given to it by value holds ("id(g(&mut x))"). None if its type holds no borrows.
-  static auto PinnedBy(
-    ExpressionAst &val, ScopeManager &sm, CompilerMetaData &meta)
-    -> analyse::utils::loan_utils::LoanSet;
-
-  /// A closure's borrowed captures are held by the call while it runs, as its arguments' borrows are.
-  static auto HoldCaptures(
-    ClosureExpressionAst const &closure, analyse::utils::loan_utils::LoanSet &call_loans, ScopeManager const &sm,
-    CompilerMetaData const &meta) -> void;
-
-  /// What "holder" (a closure, a generator, a "GenOnce" frame, a borrow binding) borrows is held by the call while
-  /// it runs, as exclusively as the call is given it: a "&" of a holder of a "&mut" only reads through it.
-  static auto HoldLoansOf(
-    analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::loan_utils::LoanSet const &loans,
-    analyse::utils::loan_utils::LoanSet &call_loans, bool exclusive = true,
-    Opt<analyse::utils::regions::Place> const &through = Nullopt)
-    -> void;
-
-  /// A value called through its function type is held by the call first: what it borrows, and, for a "FunRef" or
-  /// "FunMut" held by a name, the borrow of it the call makes.
-  static auto HoldCallee(
-    ExpressionAst &callee, ConventionTag conv, analyse::utils::loan_utils::LoanSet &loans,
-    analyse::utils::loan_utils::LoanSet &call_loans, ScopeManager &sm, CompilerMetaData &meta)
-    -> void;
-}
-
-auto spp::asts::PinnedBy(
-  ExpressionAst &val, ScopeManager &sm, CompilerMetaData &meta)
-  -> analyse::utils::loan_utils::LoanSet {
-  using namespace analyse::utils;
-  auto held = loan_utils::LoanSet();
-  // "async f(..)" holds what the call it was written as is given by borrow (that call is analysed only as lowered).
-  auto const *const unary = val.To<UnaryExpressionAst>();
-  const auto is_async = unary != nullptr and unary->Op->To<UnaryExpressionOperatorAsyncAst>() != nullptr;
-  auto &made = is_async ? *unary->Expr : val;
-  auto const *const postfix = made.To<PostfixExpressionAst>();
-  auto const *const call = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() : nullptr;
-  if (call == nullptr) { return held; }
-  const auto pins = is_async or call->MakesHolder(meta);
-  for (auto const &arg : call->Passed(meta).Args) {
-    if (arg->Conv == nullptr and not is_async) { held.append_range(PinnedBy(*arg->Val, sm, meta)); }
-    if (arg->Conv == nullptr or not pins) { continue; }
-    const auto place = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope, meta);
-    held.push_back({.Borrowed = place, .IsMut = *arg->Conv == ConventionTag::MUT});
-  }
-  if (held.empty()) { return held; }
-  const auto ref = val.InferTypeRef(sm, meta);
-  if (ref.Symbol == nullptr or not ref.Symbol->CanHoldBorrows()) { held.clear(); }
-  return held;
-}
-
-auto spp::asts::CarriesBorrows(
-  ClosureExpressionAst const &closure, analyse::utils::loan_utils::LoanSet const &loans, ScopeManager const &sm)
-  -> bool {
-  using namespace analyse::utils;
-  if (closure.HasBorrowedCaptures()) { return true; }
-  for (auto const &cap : closure.PcGroup->CaptureGroup->Captures) {
-    auto const *const sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
-    if (sym != nullptr and not loan_utils::LoansHeldBy(loans, *sym).empty()) { return true; }
-  }
-  return false;
-}
-
-auto spp::asts::HoldCaptures(
-  ClosureExpressionAst const &closure, analyse::utils::loan_utils::LoanSet &call_loans, ScopeManager const &sm,
-  CompilerMetaData const &meta) -> void {
-  using namespace analyse::utils;
-  for (auto const &cap : closure.PcGroup->CaptureGroup->Captures) {
-    if (cap->Conv == nullptr) { continue; }
-    borrows::HoldCallBorrow(
-      regions::PlaceAtOf(*cap->Val, *sm.CurrentScope, meta), *cap->Conv == ConventionTag::MUT, call_loans, *cap->Val);
-  }
-}
-
-auto spp::asts::HoldLoansOf(
-  analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::loan_utils::LoanSet const &loans,
-  analyse::utils::loan_utils::LoanSet &call_loans, const bool exclusive,
-  Opt<analyse::utils::regions::Place> const &through)
-  -> void {
-  using namespace analyse::utils;
-  for (auto const *held : loan_utils::LoansHeldBy(loans, holder)) {
-    borrows::HoldCallBorrow(regions::Reached(held->Borrowed, through), held->IsMut and exclusive, call_loans, use);
-  }
-}
-
-auto spp::asts::HoldCallee(
-  ExpressionAst &callee, const ConventionTag conv, analyse::utils::loan_utils::LoanSet &loans,
-  analyse::utils::loan_utils::LoanSet &call_loans, ScopeManager &sm, CompilerMetaData &meta)
-  -> void {
-  using namespace analyse::utils;
-
-  // A closure written where it is called holds its captures; nothing else holds it.
-  if (auto const *const closure = Unparenthesised(callee)->To<ClosureExpressionAst>(); closure != nullptr) {
-    HoldCaptures(*closure, call_loans, sm, meta);
-    return;
-  }
-
-  // A "FunMut" is called through a mutable borrow of it, which a "&" borrow ("(v[i])()") does not give.
-  const auto is_mut = conv == ConventionTag::MUT;
-  if (is_mut) { common_errors::RequireNotRefBorrow(callee.InferTypeRef(sm, meta), callee, callee); }
-
-  // A temporary ("mk()()") is the call's alone; a named one holds what it borrows, and is borrowed itself.
-  const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*Unparenthesised(callee)->To<ExpressionAst>());
-  if (sym == nullptr) { return; }
-  HoldLoansOf(*sym, callee, loans, call_loans);
-  if (conv == ConventionTag::MOV) { return; }
-  if (is_mut) { common_errors::RequireMutablyBorrowable(*sym, callee, sm); }
-  borrows::HoldBorrow(regions::PlaceAtOf(callee, *sm.CurrentScope, meta), is_mut, loans, call_loans, callee, sm);
-}
 
 SPP_MOD_BEGIN
 auto spp::asts::FunctionCallArgumentGroupAst::NewEmpty() -> Unique<FunctionCallArgumentGroupAst> {
@@ -367,34 +217,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   const auto is_target_coro = target != nullptr and target->IsCoroutine();
   const auto pins_required = (call.has_value() and call->IsAsync(meta)) or is_target_coro;
 
-  // The law of exclusivity: the borrows the arguments make are held by the call while it runs ("call_loans"), and
-  // are checked against each other and against every loan already held in the body.
+  // The law of exclusivity: what the arguments borrow is held by the call while it runs, then by what can have kept it.
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
-  auto call_loans = loan_utils::LoanSet();
-
-  // What the value the call makes holds from then on, which is only once every argument is worked out.
-  auto lent = loan_utils::LoanSet();
+  auto call_loans = call_loans::CallLoans(*this, pins_required, sm, meta);
   if (const auto callee = call.has_value() ? call->IndirectCallee(meta) : Nullopt; callee.has_value()) {
-    HoldCallee(*callee->first, callee->second, loans, call_loans, sm, meta);
+    call_loans.HoldCallee(*callee->first, callee->second);
   }
-
-  // Get potential handle to bind escaping borrows to.
-  auto *const handle_sym = meta.Value != nullptr ? meta.Value->Holder : nullptr;
-
-  // A coroutine or future created straight into a "ret" leaves
-  // the function with every borrow it was given, and nothing
-  // outside the function knows it holds them.
-  // Whether the value the call makes can hold what its arguments give it, for that value's holder to hold.
-  const auto carries = [&] {
-    const auto result = call.has_value() and handle_sym != nullptr ? call->InferTypeRef(sm, meta) : TypeRef();
-    return result.Symbol != nullptr and not result.IsBorrowed() and result.Symbol->CanHoldBorrows();
-  };
-  const auto into_return = meta.Value != nullptr and meta.Value->Leaves;
-  const auto raise_if_returned = [&](FunctionCallArgumentAst const &arg) {
-    if (not into_return or not pins_required) { return; }
-    const auto arg_type = arg.Val->InferType(sm, meta);
-    Raise<SppSecondClassBorrowViolationError>(ERR_ARGS(*arg.Val, *arg_type, "returned coroutine argument"));
-  };
 
   for (auto *const arg : call.has_value() ? call->ArgsAsRun(meta) : GetAllArgs()) {
     const auto is_receiver = call.has_value() and call->IsReceiverArg(*arg, meta);
@@ -409,9 +237,6 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       }
     }
 
-    const auto closure_arg = arg->Val->To<ClosureExpressionAst>();
-    const auto arg_carries_borrows = closure_arg != nullptr and CarriesBorrows(*closure_arg, loans, sm);
-
     // A field read off a temporary and passed by borrow ("f(&mk().a)", "mk().a.len()" with "&self") is not moved
     // out of it: the temporary stays whole, and is dropped whole as the statement ends.
     const auto receiver_self = is_receiver and target != nullptr ? target->FnParamGroup->GetSelfParam() : nullptr;
@@ -423,33 +248,33 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       }
     }
 
-    {
-      const auto _meta_guard = MetaGuard(meta);
-      if ((arg->Conv == nullptr or not pins_required) and not arg_carries_borrows) {
-        meta.Value = nullptr;
-      }
-      // What the arguments before it borrow stays borrowed while it is evaluated: a move or overwrite nested in it
-      // ("f(&x, g(x))") is refused against them.
-      const auto _in_call = CallLoansInBody(*memory_state::FlowOf(*sm.CurrentScope), call_loans, *this);
-      arg->CheckMemory(sm, meta);
+    // What a value made in the argument holds (a closure's captures, what a generator was given, "g(&mut x)") is lent
+    // to a holder of its own, for the call to hold while it runs and then hand on. A variable is its own holder, and so
+    // is the "let" a spread that is no place ("..g()") is read off, which is there once its first element is checked.
+    const auto lowered = meta.Facts->Lowered.Find(*arg->Val);
+    const auto makes_holder = lowered and not lowered->First.empty() and asts::IsRuntimeMemberAccess(*arg->Val);
+    auto arg_ref = TypeRef();
+    auto *sym = static_cast<analyse::scopes::VariableSymbol*>(nullptr);
+    const auto read = [&] {
+      arg_ref = arg->Val->InferTypeRef(sm, meta);
+      sym = sm.CurrentScope->FindVarSymbolOutermost(*arg->Val).first;
+    };
+    if (not makes_holder) { read(); }
+    auto value = Unique<memory_state::HeldValue>();
+    if (not makes_holder and sym == nullptr and not arg_ref.IsBorrowed() and arg_ref.CanHoldBorrows()) {
+      value = Unique<memory_state::HeldValue>(new memory_state::HeldValue(
+        memory_state::HeldValue::Given(*sm.CurrentScope, arg->Val->InferType(sm, meta), *arg)));
     }
 
-    // A closure written as an argument holds its borrowed captures while the call runs, as the call holds its other
-    // arguments' borrows: a captured "&mut x" beside an argument "&mut x" is two ways to one place. Checked against
-    // the call's own borrows only: the captures were checked against the body's loans as they were captured.
-    if (closure_arg != nullptr) { HoldCaptures(*closure_arg, call_loans, sm, meta); }
-
-    auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*arg->Val);
-    const auto arg_ref = arg->Val->InferTypeRef(sm, meta);
+    {
+      const auto _meta_guard = MetaGuard(meta);
+      meta.Value = value.get();
+      // What the arguments before it borrow stays borrowed while it is evaluated.
+      const auto _in_call = call_loans.PutInBody();
+      arg->CheckMemory(sm, meta);
+    }
+    if (makes_holder) { read(); }
     const auto arg_conv = arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv;
-
-    // A coroutine or future holds a borrow it is given past the call (the call holds it until it runs).
-    const auto pin = [&](regions::PlaceAt const &place, const bool is_mut) {
-      raise_if_returned(*arg);
-      if (handle_sym != nullptr and pins_required) {
-        lent.push_back({.Borrowed = place, .IsMut = is_mut, .Holder = handle_sym});
-      }
-    };
 
     // A method taking "self" by value consumes its receiver, so it
     // cannot be reached through a borrow ("a.take()" with "a: &mut
@@ -473,22 +298,15 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       common_errors::RequireNotRefBorrow(arg_ref, *arg->Val, *arg->Conv);
     }
 
-    // What a generator or future with no name in the argument holds ("g(&mut x)", "v.iter_mut()") is held by the
-    // call, and, given by value to a call making a value that can hold it, by that value's holder ("let c =
-    // id(g(&mut x))"). A borrowed argument with no symbol is held below as its own place ("a.items()" is "a" through
-    // the generator), so a pin under that place is held by that borrow, made exclusive if the pin is: held apart, the
+    // A borrowed argument with no symbol is held below as its own place ("a.items()" is "a" through the generator), so
+    // a loan its value holds under that place is held by that borrow, made exclusive if the loan is: held apart, the
     // two overlap ("a.items().res()").
     const auto own_conv = sym != nullptr ? ConventionTag::MOV : arg_conv;
     const auto own_place = regions::PlaceAt(
       *arg->Val, own_conv != ConventionTag::MOV ? regions::PlaceOf(*arg->Val, *sm.CurrentScope, meta) : Nullopt);
     auto own_exclusive = own_conv == ConventionTag::MUT;
-    for (auto loan : PinnedBy(*arg->Val, sm, meta)) {
-      const auto under_own = regions::Overlap(own_place, loan.Borrowed);
-      if (under_own) { own_exclusive = own_exclusive or loan.IsMut; }
-      else { borrows::HoldCallBorrow(loan.Borrowed, loan.IsMut, call_loans, *arg->Val); }
-      if (arg->Conv != nullptr or not carries()) { continue; }
-      loan.Holder = handle_sym;
-      lent.emplace_back(std::move(loan));
+    if (value != nullptr and value->Holder != nullptr and call_loans.HoldMade(*arg, *value->Holder, own_place)) {
+      own_exclusive = true;
     }
 
     // An argument with no outermost symbol ("v[mut i]", "&v.m()", a temporary) has none for the bookkeeping below to
@@ -498,16 +316,18 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       if (arg_conv != ConventionTag::MOV) {
         // A borrowed temporary is held by nothing once the call is done, so its statement drops it. A field borrowed
         // off one ("&mk().a") is part of the temporary its read makes, which is dropped whole.
+        // One that is kept is no temporary here ("_KeepTemporaries").
         if (drop_utils::FieldReadOffTemporary(*arg->Val, sm, meta) == nullptr
           and drop_utils::IsTemporary(*arg->Val, sm, meta)) { meta.Facts->BorrowedTemporaries.Mark(*arg); }
         const auto is_mut = arg_conv == ConventionTag::MUT or own_exclusive;
         const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope, meta);
-        borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, sm);
+        call_loans.Borrow(*arg, borrowed, is_mut);
 
         // Rooted at a holder ("v[mut i]", a place in its "GenOnce" frame), it is passed as a named holder is.
-        if (auto const *const root = borrowed.Of.has_value() ? borrowed.Of->Root : nullptr; root != nullptr) {
-          HoldLoansOf(*root, *arg->Val, loans, call_loans, is_mut, borrowed.Of);
-          pin(borrowed, is_mut);
+        if (auto *const root = borrowed.Of.has_value() ? borrowed.Of->Root : nullptr; root != nullptr) {
+          call_loans.HoldNamed(*arg, *root, borrowed, arg_ref, true, is_mut);
+          if (arg_conv == ConventionTag::MUT) { call_loans.MayFill(*arg, root, arg_ref); }
+          call_loans.Pin(*arg, borrowed, is_mut);
         }
       }
       if (arg->Conv == nullptr) { mem_utils::MoveIntoBuild(*arg->Val, *arg, sm, meta); }
@@ -526,8 +346,9 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     // so two ways to one place never reach a call together, whatever the holder's later uses. The holder is the root
     // of the place passed: a read off a "GenOnce" frame ("v[mut i]") is its frame's, not the name written ("v").
     const auto arg_at = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope, meta);
-    auto const *const arg_root = arg_at.Of.has_value() and arg_at.Of->Root != nullptr ? arg_at.Of->Root : sym;
-    HoldLoansOf(*arg_root, *arg->Val, loans, call_loans, arg_conv != ConventionTag::REF, arg_at.Of);
+    auto *const arg_root = arg_at.Of.has_value() and arg_at.Of->Root != nullptr ? arg_at.Of->Root : sym;
+    call_loans.HoldNamed(
+      *arg, *arg_root, arg_at, arg_ref, arg_ref.IsBorrowed() or arg_root->IsBorrow(), arg_conv != ConventionTag::REF);
 
     if (arg->Conv == nullptr) {
       // Ensure that attributes aren't being moved off of a borrowed value. Mark the move or partial move of the
@@ -535,16 +356,22 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       // extended.
       mem_utils::MoveIntoBuild(
         *arg->Val, *arg, sm, meta,
-        {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow});
+        {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow,
+          .Dest = call.has_value() ? mem_utils::MoveDest::kStaysInFrame : mem_utils::MoveDest::kEscapes});
+
+      // A holder moved in hands its loans to the call, which hands them on.
+      if (call.has_value() and arg->Val->To<IdentifierAst>() != nullptr and not sym->IsBorrow()
+        and not arg_ref.IsCopy()) { call_loans.TakeFrom(*sym); }
 
       // Check the move doesn't overlap with any borrows. This is to ensure that "f(&x, x)" can never happen,
       // because the first argument requires the owned object to outlive the function call, and moving it as the
       // second argument breaks this. Doesn't apply to copyable types.
-      if (not arg_ref.IsCopy()) { borrows::CheckAgainstLoans(arg_at, true, loans, call_loans, *arg->Val, sm); }
+      if (not arg_ref.IsCopy()) { call_loans.CheckMove(*arg, arg_at); }
 
       // A borrow passed on as it is - a borrow parameter - is held
       // by a coroutine or future just as one written "&x" is.
-      if (arg_ref.IsBorrowed()) { pin(arg_at, arg_ref.Conv == ConventionTag::MUT); }
+      if (arg_ref.IsBorrowed()) { call_loans.Pin(*arg, arg_at, arg_ref.Conv == ConventionTag::MUT); }
+      if (arg_ref.Conv == ConventionTag::MUT) { call_loans.MayFill(*arg, arg_root, arg_ref); }
     }
 
     else {
@@ -555,17 +382,16 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       if (is_mut) { common_errors::RequireMutablyBorrowable(*sym, *arg->Conv, sm); }
 
       // An immutable borrow cannot overlap a mutable one; a mutable borrow cannot overlap any other borrow.
-      auto const &borrowed = arg_at;
       // A receiver is borrowed as its "self" parameter takes it: "self.len()" through a "&mut self" only reads. A
       // forwarding call's receiver is projected, not written: the method called on what it yields decides.
       const auto writes = is_mut and (not is_receiver or (not meta.Facts->Forwarding.Has(*call) and receiver_self != nullptr
         and receiver_self->Conv != nullptr and receiver_self->Conv->Tag() == ConventionTag::MUT));
-      if (writes) { borrows::RefuseReplacingCallLoans(borrowed, loans, *arg->Val); }
-      borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, sm);
-      pin(borrowed, is_mut);
+      if (writes) { call_loans.Write(*arg, arg_at, arg_root, arg_ref); }
+      call_loans.Borrow(*arg, arg_at, is_mut);
+      call_loans.Pin(*arg, arg_at, is_mut);
     }
   }
-  for (auto &loan : lent) { loan_utils::Lend(loans, std::move(loan)); }
+  call_loans.HandOn(call);
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::At(

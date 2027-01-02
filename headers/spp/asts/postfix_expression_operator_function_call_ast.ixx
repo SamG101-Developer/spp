@@ -100,10 +100,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// Whether the call is made "async" ("BodyFacts::Spawned").
   SPP_ATTR_NODISCARD auto IsAsync(CompilerMetaData const &meta) const -> bool;
 
-  /// Whether the value the call makes holds the borrows it is given: a future, or a generator not resumed where it is
-  /// made (an index's "GenOnce" is, and gives its yield).
-  SPP_ATTR_NODISCARD auto MakesHolder(CompilerMetaData const &meta) const -> bool;
-
 private:
   /// Evaluate each of a fold's arguments that is no place into a temporary ("expr_utils::HoistOnce"), which it then
   /// names, as each call reads it. Gives the temporaries, in order. They last as long as an ordinary call's.
@@ -162,6 +158,11 @@ private:
   /// callee again; as written when nothing is inferred.
   auto _InferStaticReceiver(
     PostfixExpressionOperatorStaticMemberAccessAst &access, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// A temporary lent to a coroutine ("&mk()"), whose frame keeps the borrow, is
+  /// named: "let mut $kept.N = mk()", run as its argument is. So it has loans, as any variable, and lasts as long as
+  /// they do ("drop_utils::TemporaryRegion::End").
+  auto _KeepTemporaries(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// A "GenOnce" called is a frame its caller holds: "let mut $once.N = <the
   /// call, unresumed>" ("ResolvedCall::MakesFrame"), its value "$once.N.res()"

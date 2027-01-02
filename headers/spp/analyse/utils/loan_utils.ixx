@@ -71,6 +71,11 @@ namespace spp::analyse::utils::loan_utils {
     /// for). Shared, whatever the borrow: a read before the call runs is fine.
     /// Ended with the call's arguments ("ReleaseCallLoans").
     Ast const *InCall = nullptr;
+
+    /// Gained by a value there already ("v.append(&a)"), which may hold others:
+    /// gained on only some of the paths that met, it is held after them, and
+    /// that is no disagreement ("Maybe").
+    bool Gained = false;
   };
 
   /// Every loan held in one function (or closure) body ("FlowState").
@@ -79,6 +84,11 @@ namespace spp::analyse::utils::loan_utils {
   /// The loans "holder" holds.
   SPP_EXP_FUN auto LoansHeldBy(
     LoanSet const &loans, VariableSymbol const &holder) -> Vec<Loan const*>;
+
+  /// Have "keeper" hold "loan" too, if it does not: it was given a value that
+  /// holds it, and may have kept that. "gained" as in "Loan::Gained".
+  SPP_EXP_FUN auto KeepLoan(
+    LoanSet &loans, Loan const &loan, VariableSymbol &keeper, bool gained = false) -> void;
 
   /// End every loan "holder" holds, as it ends (its scope ends, it
   /// is given a new value, an "exit" leaves its scope).
@@ -118,6 +128,12 @@ namespace spp::analyse::utils::loan_utils {
   /// closure or future capturing it, which acts when it does).
   SPP_EXP_FUN auto TransferLoans(
     LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
+    bool keeps_yields = true) -> void;
+
+  /// What "from" holds goes to "to" with its value: handed over if that is
+  /// "moved" ("TransferLoans"), shared if it is copied ("ShareLoans").
+  SPP_EXP_FUN auto FollowValue(
+    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, bool moved,
     bool keeps_yields = true) -> void;
 
   /// Join "other", the loans held on the path "other_path", into

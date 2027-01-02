@@ -46,6 +46,19 @@ use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, TypeAst);
 
 namespace spp::analyse::utils::type_compare {
+  /// How a value may differ from the type it fits. It is made into that type
+  /// where it goes, so only what is there, and not behind a pointer, can be.
+  enum class Converts : std::uint8_t {
+    /// Not at all: a generic argument nothing can rebuild ("Vec[S32]").
+    kNothing,
+    /// By any conversion: the value itself, or what it holds by value.
+    kValues,
+    /// Not a value at all, but what a constraint names ("F: FunMov[(E,), E2]"):
+    /// each generic argument may differ as a value may, as what a call through
+    /// it gives is converted where the call is.
+    kBound
+  };
+
   /// If the type has a convention, then get its tag; otherwise,
   /// use the "MOV" convention (the default no-token convention).
   static auto ConventionTagOf(
@@ -84,7 +97,7 @@ namespace spp::analyse::utils::type_compare {
   /// assignable into another, detailed in the .ixx file.
   static auto AssignableCore(
     TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope,
-    const bool widen_variant) -> bool;
+    Converts converts) -> bool;
 
   /// Whether an identity's argument is a variadic parameter
   /// nothing has bound where it was read: a pack, which stands
@@ -96,6 +109,15 @@ namespace spp::analyse::utils::type_compare {
   /// variadic case: a trailing unbound pack on the value
   /// absorbs what is left.
   static auto AssignableArgs(
+    TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope,
+    Converts converts) -> bool;
+
+  /// Whether a value of the class "value" can be rebuilt as
+  /// one of "target", the same class with other arguments: each
+  /// attribute whose type changes is there by value, and fits.
+  /// A pointer's elements, or what a function or a generator
+  /// takes and gives, cannot be.
+  static auto CanRebuild(
     TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope) -> bool;
 }
 
@@ -133,7 +155,7 @@ auto spp::analyse::utils::type_compare::VariantAccepts(
   // Otherwise, the "type" is a single type, so just check
   // that it is can be assigned into one of the variant members.
   return genex::any_of(variant_members, [&](auto const &v) {
-    return AssignableCore(v, type, variant_scope, type_scope, true);
+    return AssignableCore(v, type, variant_scope, type_scope, Converts::kValues);
   });
 }
 
@@ -173,7 +195,7 @@ auto spp::analyse::utils::type_compare::ForwardsTo(
     auto inner = candidate.Symbol->TypeArgRef("T");
     if (inner.Symbol == nullptr) { continue; }
     inner.Conv = param.Conv;
-    if (AssignableCore(inner, param, param_scope, param_scope, true)) { return true; }
+    if (AssignableCore(inner, param, param_scope, param_scope, Converts::kValues)) { return true; }
   }
   return false;
 }
@@ -194,7 +216,7 @@ auto spp::analyse::utils::type_compare::MockMatches(
   const auto target = func.WithoutConvention();
   return genex::any_of(type_members::SuperClsRefs(mock, mock_scope), [&](auto const &sup) {
     return type_predicates::IsTypeFunction(sup, mock_scope)
-      and AssignableCore(sup, target, mock_scope, func_scope, true);
+      and AssignableCore(sup, target, mock_scope, func_scope, Converts::kValues);
   });
 }
 
@@ -223,7 +245,7 @@ auto spp::analyse::utils::type_compare::ReadSelfPair(
 /// [CHECKED]
 auto spp::analyse::utils::type_compare::AssignableCore(
   TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope,
-  const bool widen_variant) -> bool {
+  const Converts converts) -> bool {
   // Shortcut guards - if the value is the never type, it
   // fits anywhere; if it's the target, nothing can match
   // it (except never, which is pre-checked).
@@ -238,9 +260,9 @@ auto spp::analyse::utils::type_compare::AssignableCore(
   if (both_self) { return true; }
   if (t.Symbol == nullptr) { return false; }
 
-  // If we are allowing variant checks, then check the value
-  // can be accepted by the target variant; return early.
-  if (widen_variant and VariantAccepts(target, value, target_scope, value_scope)) {
+  // Check if the value can be accepted by the target variant;
+  // return early.
+  if (converts != Converts::kNothing and VariantAccepts(target, value, target_scope, value_scope)) {
     return true;
   }
 
@@ -251,6 +273,10 @@ auto spp::analyse::utils::type_compare::AssignableCore(
   // Next compare the identities of the types from the "Self"
   // check, the conventions having been compared above.
   if (t.Id != nullptr and t.Id == v.Id) { return true; }
+  if (converts == Converts::kNothing) {
+    return t.Symbol->Type == v.Symbol->Type and not t.Symbol->IsMock()
+      and AssignableArgs(t, v, target_scope, value_scope, converts);
+  }
 
   // A borrow of a type meeting the bound "W" fits a borrow of "dyn W" ("&Label" as "&dyn Widget"): the value's address
   // with its type's vtable ("dyn_dispatch::RequireVtable", "codegen::CoerceToSlot"). "dyn" to another "dyn" is a cast,
@@ -298,8 +324,34 @@ auto spp::analyse::utils::type_compare::AssignableCore(
 
   // If we reach this point, then the templates are the same,
   // but the ids are not, and therefore we need to consider
-  // the generic arguments.
-  return AssignableArgs(t, v, target_scope, value_scope);
+  // the generic arguments: the same ones (read through "Self"
+  // or a pack), or ones the value can be rebuilt with.
+  if (AssignableArgs(t, v, target_scope, value_scope, Converts::kNothing)) { return true; }
+  if (converts == Converts::kBound) { return AssignableArgs(t, v, target_scope, value_scope, Converts::kValues); }
+  if (target.IsBorrowed()) { return false; }
+  const auto has_elements = type_predicates::IsTypeTuple(t, target_scope)
+    or type_predicates::IsTypeArray(t, target_scope) or type_predicates::IsTypeVariant(t, target_scope);
+  return AssignableArgs(t, v, target_scope, value_scope, Converts::kValues)
+    and (has_elements or CanRebuild(t, v, target_scope, value_scope));
+}
+
+auto spp::analyse::utils::type_compare::CanRebuild(
+  TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope) -> bool {
+  if (type_predicates::IsTypePointer(target, target_scope)) { return false; }
+  const auto into = type_members::GetAllAttrs(*target.Symbol);
+  const auto from = type_members::GetAllAttrs(*value.Symbol);
+  if (into.size() != from.size()) { return false; }
+
+  // No attribute changing leaves the change somewhere it is not seen.
+  auto changes = false;
+  for (auto i = 0uz; i < into.size(); ++i) {
+    auto const &t = spp::get<1>(into[i]);
+    auto const &v = spp::get<1>(from[i]);
+    if (t.Id != nullptr and t.Id == v.Id and t.Conv == v.Conv) { continue; }
+    changes = true;
+    if (not AssignableCore(t, v, target_scope, value_scope, Converts::kValues)) { return false; }
+  }
+  return changes;
 }
 
 auto spp::analyse::utils::type_compare::IsUnboundPackArg(TypeIdArg const &arg) -> bool {
@@ -319,7 +371,8 @@ auto spp::analyse::utils::type_compare::IsUnboundPackArg(TypeIdArg const &arg) -
 
 /// [CHECKED]
 auto spp::analyse::utils::type_compare::AssignableArgs(
-  TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope) -> bool {
+  TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope,
+  const Converts converts) -> bool {
   using Tag = TypeKey::Tag;
   const auto target_args = scopes::SplicedArgsOf(target.Id);
   const auto value_args = scopes::SplicedArgsOf(value.Id);
@@ -344,7 +397,7 @@ auto spp::analyse::utils::type_compare::AssignableArgs(
     const auto ok = t.TypeVal != nullptr and v.TypeVal != nullptr
       ? (IsSelfTypeId(t.TypeVal) and IsSelfTypeId(v.TypeVal))
       or AssignableCore(
-        TypeRef::Of(t.TypeVal, target_scope), TypeRef::Of(v.TypeVal, value_scope), target_scope, value_scope, true)
+        TypeRef::Of(t.TypeVal, target_scope), TypeRef::Of(v.TypeVal, value_scope), target_scope, value_scope, converts)
       : t.TypeVal == nullptr and v.TypeVal == nullptr and t.CompVal == v.CompVal;
     if (not ok) { return false; }
   }
@@ -381,7 +434,7 @@ auto spp::analyse::utils::type_compare::Assignable(
   TypeRef const &target, TypeRef const &value,
   Scope const &target_scope, Scope const &value_scope) -> bool {
   // Run through the core assignment checker.
-  return AssignableCore(target, value, target_scope, value_scope, true);
+  return AssignableCore(target, value, target_scope, value_scope, Converts::kValues);
 }
 
 /// [CHECKED]
@@ -487,7 +540,7 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
     const auto wanted = TypeRef::Of(*constraint, constraints_owner_scope);
     const auto matched = genex::any_of(sup_info, [&](auto const &sup) {
       if (sup.first.IsNever) { return wanted.IsNever; }
-      return Assignable(wanted, sup.first, constraints_owner_scope, *sup.second);
+      return AssignableCore(wanted, sup.first, constraints_owner_scope, *sup.second, Converts::kBound);
     });
 
     // "Self" in a constraint and in a superimposed class is the type checked: "S32 ext Add" is "Add[Rhs=Self,

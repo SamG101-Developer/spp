@@ -62,6 +62,13 @@ namespace spp::analyse::utils::expr_utils {
   /// an array of "Opt[S32]" in a slot of one, and of "None" on its own.
   SPP_EXP_FUN SPP_ATTR_NODISCARD auto HasSlottedElements(ExpressionAst const &value) -> bool;
 
+  /// "value" bound to a hidden name of its own, "<prefix>.<uid>", placed at
+  /// "at": its "let", not analysed yet, and the name. Declared in "home", or
+  /// where a temporary made in "scope" is ("Scope::TemporaryHome").
+  SPP_EXP_FUN auto BindHidden(
+    Unique<ExpressionAst> &&value, Ast const &at, StrView prefix, Scope &scope, bool is_mut = false,
+    Scope *home = nullptr) -> Hoisted;
+
   /// Hoisting takes what would be a temporary, and materializes it, allowing
   /// multiple analysis passes to use the same named storage (a "place"). Needed
   /// for the middle of "a < b < c" for example, and several other places.

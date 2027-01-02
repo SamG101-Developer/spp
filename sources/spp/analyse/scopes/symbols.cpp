@@ -384,8 +384,9 @@ auto spp::analyse::scopes::CanHoldBorrowsRec(
   if (not seen.insert(ToPtr(sym)).second) { return false; }
 
   // Borrows are second class: only a closure's environment (any function value, a "$" mock included), a coroutine's
-  // frame or a future can carry one.
+  // frame (a class extending a generator holds one: "Iterator") or a future can carry one.
   if (sym->IsMock() or IsCompilerKind(*sym, {FUN_MOV, FUN_MUT, FUN_REF, GEN, GEN_ONCE, FUT})) { return true; }
+  if (utils::type_members::GenHandleCountOf(*sym) != 0) { return true; }
 
   // A bound generic answers as what it is bound to; an unbound one could be a closure.
   if (sym->IsGn()) {
@@ -670,6 +671,10 @@ auto spp::analyse::scopes::TypeSymbol::IsThreadSafe() const -> bool {
   // type comparison.
   auto seen = Set<TypeSymbol const*>();
   return IsThreadSafeRec(*this, seen);
+}
+
+auto spp::analyse::scopes::TypeRef::CanHoldBorrows() const -> bool {
+  return Symbol != nullptr and Symbol->CanHoldBorrows();
 }
 
 auto spp::analyse::scopes::TypeSymbol::CanHoldBorrows() const -> bool {

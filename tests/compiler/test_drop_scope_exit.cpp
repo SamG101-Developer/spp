@@ -836,11 +836,10 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// Only a drop ends a holder: given to anything else it would carry its borrows on.
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+// Only a drop ends a holder: given to anything else, what is made of it holds its borrows on.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestDropScopeExit,
-  test_invalid_holder_moved_into_a_function_other_than_drop,
-  SppMovingEscapingBorrowedMemoryError, R"(
+  test_valid_holder_moved_into_a_function_other_than_drop, R"(
   fun keep[T](t: T) -> T { ret t }
 
   fun f() -> Void {

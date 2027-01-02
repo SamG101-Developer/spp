@@ -24,6 +24,7 @@ use(spp::analyse::utils::memory_state, struct ValueBuild);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LoopControlFlowStatementAst);
+use(spp::asts, struct TypeAst);
 
 namespace spp::analyse::utils::memory_state {
   /// A part moved off a symbol on some of the paths that met, and not on
@@ -201,6 +202,10 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::HeldValue {
 
   /// What an "exit" gives its loop, whose value goes into "outer".
   static auto Inside(Scope const &scope, HeldValue const *outer, asts::Site at) -> HeldValue;
+
+  /// What an argument, a value of "type", gives its call, which hands it on
+  /// once it runs ("call_loans::CallLoans").
+  static auto Given(Scope &scope, Shared<asts::TypeAst> type, asts::Site into) -> HeldValue;
 
   /// What a "ret" returns: it may not hold a loan of the frame it leaves.
   static auto Leaving(Scope const &scope, asts::Site into) -> HeldValue;

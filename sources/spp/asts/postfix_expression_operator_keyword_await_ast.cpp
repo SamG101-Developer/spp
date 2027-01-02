@@ -9,12 +9,8 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
-import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
-import spp.analyse.utils.memory_state;
 import spp.analyse.utils.operator_desugaring;
-import spp.analyse.utils.type_compare;
-import spp.analyse.utils.type_predicates;
 import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
@@ -102,20 +98,9 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Analyse(
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Release what the future was keeping pinned, freeing up
-  // any escaping borrows. A generator that comes out of the
-  // future still holds them, so they pass to its new owner
-  // instead. Todo: Maybe move into mem_utils?
-  auto *const handle_sym =
-    meta.Value != nullptr and type_predicates::IsTypeGenerator(InferTypeRef(sm, meta), *sm.CurrentScope)
-    ? meta.Value->Holder : nullptr;
-  if (const auto lhs = Lhs()->To<IdentifierAst>(); lhs != nullptr) {
-    if (const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
-      auto &loans = memory_state::LoansOf(*sm.CurrentScope);
-      if (handle_sym != nullptr) {
-        loan_utils::TransferLoans(loans, *sym, *handle_sym, false);
-      }
-      else { loan_utils::ReleaseLoans(loans, *sym); }
+  if (auto const *const lhs = Lhs()->To<IdentifierAst>(); lhs != nullptr) {
+    if (auto const *const future = sm.CurrentScope->FindVarSymbolOutermost(*lhs).first; future != nullptr) {
+      mem_utils::EndFuture(*future, InferTypeRef(sm, meta), sm, meta);
     }
   }
 

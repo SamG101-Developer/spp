@@ -27,7 +27,7 @@
 - [GenDone sentinel](generator-gen-done-sentinel.md) — finished Gen answers GenDone; E110
 - [GenOnce frame lifetime](gen-once-frame-lifetime.md) — frame in the caller; by-value finishes at the statement end, borrowed at the scope end; code after a gen never runs
 - [Resume ends yields](resume-ends-mut-yields.md) — 2nd g.res() ends every earlier borrowed yield (& too); drop/move of the gen ends them; a resume or rebinding ends all the holder's loans
-- [Unnamed generator pins](unnamed-generator-pins.md) — PinnedBy: a generator/future with no name is held by its call, carried to a holder; an index is an auto-resumed GenOnce, not a holder
+- [Unnamed generator pins](unnamed-generator-pins.md) — a generator/future with no name lends to a hidden holder (`HeldValue::Given`) its call reads; an index is no holder
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
 - [!extends desugar](extends-annotation-desugar.md) — pre-processing desugar to unconditional empty sup blocks; `()` required; std must ship with it (prelude)
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
@@ -38,7 +38,8 @@
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)
 - [Value checks at value positions](abstract-generic-arguments.md) — E45/E133 judged where a value is held (let, attr, param, return, object init, call), as written; no per-name check or flags; &A stays E45
-- [Functors extend closure types](user-callables-extend-closure-types.md) — f(x) is f.call_ref(x), ordinary parameters, own drop and layout; IsFunctor; not yet accepted as a Fun* value
+- [Functors extend closure types](user-callables-extend-closure-types.md) — f(x) is f.call_ref(x), ordinary parameters, own drop and layout; IsFunctor; meets a Fun* constraint, is not a Fun* value (by design)
 - [async of a Gen is lazy](async-of-generator-is-lazy.md) — `async g()` is Fut[Gen[..]]: the body runs at each res on the awaiting thread; GenOnce runs on the task
 - [Trait impl method rules](trait-impl-method-rules.md) — impl params named as the trait's (E62), no !public (E81), same-signature inherent method is E23
+- [Calls hand on loans](calls-hand-on-what-they-are-given.md) — what arguments borrow is held by the result and each `&mut` argument; `$kept` temporaries; the way is not the value
 - [Values hold their loans](values-hold-their-loans.md) — `meta.Value` holds what a let/assignment/exit value borrows until it is taken; edges end it

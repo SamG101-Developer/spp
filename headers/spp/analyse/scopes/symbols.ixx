@@ -198,6 +198,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
   /// "&a" / "&mut a" lends it instead. Not "not IsMoveOnly()": a borrow is used up, but owns nothing to drop.
   SPP_ATTR_NODISCARD auto IsCopy() const -> bool;
 
+  /// Whether the type's values can hold a borrow ("TypeSymbol::CanHoldBorrows"), however this one is held. No type
+  /// cannot.
+  SPP_ATTR_NODISCARD auto CanHoldBorrows() const -> bool;
+
   /// The same type held by value ("Str" for "&Str"), without the
   /// clone a type's own "WithoutConvention" makes.
   SPP_ATTR_NODISCARD auto WithoutConvention() const -> TypeRef {

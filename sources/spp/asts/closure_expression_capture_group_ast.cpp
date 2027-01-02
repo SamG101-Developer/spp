@@ -116,10 +116,8 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::CheckCaptures(
   // A closure made into a "ret" ("ret |caps &k| ..", or one an "async" call or a returned call keeps) leaves the
   // function with what it borrows: refused when the return type can keep it.
   const auto ret_target = meta.Value != nullptr and meta.Value->Leaves ? meta.Value->Into : Site();
-  auto const *const ret_type = ret_target != nullptr and meta.EnclosingFnRetType != nullptr
-    ? TypeRef::Of(*meta.EnclosingFnRetType, outer).Symbol
-    : nullptr;
-  const auto leaves_fn = ret_type != nullptr and ret_type->CanHoldBorrows();
+  const auto leaves_fn = ret_target != nullptr and meta.EnclosingFnRetType != nullptr
+    and TypeRef::Of(*meta.EnclosingFnRetType, outer).CanHoldBorrows();
 
   // What holds the closure: whatever its value is assigned into, the closure itself or the result of a call it is
   // passed to. A result whose type cannot hold a borrow ("Str", "Res[S32, E]") is not keeping the closure; only the
@@ -172,8 +170,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::CheckCaptures(
       // A holder of loans captured ("$0" an "async" call binds "v[0]" to) takes them into the closure, as a "let" it is
       // moved into does: the closure's holder holds them from here (a copy shares them).
       if (holder_keeps) {
-        if (consumes) { loan_utils::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, false); }
-        else { loan_utils::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym); }
+        loan_utils::FollowValue(outer_loans, *outer_cap_sym, *ass_sym, consumes, false);
       }
 
       // A closure dropped uncalled drops what it captured by value, which

@@ -29,6 +29,7 @@ import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.literal_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.loop_expression_ast;
@@ -136,18 +137,23 @@ auto spp::analyse::utils::expr_utils::HasSlottedElements(
   return asts::Unparenthesised(value)->To<asts::ElementsLiteralAst>() != nullptr;
 }
 
+auto spp::analyse::utils::expr_utils::BindHidden(
+  Unique<ExpressionAst> &&value, Ast const &at, const StrView prefix, Scope &scope, const bool is_mut,
+  Scope *const home) -> Hoisted {
+  auto name = MakeShared<IdentifierAst>(at.PosStart(), Str(prefix) + "." + spp::utils::Uid());
+  name->TakeSpanOf(at);
+  auto let = asts::MakeLet(name, std::move(value), is_mut);
+  let->Var->As<asts::LocalVariableSingleIdentifierAst>()->DeclareIn = home != nullptr ? home : scope.TemporaryHome();
+  return {.Let = std::move(let), .Name = std::move(name)};
+}
+
 auto spp::analyse::utils::expr_utils::HoistOnce(
   ExpressionAst const &value, const StrView uid_prefix, ScopeManager &sm, CompilerMetaData &meta, const bool analyse)
   -> Hoisted {
   if (IsPlace(value, *sm.CurrentScope)) { return {}; }
-  auto name = MakeShared<asts::IdentifierAst>(value.PosStart(), Str(uid_prefix) + "." + spp::utils::Uid());
-  name->TakeSpanOf(value);
-  // Held by the condition around an "and"'s right operand, if it is made in one ("Scope::TemporaryHome").
-  auto var = MakeUnique<asts::LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
-  var->DeclareIn = sm.CurrentScope->TemporaryHome();
-  auto let = MakeUnique<asts::LetStatementInitializedAst>(nullptr, std::move(var), nullptr, AstClone(&value));
-  if (analyse) { let->Analyse(sm, meta); }
-  return {.Let = std::move(let), .Name = std::move(name)};
+  auto hoisted = BindHidden(AstClone(&value), value, uid_prefix, *sm.CurrentScope);
+  if (analyse) { hoisted.Let->Analyse(sm, meta); }
+  return hoisted;
 }
 
 auto spp::analyse::utils::expr_utils::ElementAccess(

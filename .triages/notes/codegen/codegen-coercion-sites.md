@@ -1,7 +1,7 @@
 ---
 name: codegen-coercion-sites
 description: "Every slot of a declared type goes through codegen::CoerceToSlot (spp.codegen.llvm_coerce, N5.3 2026-10-24); the site list, its analysis twin InstantiateFnValue's holes, and how to test a slot (gtest can't see wrong values)"
-updated: 2026-12-14
+updated: 2027-01-01
 ---
 
 **One entry point (N5.3, 2026-10-24):** `codegen::CoerceToSlot(val, target, source, sm, name, ctx)` in
@@ -24,6 +24,12 @@ analysing the value (#39), like `ret`/assignment; `cmp` too. A loop's `exit`s (a
 inferred closure's `ret`s agree on one type through `type_join::TypeJoin` (N9.1, [[type-join-agreed-type]]). A `case` of distinct fns with no target is E1 by design (#43,
 The maintainer 2026-10-24: distinct types; declare `FunRef[..]` where it lands; params are not targets). Arguments never see the
 caller's target (`WithoutCallersTarget` in function_call_argument_ast.cpp, #40).
+
+**Inside generic arguments (2027-01-01):** `type_compare::Converts` says how a value may differ from its slot. Only what is held by value
+can be rebuilt, so `Vec[Some[T]]` is not a `Vec[Opt[T]]`, nor `&Box[Some[T]]` a `&Box[Opt[T]]`, nor a `Gen`/`Fun*` one of a wider
+result (`CanRebuild`; were invalid IR, or read wrongly). A constraint (`kBound`) is looser by one level: `F: FunMov[(E,), E2]` takes a
+closure giving a member of `E2`, as the call converts it. Still wrong: a class by value (`Box[Some[T]]` into `Box[Opt[T]]`) is accepted
+but passed through unchanged.
 
 **Testing a slot:** gtest only builds + verifies; wrong values and empty fn values need
 `tests/codegen/check-coercions.sh` (runs every slot at dev/rel). Add a new slot to both

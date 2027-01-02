@@ -65,6 +65,9 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
 - **Function types over a pack.** A value called through `FunRef[Tup[Ts], R]` gets a variadic last parameter
   (`overload_resolution::CreateIndirectPrototype`, from `type_compare::IsOpenTuple`), so `f(..xs)` / `f(..t)` bind the
   pack; no per-pack instance is made for it (`is_indirect`: it has no function scope). Was E51 until 2026-12-01.
+- **A method over its block's pack** (`sup [..Ts] P[Tup[Ts]] { fun put(&self, ..args: Ts) }`) takes the list the receiver binds
+  (`overload_resolution::ReceiversPack`), not whatever it is given: a wrong count is E51, and the types are checked one by one. Until
+  2027-01-01 the list was built from the arguments and never compared.
 - **Helpers.** `packs::GivenPack`, `CompPackElements`, `BoundCompPackElements`, `DoesTypeNameAnUnboundPack` (a
   pack bound to a list counts as bound), `DeclareHiddenPack`, `PackElementNameId`, `FnVariadicParamName`;
   `TupleLiteralAst::ElementTypes` (what a tuple of some values holds, a spread of an open tuple as its elements).

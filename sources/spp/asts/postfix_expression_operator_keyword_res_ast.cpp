@@ -9,13 +9,9 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
-import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
-import spp.analyse.utils.memory_state;
 import spp.analyse.utils.operator_desugaring;
-import spp.analyse.utils.regions;
-import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
@@ -108,59 +104,14 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::CheckMemory(
   // The generator, when it is a named one. A borrow yielded by an
   // unnamed one cannot be resumed past, as nothing names it again.
   auto const *const lhs_name = Lhs()->To<IdentifierAst>();
-  auto *const gen_sym = lhs_name != nullptr ? sm.CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
-
-  // Resuming the generator ends every borrow it yielded before:
-  // a borrow into its frame ("gen &a" of a local) is left
-  // pointing at whatever the frame does next, and two live "&mut"
-  // borrows of one element would alias. Using one afterwards reads
-  // as using memory moved by this resume. Each is a loan on the
-  // generator, held by the binding it went to (a name rebound
-  // since is a new symbol, holding nothing). The binding is moved,
-  // so it holds nothing at all: the loans the yield reached through
-  // the generator ("gen &self.s") end with it.
-  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
-  if (gen_sym != nullptr) {
-    auto ended = Vec<analyse::scopes::VariableSymbol*>();
-    for (auto const &loan : loans) {
-      if (loan.Yielded and loan_utils::RootOf(loan) == gen_sym and not genex::contains(ended, loan.Holder)) {
-        ended.emplace_back(loan.Holder);
-      }
-    }
-    for (auto *const holder : ended) {
-      memory_state::StateOf(*sm.CurrentScope, *holder).MovedBy(*this);
-      loan_utils::ReleaseLoans(loans, *holder);
-    }
-  }
+  auto const *const gen = lhs_name != nullptr ? sm.CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
+  if (gen != nullptr) { mem_utils::EndYields(*gen, *this, sm); }
 
   // Forward the memory check to the mapped function, which will check the arguments, and the function call.
   Ast::CheckMemory(sm, meta);
-
-  // A borrow this resume yields, bound to a name, is a loan on the
-  // generator until its next resume, drop or move: it may point
-  // into the generator's frame. It may point into what the
-  // generator borrows too ("gen &self.s"), so it holds those loans
-  // as well: moving the owner is refused while it is used. Only what the yield
-  // went to holds one: a borrow, or a binding that can hold this resume's own
-  // result ("&Str or GenDone" from a "Gen", or a wider variant of it). A target
-  // still set around this "res" that cannot ("f(&mut g.res().a, x)", whose
-  // result is "x") holds nothing of it.
-  auto *const holder = gen_sym != nullptr and meta.Value != nullptr ? meta.Value->Holder : nullptr;
-  const auto takes_result = [&] {
-    const auto result = InferTypeRef(sm, meta).WithoutConvention();
-    return result.Id != nullptr and type_compare::Assignable(
-      holder->TypeRefIn(*sm.CurrentScope).WithoutConvention(), result, *sm.CurrentScope, *sm.CurrentScope);
-  };
-  if (holder != nullptr and (holder->IsBorrow() or takes_result())) {
-    if (const auto yield_ref = marker_sups::GenYieldOf(meta.Facts->Generators.Of(*this)); yield_ref.IsBorrowed()) {
-      // The yield is reached through the generator, an opaque step into it.
-      auto yielded = regions::PlaceAtOf(*Lhs(), *sm.CurrentScope, meta);
-      if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
-      loan_utils::Lend(loans, loan_utils::Loan{
-        .Borrowed = std::move(yielded), .IsMut = yield_ref.Conv == ConventionTag::MUT,
-        .Holder = holder, .Yielded = true});
-    }
-  }
+  if (gen == nullptr) { return; }
+  const auto yield = marker_sups::GenYieldOf(meta.Facts->Generators.Of(*this));
+  mem_utils::HoldYield(*gen, *Lhs(), yield, InferTypeRef(sm, meta), sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::CodeGen(

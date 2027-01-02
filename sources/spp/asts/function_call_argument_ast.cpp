@@ -83,7 +83,8 @@ auto spp::asts::FunctionCallArgumentAst::Analyse(
 
 auto spp::asts::FunctionCallArgumentAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check the memory status of the value expression.
+  // A temporary the call keeps a borrow of is made first ("_KeepTemporaries"), then the value is checked.
+  Ast::CheckMemory(sm, meta);
   Val->CheckMemory(sm, meta);
 }
 
@@ -91,6 +92,7 @@ auto spp::asts::FunctionCallArgumentAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // An argument passed by value is generated as a value; a borrowed one lowers to the address of what it borrows.
   const auto _target_guard = WithoutCallersTarget(meta);
+  Ast::CodeGen(sm, meta, ctx);
   if (Conv == nullptr) { return Val->CodeGen(sm, meta, ctx); }
   const auto addr = codegen::LlvmAddrOf(*Val, sm, meta, ctx);
   if (meta.Facts->BorrowedTemporaries.Has(*this)) {

@@ -45,16 +45,32 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+// A closure holding a borrow can be moved into a call, which hands the borrow on to whatever may keep the closure.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   ClosureExpressionAst,
-  test_invalid_closure_move_pinned_by_mut,
-  SppMovingEscapingBorrowedMemoryError, R"(
+  test_valid_closure_holding_mut_moved_into_a_call, R"(
   fun g(func: FunMut[(), U32]) -> Void { }
 
   fun f() -> Void {
     let mut a = 5_u32
     let x = |caps &mut a| 123_u32
     g(x)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_moving_what_a_closure_given_back_by_a_call_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun g(func: FunMut[(), U32]) -> FunMut[(), U32] { ret func }
+  fun h(a: Str) -> Void { }
+
+  fun f() -> Void {
+    let mut a = Str::from("a")
+    let x = |caps &mut a| 123_u32
+    let mut k = g(x)
+    h(a)
+    let y = k()
   }
 )");
 
