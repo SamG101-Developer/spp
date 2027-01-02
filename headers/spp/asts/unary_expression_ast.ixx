@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(UnaryExpressionAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct UnaryExpressionOperatorAst);
 use(spp::analyse::scopes, struct TypeRef);
@@ -31,21 +30,15 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionAst final : ExpressionAst {
 
   ~UnaryExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 };

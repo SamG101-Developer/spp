@@ -1,13 +1,11 @@
 module;
 #include <spp/macros.hpp>
-#include <spp/analyse/macros.hpp>
 
 module spp.asts.type_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.object_initializer_argument_group_ast;
@@ -19,7 +17,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
@@ -81,44 +78,22 @@ auto spp::asts::TypeAst::IsCompilerGeneratedType() const -> bool {
   return LastTypePart()->IsCompilerGeneratedType();
 }
 
-auto spp::asts::TypeAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  IMPORT_UTILS;
-  return type_resolution::ReadType(*this, sub);
-}
-
-auto spp::asts::TypeAst::Stage11_CodeGen(
+auto spp::asts::TypeAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // These are always "zero_type", so return init.
   const auto init = MakeUnique<ObjectInitializerAst>(AstCloneShared(this), nullptr);
-  return init->Stage11_CodeGen(sm, meta, ctx);
+  return init->CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::TypeAst::EvaluateCompTime(
+auto spp::asts::TypeAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The zero type's value, with no attributes to resolve.
   const auto init = MakeUnique<ObjectInitializerAst>(AstCloneShared(this), nullptr);
-  init->EvaluateCompTime(sm, meta);
-}
-
-auto spp::asts::TypeAst::IsAllowedInDefault() const -> bool {
-  // A type written as a value - "None", a zero-sized marker -
-  // is a value, so it may appear in a default.
-  return true;
+  init->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::TypeAst::WithSourceSpanOf(
-  TypeAst const &written) const -> Shared<TypeAst> {
-  return WithSourceSpanOf(AstCloneShared(this), written);
-}
-
-auto spp::asts::TypeAst::WithSourceSpanAt(
-  Ast const &site) const -> Shared<TypeAst> {
-  return WithSourceSpanAt(AstCloneShared(this), site);
-}
-
-auto spp::asts::TypeAst::WithSourceSpanOf(
-  Shared<TypeAst> &&type, TypeAst const &written) -> Shared<TypeAst> {
+  Shared<TypeAst> type, TypeAst const &written) -> Shared<TypeAst> {
   // A type rewritten more than once ("Self" substituted, then
   // qualified) keeps the text first written, not a rewrite's.
   auto out = WithSourceSpanAt(std::move(type), written);
@@ -135,20 +110,19 @@ auto spp::asts::TypeAst::WithSourceSpanAtIfNone(
 }
 
 auto spp::asts::TypeAst::WithSourceSpanAt(
-  Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst> {
+  Shared<TypeAst> type, const Site site) -> Shared<TypeAst> {
   // Only the root is stamped, so a fresh tree sharing subtrees
   // with cached names is stamped in place. A root held anywhere
   // else (a qualified name, cached on its symbol and shared by
   // every use of it) is copied first.
-  auto out = std::move(type);
-  if (out.use_count() != 1) { out = AstCloneShared(out.get()); }
+  if (type.use_count() != 1) { type = AstCloneShared(type.get()); }
   const auto start = site.PosStart();
   const auto end = site.PosEnd();
   if (start != 0 and end > start) {
-    out->_SpanStart = start;
-    out->_SpanEnd = end;
+    type->_SpanStart = start;
+    type->_SpanEnd = end;
   }
-  return out;
+  return type;
 }
 
 auto spp::asts::TypeAst::WithGns(

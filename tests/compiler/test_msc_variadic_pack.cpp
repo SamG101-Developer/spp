@@ -1465,3 +1465,177 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let c = V(items=(1_u32,))
   }
 )");
+
+// A comparison's fold over a pack reads all of it, not only the three elements it is checked on in the template.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_comparison_fold_over_a_pack_with_a_later_element_moved,
+  SppPartiallyInitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    std::mem::ops::drop(xs.3)
+    ret .. < xs
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_right_comparison_fold_over_a_pack_with_a_later_element_moved,
+  SppPartiallyInitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    std::mem::ops::drop(xs.3)
+    ret xs > ..
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_comparison_fold_over_an_open_tuple_with_a_later_element_moved,
+  SppPartiallyInitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    let ys = (..xs)
+    std::mem::ops::drop(ys.3)
+    ret .. < ys
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_comparison_fold_over_a_moved_pack,
+  SppUninitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    std::mem::ops::drop(xs)..
+    ret .. < xs
+  }
+)");
+
+// It borrows each element, so the pack is still whole after it.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_pack_used_after_a_comparison_fold, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    let a = .. < xs
+    let b = xs >= ..
+    std::mem::ops::drop(xs)..
+    ret a
+  }
+
+  fun g() -> Void {
+    let a = f(1_s32, 2_s32, 3_s32, 4_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_comparison_fold_over_a_borrowed_pack, R"(
+  fun f[T: std::ops::ord::Ord](..xs: &T) -> Bool {
+    ret .. < xs
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_and_fold_over_a_pack_with_a_later_element_used, R"(
+  fun f(..xs: Bool) -> Bool {
+    std::mem::ops::drop(xs.3)
+    ret .. and xs
+  }
+)");
+
+// A pack the receiver's block binds ("Ts" of "P[(S32,)]") is that list, not whatever the call gives (bug 168).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_receivers_pack_as_listed, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32, Bool)], q: &P[()]) -> Void {
+    p.put(1_s32, true)
+    q.put()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_receivers_pack_widening_an_element, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(Opt[S32],)]) -> Void {
+    p.put(Some(val=1_s32))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_receivers_pack_in_a_generic, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f[T, ..Us](p: &P[(T,)], q: &P[Tup[Us]], x: T, ..xs: Us) -> Void {
+    p.put(x)
+    q.put(..xs)
+  }
+  fun g(p: &P[(S32,)], q: &P[(Bool, U8)]) -> Void {
+    f(p, q, 1_s32, true, 2_u8)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_receivers_pack_given_another_type,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32,)]) -> Void {
+    p.put(true)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_receivers_pack_given_too_many,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32,)]) -> Void {
+    p.put(1_s32, 2_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_receivers_pack_given_too_few,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls P[T] {
+    t: T
+  }
+  sup [..Ts] P[Tup[Ts]] {
+    !public
+    fun put(&self, ..args: Ts) -> S32 { ret 5_s32 }
+  }
+  fun f(p: &P[(S32,)]) -> Void {
+    p.put()
+  }
+)");

@@ -10,7 +10,6 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct IdentifierAst);
@@ -20,21 +19,11 @@ use(spp::asts, struct TypeIdentifierAst);
 namespace spp::analyse::utils::type_predicates {
   /// Check if any part of a type satisfies a given predicate. Walk the type,
   /// its generics (including inner ones), passing each part into the predicate.
-  /// Inner generics could be "cmp", using "AnyCompPart", whose names are asked
-  /// "comp_name".
+  /// Inner generics could be "cmp", using "expr_parts::AnyCompPart", whose names
+  /// are asked "comp_match".
   SPP_EXP_FUN auto AnyTypePart(
     TypeAst const &type, FuncRef<bool(TypeIdentifierAst const &)> type_match,
     Func<bool(IdentifierAst const &)> const &comp_match = nullptr) -> bool;
-
-  /// Whether any part of a comp expression satisfies a predicate, walking an
-  /// operation's operands, a parenthesis, a tuple's or an array's elements, an
-  /// object's arguments, and a postfix operation's operand and arguments. Each
-  /// value is asked "value" before its parts, each name "name", and each type
-  /// a value is named through ("Self::N", "Some[T](...)") "owner", where given.
-  SPP_EXP_FUN auto AnyCompPart(
-    ExpressionAst const &expr, Func<bool(IdentifierAst const &)> const &comp_match,
-    Func<bool(TypeAst const &)> const &owner = nullptr,
-    Func<bool(ExpressionAst const &)> const &value = nullptr) -> bool;
 
   /// Check if "Self" appears anywhere in a type, at any depth ("Opt[Self]",
   /// "&Self"), not only as the whole type.
@@ -63,7 +52,6 @@ namespace spp::analyse::utils::type_predicates {
   SPP_EXP_FUN auto IsTypeCompTimeIndexable(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeBool(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeVoid(TypeRef const &ref, Scope const &scope) -> bool;
-  SPP_EXP_FUN auto IsTypeTry(TypeRef const &ref, Scope const &scope) -> bool;
 
   /// A borrow of a "dyn" type ("&dyn W", "&mut dyn W"): a pair of pointers, the
   /// value's and its vtable's, where every other borrow is one. Lowering,

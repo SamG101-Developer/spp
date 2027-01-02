@@ -131,3 +131,14 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     } else { 999_uz }
   }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopConditionIterableAst,
+  test_invalid_unused_iterable_loop_value,
+  SppLoopUnusedValueError, R"(
+  fun f() -> Void {
+    loop x in std::range::Range[USize]::between(0_uz, 10_uz) {
+      case x == 5_uz { exit x }
+    } else { 1_uz }
+  }
+)");

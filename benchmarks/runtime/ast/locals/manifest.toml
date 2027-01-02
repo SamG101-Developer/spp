@@ -8,6 +8,5 @@ covers = [
   "ast:local_variable_destructure",
   "ast:assignment_statement",
   "ast:identifier",
-  "ast:inner_scope",
   "ast:inner_scope_expression",
 ]

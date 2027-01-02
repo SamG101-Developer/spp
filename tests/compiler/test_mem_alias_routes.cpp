@@ -261,3 +261,200 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     std::mem::ops::drop(v)
   }
 )");
+
+// A pattern's borrow is checked against what is lent already, as "&mut a.n" written out is.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_pattern_mut_while_a_generator_holds_mut,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun t(mut a: A) -> Void {
+    let mut g = counter(&mut a.n)
+    case a of {
+      is A(&mut n, ..) {
+        let x = g.res()
+        write(n)
+      }
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_pattern_ref_while_a_generator_holds_mut,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun t(mut a: A) -> Void {
+    let mut g = counter(&mut a.n)
+    case a of {
+      is A(&n, ..) {
+        let x = g.res()
+        read(n)
+      }
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_pattern_mut_while_a_generator_holds_ref,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  cor reads(y: &S32) -> Gen[S32] {
+    gen 1
+    gen 2
+  }
+  fun t(mut a: A) -> Void {
+    let mut g = reads(&a.n)
+    case a of {
+      is A(&mut n, ..) {
+        let x = g.res()
+        write(n)
+      }
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_pattern_mut_while_a_future_holds_mut,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun m(a: &mut S32) -> S32 { ret 1_s32 }
+  fun t(mut a: A) -> Void {
+    let f = async m(&mut a.n)
+    case a of {
+      is A(&mut n, ..) { write(n) }
+    }
+    let r = f.await
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_is_expression_mut_while_a_generator_holds_mut,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun if_is(b: Bool) -> Void { }
+  fun t(mut a: A) -> Void {
+    let mut g = counter(&mut a.n)
+    if_is(a is A(&mut n, ..))
+    let x = g.res()
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_short_case_mut_while_a_generator_holds_mut,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun t(mut a: A) -> Void {
+    let mut g = counter(&mut a.n)
+    case a is A(&mut n, ..) {
+      let x = g.res()
+      write(n)
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_generator_resumed_after_a_pattern_mut_of_what_it_holds,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun t(mut a: A) -> Void {
+    let mut g = counter(&mut a.n)
+    case a of {
+      is A(&mut n, ..) { write(n) }
+    }
+    let x = g.res()
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemAliasRoutes,
+  test_valid_pattern_mut_after_a_generator_is_done_with_it, ALIAS_ROUTES_PRELUDE R"(
+  fun t(mut a: A) -> Void {
+    let mut g = counter(&mut a.n)
+    let x = g.res()
+    case a of {
+      is A(&mut n, ..) { write(n) }
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemAliasRoutes,
+  test_valid_pattern_mut_beside_a_generator_over_another_field, ALIAS_ROUTES_PRELUDE R"(
+  cls Two {
+    !public n: S32
+    !public m: S32
+  }
+  cor reads(y: &S32) -> Gen[S32] {
+    gen 1
+    gen 2
+  }
+  fun t(mut a: Two) -> Void {
+    let mut g = reads(&a.m)
+    case a of {
+      is Two(&mut n, ..) {
+        let x = g.res()
+        write(n)
+      }
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemAliasRoutes,
+  test_valid_pattern_ref_beside_a_generator_holding_ref, ALIAS_ROUTES_PRELUDE R"(
+  cor reads(y: &S32) -> Gen[S32] {
+    gen 1
+    gen 2
+  }
+  fun t(mut a: A) -> Void {
+    let mut g = reads(&a.n)
+    case a of {
+      is A(&n, ..) {
+        let x = g.res()
+        read(n)
+      }
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemAliasRoutes,
+  test_valid_pattern_mut_of_two_fields, ALIAS_ROUTES_PRELUDE R"(
+  cls Two {
+    !public n: S32
+    !public m: S32
+  }
+  fun t(mut a: Two) -> Void {
+    case a of {
+      is Two(&mut n, &mut m, ..) {
+        write(n)
+        write(m)
+      }
+    }
+    std::mem::ops::drop(a)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemAliasRoutes,
+  test_valid_pattern_mut_round_a_loop, ALIAS_ROUTES_PRELUDE R"(
+  fun t(mut a: A) -> Void {
+    let mut i = 0_s32
+    loop i < 3_s32 {
+      case a of {
+        is A(&mut n, ..) { write(n) }
+      }
+      i += 1_s32
+    }
+    std::mem::ops::drop(a)
+  }
+)");

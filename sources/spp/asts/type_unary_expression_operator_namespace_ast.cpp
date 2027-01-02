@@ -3,7 +3,6 @@ module;
 
 module spp.asts.type_unary_expression_operator_namespace_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
 
@@ -14,11 +13,9 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::TypeUnaryExpressionOperatorNamespaceAst::TypeUnaryExpressionOperatorNamespaceAst(
-  decltype(Ns) ns,
-  decltype(TokSep) &&tok_sep) :
+  decltype(Ns) ns) :
   TypeUnaryExpressionOperatorAst(),
-  Ns(std::move(ns)),
-  TokSep(std::move(tok_sep)) {
+  Ns(std::move(ns)) {
 }
 
 spp::asts::TypeUnaryExpressionOperatorNamespaceAst::~TypeUnaryExpressionOperatorNamespaceAst() = default;
@@ -48,8 +45,7 @@ auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::PosEnd() const -> std::
 auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<TypeUnaryExpressionOperatorNamespaceAst>(
-    AstCloneShared(Ns),
-    AstClone(TokSep));
+    AstCloneShared(Ns));
 }
 
 auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::ToString() const -> Str {

@@ -86,11 +86,8 @@ on:
       advisory:
         value: ${{ jobs.build.outputs.advisory }}
       tests:
-        description: "The gtest cells' matrix, as JSON."
+        description: "The test matrix, as JSON: the gtest cells and one for the other suites (STL, valgrind, codegen, differential)."
         value: ${{ jobs.build.outputs.tests }}
-      extras:
-        description: "The other suites' cell (STL, valgrind, codegen, differential) as a matrix in JSON; empty for none."
-        value: ${{ jobs.build.outputs.extras }}
       artifact:
         description: "Name of the staged binaries artifact."
         value: ${{ jobs.build.outputs.artifact }}
@@ -126,7 +123,6 @@ jobs:
       coverage: ${{ inputs.coverage }}
       advisory: ${{ inputs.advisory }}
       tests: ${{ steps.plan.outputs.tests }}
-      extras: ${{ steps.plan.outputs.extras }}
       artifact: ${{ steps.compile.outputs.artifact }}
       release-label: ${{ steps.compile.outputs.release-label }}
       spp-sha256: ${{ steps.compile.outputs.spp-sha256 }}
@@ -140,12 +136,10 @@ jobs:
         with:
           egress-policy: audit
 
-      # Full history: restore-mtimes walks it to date the sources for
-      # the incremental build.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
 
       - name: Plan the tests

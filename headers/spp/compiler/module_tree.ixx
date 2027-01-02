@@ -48,6 +48,8 @@ SPP_EXP_CLS struct spp::compiler::TestScope {
 
 SPP_EXP_CLS struct spp::compiler::Module {
   spp::Path Path = "";
+
+  /// The source text, until the module is lexed: its formatter has it then.
   Str Code;
   Vec<lex::RawToken> Tokens = {};
   Unique<asts::ModulePrototypeAst> ModuleAst;
@@ -92,6 +94,9 @@ SPP_EXP_CLS struct spp::compiler::Module {
   /// "tst/main.spp" name, so a real file there is not globbed - the harness
   /// owns that namespace.
   static auto TestHarness(spp::Path const &tst_root) -> Unique<Module>;
+
+  /// The prelude ("kPrelude"), as the file of its own it is.
+  static auto Prelude() -> Unique<Module>;
 };
 
 SPP_EXP_CLS struct spp::compiler::ModuleTree {
@@ -123,6 +128,11 @@ private:
   /// and code, and receives tokens (lexing) and a module ast (parsing).
   Vec<Unique<Module>> _Modules;
 
+  /// The prelude, lexed and parsed once with the modules, which are each given
+  /// a copy of its lines ("PreludeFor"). It is not one of them, as nothing is
+  /// declared in it. Kept here so that its formatter lives as long as theirs.
+  Unique<Module> _Prelude;
+
   /// A lock that is acquired before all the modules are read, and released
   /// after the code has been cached into storage (for lexing). Allows for
   /// thread safety, for example with the parallel C++ unit test runners.
@@ -153,6 +163,9 @@ public:
 
   /// The modules this tree owns.
   SPP_ATTR_NODISCARD auto ViewModules() const -> Span<Unique<Module> const>;
+
+  /// The prelude this tree owns, which iterating over the modules leaves out.
+  SPP_ATTR_NODISCARD auto Prelude() const -> Module&;
 
   /// Getter for the root path.
   auto RootPath() const -> Path;

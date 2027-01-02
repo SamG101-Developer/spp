@@ -110,7 +110,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 // A constraint written through an alias is the instance it names, not the template the alias links: its scope is read
-// once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"). Read at stage 4, "T: S32" met "S64" (the
+// once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"). Read before then, "T: S32" met "S64" (the
 // template "SizedInteger" every instance meets), so "f1[T: S32]" and "f1[T: S64]" conflicted, and a method of the
 // constraint returned its template's unbound parameter.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
@@ -156,4 +156,290 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type PB = Pair[S32, Bool]
   fun need[T: PB](t: T) -> Void { }
   fun f() -> Void { need(Pair[Bool, Bool](a=true, b=true)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_invalid_defaults_need_each_other,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = Mb] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_invalid_default_needs_itself,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = Ma] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_invalid_defaults_need_each_other_through_three,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = Mb] { }
+  cls Mb[R = Mc] { }
+  cls Mc[Q = Ma] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_invalid_defaults_need_each_other_through_an_alias,
+  SppCompTimeConstantError, R"(
+  type X = Mb
+  cls Ma[T = X] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_valid_default_names_its_class_with_the_argument_given, R"(
+  cls Node[T = Node[U8]] { }
+  fun f(a: Node) -> Void { }
+  fun g() -> Void { f(Node()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_valid_defaults_name_each_other_with_the_arguments_given, R"(
+  cls Ma[T = Mb[U8]] { }
+  cls Mb[R = Ma[U8]] { }
+  fun f(a: Ma, b: Mb) -> Void { }
+  fun g() -> Void { f(Ma(), Mb()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_invalid_defaults_need_each_other_through_an_alias_below,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = X] { }
+  cls Mb[R = Ma] { }
+  type X = Mb
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_invalid_defaults_need_each_other_through_an_alias_argument,
+  SppCompTimeConstantError, R"(
+  type X = Mb
+  cls Ma[T = Vec[X]] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_valid_default_names_an_alias_with_the_argument_given, R"(
+  type X = Mb[U32]
+  cls Ma[T = X] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_valid_constraint_names_a_class_whose_default_names_it, R"(
+  cls Mb[Q: Foo] { }
+  cls Ma[T = Mb[I]] { }
+  cls Foo[D = Ma] { }
+  cls I { }
+  sup I ext Foo { }
+)");
+
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_valid_constraints_name_each_others_classes, R"(
+  cls Ma[T: Mb[U32]] { }
+  cls Mb[Q: Ma[I]] { }
+  cls I { }
+  sup I ext Mb[U32] { }
+  sup U32 ext Ma[I] { }
+  fun g() -> Void { let a = Ma[I]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_valid_constraint_names_a_class_whose_default_names_it_below, R"(
+  cls Foo[D = Ma] { }
+  cls Ma[T = Mb[I]] { }
+  cls Mb[Q: Foo] { }
+  cls I { }
+  sup I ext Foo { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnQuery,
+  test_invalid_constraints_name_each_others_classes_and_one_is_not_met,
+  SppGenericConstraintError, R"(
+  cls Ma[T: Mb[U32]] { }
+  cls Mb[Q: Ma[I]] { }
+  cls I { }
+  sup I ext Mb[U32] { }
+  fun g() -> Void { let a = Ma[I]() }
+)");
+
+// Nothing uses these, so only the declaration's own analysis finds the mistake.
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_type_default,
+  SppIdentifierUnknownError, R"(
+  cls A[T = Nope] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_type_constraint,
+  SppIdentifierUnknownError, R"(
+  cls A[T: Nope] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_comp_type,
+  SppIdentifierUnknownError, R"(
+  cls A[cmp n: Nope] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_name_in_comp_constraint,
+  SppIdentifierUnknownError, R"(
+  cls A[cmp n: U32 and nope > 1_u32] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_borrowed_type_constraint,
+  SppSecondClassBorrowViolationError, R"(
+  cls A[T: &Str] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_borrowed_comp_type,
+  SppSecondClassBorrowViolationError, R"(
+  cls A[cmp n: &U32] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_constraint_on_a_function,
+  SppIdentifierUnknownError, R"(
+  fun f[T: Nope]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_constraint_on_a_sup,
+  SppIdentifierUnknownError, R"(
+  cls A[T] { }
+  sup [T: Nope] A[T] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_default_on_an_alias,
+  SppIdentifierUnknownError, R"(
+  type V[T = Nope] = Vec[T]
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_constraint_on_a_local_alias,
+  SppIdentifierUnknownError, R"(
+  fun f() -> Void { type M[T: Nope] = Vec[T] }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingQueries,
+  test_invalid_unknown_constant_type,
+  SppIdentifierUnknownError, R"(
+  cmp k: Nope = 4_u32
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_valid_sups_told_apart_by_comp_constraints, R"(
+  sup [cmp a: U32, cmp b: U32 and b > a] Fx[a] ext Fr[Fx[b]] { }
+  sup [cmp a: U32, cmp b: U32 and b < a] Fx[a] ext Fr[Fx[b]] { }
+  cls Fx[cmp n: U32] { }
+  cls Fr[T] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_valid_default_naming_self, R"(
+  cls Bx[T] { }
+  cls A[T = Bx[Self]] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_valid_constraint_default_is_self, R"(
+  cls Co[R = Self] { }
+  cls P { }
+  sup P ext Co { }
+  cls A[T: Co] { }
+  fun f(a: A[P]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_valid_method_constraint_naming_self, R"(
+  cls Co[R] { }
+  cls P { }
+  sup P ext Co[P] { }
+  sup P { !public fun m[T: Co[Self]](&self, t: T) -> Void { } }
+  fun f() -> Void { P().m(P()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_valid_self_default_on_a_method, R"(
+  cls P { }
+  sup P { !public fun f[T = Self](&self) -> Void { } }
+  fun g() -> Void { P().f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_valid_self_default_meets_a_constraint, R"(
+  cls Co { }
+  cls P { }
+  sup P ext Co { }
+  sup P { !public fun f[T: Co = Self](&self) -> Void { } }
+  fun g() -> Void { P().f() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_invalid_self_default_does_not_meet_a_constraint,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Co { }
+  cls P { }
+  sup P { !public fun f[T: Co = Self](&self) -> Void { } }
+  fun g() -> Void { P().f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_valid_self_default_is_the_type_called_on, R"(
+  cls P { }
+  cls Bx[T] { }
+  sup P { !public fun f[T = Bx[Self]](&self) -> T { ret T() } }
+  fun g() -> Void { let x: Bx[P] = P().f() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterReadOnQuery,
+  test_invalid_self_default_on_a_free_function,
+  SppIdentifierUnknownError, R"(
+  fun f[T = Self]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  UseStatementOfItself,
+  test_invalid_import_of_its_own_name,
+  SppIdentifierUnknownError, R"(
+  use main::kk
 )");

@@ -401,3 +401,318 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     take(&c, &mut x)
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_skip_inside_an_index, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let v = Vec[S32]::from(&[1, 2])
+    loop i < 2 {
+      i += 1
+      let x = v[case i == 1 { skip } else { 1_uz }]@
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_owner_used_after_an_exit_inside_an_index, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let v = Vec[S32]::from(&[1, 2])
+    loop true {
+      let x = v[case i == 0 { exit } else { 1_uz }]@
+    }
+    let q = v
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_skip_inside_the_call_a_let_holds, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    loop i < 2 {
+      i += 1
+      let mut g = items(&mut w, case i == 1 { skip } else { 1 })
+      let x = g.res()
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_skip_inside_the_value_an_exit_gives, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = loop true {
+      i += 1
+      exit items(&mut w, case i == 1 { skip } else { 1 })
+    }
+    let y = g.res()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_replaced_by_another_borrow_of_the_same, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = items(&mut w, 0)
+    g = items(&mut w, 1)
+    let y = g.res()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_tuple_replaced_by_another_borrow_of_the_same, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = (items(&mut w, 0), 1)
+    g = (items(&mut w, 1), 2)
+    let y = g.0.res()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_two_replaced_by_each_others_borrows, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = items(&mut w, 0)
+    let mut h = items(&mut z, 0)
+    g, h = items(&mut z, 0), items(&mut w, 0)
+    let y = g.res()
+    let x = h.res()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_old_borrow_kept_by_an_exit_inside_the_new_value, SppMemoryOverlapUsageError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = items(&mut w, 0)
+    loop true { g = items(&mut z, case i == 0 { exit } else { 1 }) }
+    eat(w)
+    let y = g.res()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_borrow_given_by_an_exit_before_the_loops_end, SppMovingEscapingBorrowedMemoryError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = loop true {
+      case i == 0 { exit items(&mut w, 0) }
+      i += 1
+    }
+    eat(w)
+    let y = g.res()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_borrow_passed_through_a_call_to_its_own_holder, SppMovingEscapingBorrowedMemoryError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = items(&mut w, 0)
+    g = id(g)
+    eat(w)
+    let y = g.res()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_owner_moved_later_in_the_same_tuple, SppMovingEscapingBorrowedMemoryError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let t = (items(&mut w, 0), eat(w))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_copied_closures_original_used, SppMovingEscapingBorrowedMemoryError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let u = D(n=1)
+    let c = |k: S32 caps &u| u.n + k
+    let d = c
+    eat(u)
+    let y = c(1)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_closure_in_a_tuple_made_in_a_block, SppMovingEscapingBorrowedMemoryError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let u = D(n=1)
+    let c = |k: S32 caps &u| u.n + k
+    let t = {
+      let k = 1
+      (c, k)
+    }
+    eat(u)
+    let y = t.0(1)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_closure_in_a_tuple_made_in_a_branch, SppMovingEscapingBorrowedMemoryError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f(b: Bool) -> Void {
+    let u = D(n=1)
+    let c = |k: S32 caps &u| u.n + k
+    let t = case b { (c, 1) } else { (c, 2) }
+    eat(u)
+    let y = t.0(1)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_borrow_given_by_an_exit_through_nested_loops, SppMovingEscapingBorrowedMemoryError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  cor items(d: &mut D, k: S32) -> Gen[S32] {
+    gen d.n
+    gen d.n
+  }
+  fun f() -> Void {
+    let mut w = D(n=1)
+    let mut z = D(n=2)
+    let mut i = 0
+    let mut g = loop true {
+      exit loop true { exit loop true { exit loop true { exit items(&mut w, 0) } } }
+    }
+    eat(w)
+    let y = g.res()
+  }
+)");

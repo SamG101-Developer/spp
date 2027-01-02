@@ -473,3 +473,63 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     o = None
   }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_target_reached_through_an_earlier_unset_target, SppUninitializedMemoryUseError, R"(
+  cls D { !public n: USize }
+  fun at(d: &D) -> USize { ret d.n }
+
+  fun f() -> Void {
+    let mut v = Vec[S32]::from(&[1, 2])
+    let mut d: D
+    d, v[mut at(&d)]@ = D(n=1_uz), 5
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AssignmentStatementAst,
+  test_valid_target_reached_through_an_earlier_target, R"(
+  cls D { !public n: USize }
+  fun at(d: &D) -> USize { ret d.n }
+
+  fun f() -> Void {
+    let mut v = Vec[S32]::from(&[1, 2])
+    let mut d = D(n=0_uz)
+    d, v[mut at(&d)]@ = D(n=1_uz), 5
+  }
+)");
+
+// A type is no value to assign, as it is none to a "let".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assigning_a_type,
+  SppInvalidPrimaryExpressionError, R"(
+  fun f() -> Void {
+    let mut x = 1_s32
+    x = S32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assigning_a_type_to_the_second_target,
+  SppInvalidPrimaryExpressionError, R"(
+  fun f() -> Void {
+    let mut x = 1_s32
+    let mut y = 1_s32
+    x, y = 2_s32, S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AssignmentStatementAst,
+  test_valid_assigning_a_zero_type, R"(
+  !zero_type
+  cls Z { }
+  cmp k: Z = Z
+  fun f() -> Void {
+    let mut x = Z
+    x = Z
+  }
+)");

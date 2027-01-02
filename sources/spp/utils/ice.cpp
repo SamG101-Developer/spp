@@ -33,7 +33,7 @@ namespace spp {
 
   /// Quote "at" through "scope"'s module, or write it out when there is no scope to read it in.
   SPP_ATTR_NORETURN static auto ThrowAt(
-    asts::Ast const &at, Opt<analyse::scopes::Scope const&> scope, const StrView message,
+    const asts::Site at, Opt<analyse::scopes::Scope const&> scope, const StrView message,
     std::source_location const &raised_at, Str const &call_stack) -> void;
 }
 
@@ -67,7 +67,7 @@ SPP_ATTR_NORETURN auto spp::Throw(
 }
 
 SPP_ATTR_NORETURN auto spp::ThrowAt(
-  asts::Ast const &at, Opt<analyse::scopes::Scope const&> scope, const StrView message,
+  const asts::Site at, Opt<analyse::scopes::Scope const&> scope, const StrView message,
   std::source_location const &raised_at, Str const &call_stack) -> void {
   // The file the ast was parsed from, else the scope's.
   auto formatter = utils::errors::ErrorFormatter::Owning(at);
@@ -85,12 +85,12 @@ auto spp::Ice(
 }
 
 auto spp::Ice(
-  asts::Ast const &at, const StrView message, const std::source_location raised_at) -> void {
-  ThrowAt(at, FromPtr(at.GetAstScope()), message, raised_at, SPP_ICE_CALL_STACK());
+  const asts::Site at, const StrView message, const std::source_location raised_at) -> void {
+  ThrowAt(at, FromPtr(at.Node != nullptr ? at.Node->GetAstScope() : nullptr), message, raised_at, SPP_ICE_CALL_STACK());
 }
 
 auto spp::Ice(
-  asts::Ast const &at, analyse::scopes::Scope const &scope, const StrView message,
+  const asts::Site at, analyse::scopes::Scope const &scope, const StrView message,
   const std::source_location raised_at) -> void {
   ThrowAt(at, scope, message, raised_at, SPP_ICE_CALL_STACK());
 }

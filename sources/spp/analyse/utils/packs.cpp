@@ -18,6 +18,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
 import spp.asts.utils.visibility;
+import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.types;
 import genex;
@@ -36,14 +37,6 @@ namespace spp::analyse::utils::packs {
   using spp::analyse::scopes::TypeSymbol;
   using spp::analyse::scopes::VariableSymbol;
 
-  /// A pack is a generic symbol that is variadic: a parameter
-  // ("Ts" for "..Ts"), or the argument binding one.
-  static auto IsTypePack(
-    TypeSymbol const &sym) -> bool;
-
-  static auto IsCompPack(
-    VariableSymbol const &sym) -> bool;
-
   /// The comp pack an identifier names, if it names one.
   static auto FindCompPack(
     ExpressionAst const &value, Scope const &scope)
@@ -54,28 +47,18 @@ namespace spp::analyse::utils::packs {
     TypeAst const &type, Scope const &scope) -> TypeSymbol*;
 }
 
-auto spp::analyse::utils::packs::IsTypePack(
-  TypeSymbol const &sym) -> bool {
-  return sym.IsGn() and sym.IsVariadic;
-}
-
-auto spp::analyse::utils::packs::IsCompPack(
-  VariableSymbol const &sym) -> bool {
-  return sym.IsGn() and sym.IsVariadic;
-}
-
 auto spp::analyse::utils::packs::FindCompPack(
   ExpressionAst const &value, Scope const &scope)
   -> VariableSymbol const* {
   auto const *const id = value.To<IdentifierAst>();
   auto const *const sym = id != nullptr ? scope.FindVarSymbol(FromPtr(id)) : nullptr;
-  return sym != nullptr and IsCompPack(*sym) ? sym : nullptr;
+  return sym != nullptr and sym->IsGn() and sym->IsVariadic ? sym : nullptr;
 }
 
 auto spp::analyse::utils::packs::FindTypePack(
   TypeAst const &type, Scope const &scope) -> TypeSymbol* {
   auto *const sym = scope.FindHeadSymbol(type);
-  return sym != nullptr and IsTypePack(*sym) ? sym : nullptr;
+  return sym != nullptr and sym->IsGn() and sym->IsVariadic ? sym : nullptr;
 }
 
 auto spp::analyse::utils::packs::CompPackElements(
@@ -96,9 +79,8 @@ auto spp::analyse::utils::packs::BoundCompPackElements(
 
 auto spp::analyse::utils::packs::DoesTypeNameAnUnboundPack(
   TypeAst const &type, Scope const &scope) -> bool {
-  // A pack bound to its list links to nothing ("TypeSymbol::BoundPack"), so is bound though it reads as generic.
   const auto sym = FindTypePack(type, scope);
-  return sym != nullptr and sym->AsBound()->IsGn() and sym->AsBound()->BoundPack == nullptr;
+  return sym != nullptr and sym->AsBound()->IsGn() and not sym->AsBound()->IsBound();
 }
 
 auto spp::analyse::utils::packs::FnVariadicParamName(
@@ -120,10 +102,11 @@ auto spp::analyse::utils::packs::DeclareHiddenPack(
     : Vec<Shared<TypeAst>>{AstCloneShared(declared->FqName())};
 
   const auto sym = MakeShared<TypeSymbol>(
-    AstCloneShared(hidden), nullptr, nullptr, &scope, scopes::TypeKind::GnTypeParam, false,
+    AstCloneShared(hidden), nullptr, nullptr, &scope, scopes::TypeKind::GnTypeParam,
     asts::utils::Visibility::kPublic, asts::ConventionTag::MOV, std::move(constraints));
   sym->IsVariadic = true;
   sym->OwnParamId = scopes::GnPackParamId(key, name);
+  if (declared != nullptr and declared->IsGn()) { sym->Param = declared->Param; }
   if (declared != nullptr) { sym->DerivesFromSymbol = const_cast<TypeSymbol&>(*declared).SharedFromThis<TypeSymbol>(); }
   scopes::RegisterGnTypeParam(*sym);
   hidden->StampTypeId(scopes::NameTypeIdOf(*sym));
@@ -132,7 +115,7 @@ auto spp::analyse::utils::packs::DeclareHiddenPack(
   return hidden;
 }
 
-auto spp::analyse::utils::packs::PackElementName(
-  IdentifierAst const &pack_name, const std::size_t index) -> Str {
-  return pack_name.Val + "#" + std::to_string(index);
+auto spp::analyse::utils::packs::PackElementNameId(
+  IdentifierAst const &pack_name, const std::size_t index) -> spp::utils::InternedId {
+  return spp::utils::Intern(pack_name.Val + "#" + std::to_string(index));
 }

@@ -19,62 +19,34 @@ spp::asts::mixins::CompilerStages::CompilerStages() = default;
 
 spp::asts::mixins::CompilerStages::~CompilerStages() = default;
 
-auto spp::asts::mixins::CompilerStages::Stage1_PreProcess(
+auto spp::asts::mixins::CompilerStages::PreProcess(
   Opt<Ast&>)
   -> void {
   // Default behaviour: no actions.
 }
 
-auto spp::asts::mixins::CompilerStages::Stage2_GenTopLvlScopes(
+auto spp::asts::mixins::CompilerStages::DeclareNames(
   ScopeManager &,
   CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
-auto spp::asts::mixins::CompilerStages::Stage3_GenTopLvlAliases(
+auto spp::asts::mixins::CompilerStages::Analyse(
   ScopeManager &,
   CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
-auto spp::asts::mixins::CompilerStages::Stage4_ResolveDeclarations(
+auto spp::asts::mixins::CompilerStages::CheckMemory(
   ScopeManager &,
   CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
-auto spp::asts::mixins::CompilerStages::Stage5_LoadSupScopes(
-  ScopeManager &,
-  CompilerMetaData &)
-  -> void {
-  // Default behaviour: no actions.
-}
-
-auto spp::asts::mixins::CompilerStages::Stage6_PreAnalyseSemantics(
-  ScopeManager &,
-  CompilerMetaData &)
-  -> void {
-  // Default behaviour: no actions.
-}
-
-auto spp::asts::mixins::CompilerStages::Stage7_AnalyseSemantics(
-  ScopeManager &,
-  CompilerMetaData &)
-  -> void {
-  // Default behaviour: no actions.
-}
-
-auto spp::asts::mixins::CompilerStages::Stage8_CheckMemory(
-  ScopeManager &,
-  CompilerMetaData &)
-  -> void {
-  // Default behaviour: no actions.
-}
-
-auto spp::asts::mixins::CompilerStages::Stage10_PreCodeGen(
+auto spp::asts::mixins::CompilerStages::PreCodeGen(
   ScopeManager &,
   CompilerMetaData &,
   LlvmCtx &)
@@ -83,7 +55,7 @@ auto spp::asts::mixins::CompilerStages::Stage10_PreCodeGen(
   return nullptr;
 }
 
-auto spp::asts::mixins::CompilerStages::Stage11_CodeGen(
+auto spp::asts::mixins::CompilerStages::CodeGen(
   ScopeManager &,
   CompilerMetaData &,
   LlvmCtx &)

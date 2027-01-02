@@ -6,7 +6,9 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_signatures;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.ast;
@@ -20,9 +22,9 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.module_prototype_ast;
 import spp.asts.object_initializer_argument_keyword_ast;
+import spp.asts.site;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -53,7 +55,7 @@ use_alias(spp::asts, ObjectInitializerArgumentKeywordAst);
 use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::utils::errors, ErrorFormatter);
 use_alias(spp::utils::errors, SourceSpan);
 
@@ -112,11 +114,13 @@ namespace spp::lsp::resolution_index {
 
   /// The stringification of the symbol's representation; is
   /// this a "function" or an "attribute" etc, for the IDEA
-  /// plugin to specify. A visibility as the editor names it.
-  static auto VisibilityName(
-    const asts::utils::Visibility visibility) -> Str;
-
+  /// plugin to specify.
   static auto KindOf(
+    VariableSymbol const &sym) -> Str;
+
+  /// The type of what a variable symbol declares, as text; empty if it has
+  /// none yet.
+  static auto TypeNameOf(
     VariableSymbol const &sym) -> Str;
 
   /// Convert the namespace symbol into the stringified namespace
@@ -259,21 +263,11 @@ auto spp::lsp::resolution_index::SignaturesOf(
     if (ext == nullptr) { continue; }
     const auto body = AstBody(FromPtr(ext));
     const auto proto = not body.empty() ? body[0]->To<FunctionPrototypeAst>() : nullptr;
-    if (proto == nullptr or proto->FnParamGroup == nullptr or proto->ReturnType == nullptr) { continue; }
+    if (proto == nullptr or proto->FnParamGroup == nullptr or proto->ReturnType.Written == nullptr) { continue; }
 
-    signatures.emplace_back(proto->FnParamGroup->ToString() + " -> " + proto->ReturnType->ToString());
+    signatures.emplace_back(proto->FnParamGroup->ToString() + " -> " + proto->ReturnType.Get()->ToString());
   }
   return signatures;
-}
-
-auto spp::lsp::resolution_index::VisibilityName(
-  const asts::utils::Visibility visibility) -> Str {
-  switch (visibility) {
-    case asts::utils::Visibility::kPublic: return "public";
-    case asts::utils::Visibility::kPackage: return "package";
-    case asts::utils::Visibility::kProtected: return "protected";
-    default: return "private";
-  }
 }
 
 auto spp::lsp::resolution_index::KindOf(
@@ -288,6 +282,13 @@ auto spp::lsp::resolution_index::KindOf(
   }
 }
 
+auto spp::lsp::resolution_index::TypeNameOf(
+  VariableSymbol const &sym) -> Str {
+  // A module function's is named in full once it is asked for.
+  if (sym.Kind == VariableKind::FnMock) { sym.QueryType(); }
+  return sym.Type != nullptr ? sym.Type->ToString() : Str();
+}
+
 auto spp::lsp::resolution_index::NamespacePathOf(
   NamespaceSymbol const &sym)
   -> Str {
@@ -299,7 +300,7 @@ auto spp::lsp::resolution_index::NamespacePathOf(
 
 auto spp::lsp::resolution_index::FormatterOf(
   Opt<Ast const&> ast, Scope const &scope) -> ErrorFormatter* {
-  const auto owner = ErrorFormatter::Owning(ast);
+  const auto owner = ErrorFormatter::Owning(asts::Site(ToPtr(ast)));
   return owner != nullptr ? owner : scope.GetErrorFormatter();
 }
 
@@ -318,7 +319,7 @@ auto spp::lsp::resolution_index::SpanOf(
   // the file it was parsed from (else the scope's).
   const auto formatter = FormatterOf(ast, scope);
   if (not ast.has_value() or formatter == nullptr) { return {}; }
-  return formatter->SpanOfAst(ast);
+  return formatter->SpanOfAst(*ast);
 }
 
 auto spp::lsp::resolution_index::DefinitionOfType(
@@ -375,8 +376,7 @@ auto spp::lsp::resolution_index::SupMemberAsMethod(
   Ast const &member) -> FunctionPrototypeAst const* {
   if (const auto fn = member.To<FunctionPrototypeAst>()) { return fn; }
   if (const auto ext = member.To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
-    const auto final_member = ext->Impl->FinalMember();
-    return final_member != nullptr ? final_member->To<FunctionPrototypeAst>() : nullptr;
+    return asts::AstAs<FunctionPrototypeAst>(ext->Impl->FinalMember().Node);
   }
   return nullptr;
 }
@@ -384,16 +384,18 @@ auto spp::lsp::resolution_index::SupMemberAsMethod(
 auto spp::lsp::resolution_index::PrototypeOf(
   FunctionPrototypeAst const &proto) -> Str {
   auto out = Str();
-  if (proto.TokCmp != nullptr) { out += proto.TokCmp->ToString() + " "; }
-  out += proto.TokFun->ToString() + " " + proto.Name->ToString();
+  if (proto.TokCmp != nullptr) { out += "cmp "; }
+  out += Str(proto.TokFun.Text()) + " " + proto.Name->ToString();
   if (proto.GnParamGroup != nullptr) { out += proto.GnParamGroup->ToString(); }
   if (proto.FnParamGroup != nullptr) { out += proto.FnParamGroup->ToString(); }
-  if (proto.ReturnType != nullptr) { out += " -> " + proto.ReturnType->ToString(); }
+  if (proto.ReturnType.Written != nullptr) { out += " -> " + proto.ReturnType.Get()->ToString(); }
   return out;
 }
 
 auto spp::lsp::resolution_index::WantsMembersYet(CompilerMetaData const &meta) -> bool {
-  return meta.CurrentStage >= CompilerStage::kAnalyseSemantics;
+  // In a body, not a signature, which holds values back: a list is
+  // recorded once, so not before it can be whole.
+  return meta.Depth == TypeDepth::kCheck and analyse::utils::comp_generics::CanReadValues();
 }
 
 auto spp::lsp::resolution_index::MembersOfTypeScope(
@@ -419,7 +421,7 @@ auto spp::lsp::resolution_index::MembersOfTypeScope(
       .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
       .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan(),
       .Signatures = SignaturesOf(*sym, type_scope),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
 
@@ -439,7 +441,7 @@ auto spp::lsp::resolution_index::MembersOfTypeScope(
       .Kind = "type",
       .Type = Str(),
       .Definition = DefinitionOfType(*sym),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
   return members;
@@ -461,17 +463,18 @@ auto spp::lsp::resolution_index::MembersOfNamespaceScope(
       continue;
     }
 
+    auto const &target = *sym->UseTarget();
     auto name = sym->Name->ToString();
-    auto key = KeyOf("var", name, sym->Type != nullptr ? sym->Type->ToString() : Str());
+    auto key = KeyOf("var", name, TypeNameOf(target));
     if (not seen.insert(std::move(key)).second) { continue; }
 
     members.emplace_back(Member{
       .Name = std::move(name),
-      .Kind = KindOf(*sym),
-      .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
+      .Kind = KindOf(target),
+      .Type = TypeNameOf(target),
       .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan(),
-      .Signatures = SignaturesOf(*sym, ns_scope),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Signatures = SignaturesOf(target, ns_scope),
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
 
@@ -491,7 +494,7 @@ auto spp::lsp::resolution_index::MembersOfNamespaceScope(
       .Kind = "type",
       .Type = Str(),
       .Definition = DefinitionOfType(*sym),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
 
@@ -543,7 +546,8 @@ auto spp::lsp::resolution_index::RecordTypeMembers(
   CompilerMetaData const &meta) -> void {
   // Get the members of a type and create a member list containing
   // them, assigned against the owner type (pre-serialized).
-  if (owner.empty() or not WantsMembersYet(meta) or not (type_scope.SupsAttached or Scope::OnSupScopesRead)) { return; }
+  const auto readable = type_scope.Sups != Scope::SupsState::kPending or analyse::utils::on_demand::CanReadSups();
+  if (owner.empty() or not WantsMembersYet(meta) or not readable) { return; }
   if (not Current().SeenOwners.insert(KeyOf("type", owner)).second) { return; }
   auto members = MembersOfTypeScope(type_scope, sm, meta);
   Current().Members.emplace_back(MemberList{
@@ -689,10 +693,11 @@ auto spp::lsp::resolution_index::RecordVariable(
   // What a value of this type holds is what an editor offers
   // after a "." on it. Track members of this variable's type
   // to load the completion menu.
-  if (sym.Type != nullptr) {
-    if (const auto type_sym = use_scope.FindTypeSymbol(FromPtr(sym.Type.get()));
+  const auto type_name = TypeNameOf(*target);
+  if (target->Type != nullptr) {
+    if (const auto type_sym = use_scope.FindTypeSymbol(FromPtr(target->Type.get()));
       type_sym != nullptr and type_sym->LinkedScope != nullptr) {
-      RecordTypeMembers(sym.Type->ToString(), *type_sym->LinkedScope, sm, meta);
+      RecordTypeMembers(type_name, *type_sym->LinkedScope, sm, meta);
     }
   }
 
@@ -702,7 +707,7 @@ auto spp::lsp::resolution_index::RecordVariable(
     .Use = SpanOf(use, use_scope),
     .Kind = KindOf(*target),
     .Name = sym.Name != nullptr ? sym.Name->ToString() : Str(),
-    .Type = sym.Type != nullptr ? sym.Type->ToString() : Str(),
+    .Type = type_name,
     .Definition = std::move(definition),
 
     // Only cmp constants have their value recorded; a function
@@ -856,7 +861,7 @@ auto spp::lsp::resolution_index::RecordFnCallArguments(
     taken.emplace_back(Member{
       .Name = param_name->ToString(),
       .Kind = "parameter",
-      .Type = param->Type != nullptr ? param->Type->ToString() : Str(),
+      .Type = param->Type.Written != nullptr ? param->Type.Get()->ToString() : Str(),
       .Definition = {}
     });
   }
@@ -884,7 +889,7 @@ auto spp::lsp::resolution_index::RecordFnCallArguments(
       .Use = SpanOf(FromPtr(written.get()), use_scope),
       .Kind = "parameter",
       .Name = written->ToString(),
-      .Type = param->Type != nullptr ? param->Type->ToString() : Str(),
+      .Type = param->Type.Written != nullptr ? param->Type.Get()->ToString() : Str(),
       .Definition = SpanOf(FromPtr(param_name.get()), overload_scope)
     });
   }
@@ -1024,10 +1029,11 @@ auto spp::lsp::resolution_index::RecordScopeOf(
     if (sym == nullptr or not IsWritableVarName(*sym)) { continue; }
     auto name = sym->Name->ToString();
     if (not seen.insert(KeyOf("var", name)).second) { continue; }
+    auto const &target = *sym->UseTarget();
     names.emplace_back(Member{
       .Name = std::move(name),
-      .Kind = KindOf(*sym),
-      .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
+      .Kind = KindOf(target),
+      .Type = TypeNameOf(target),
       .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan()
     });
   }

@@ -48,8 +48,19 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   test_valid_borrowed_capture_leaves_the_original_usable, R"(
   fun f() -> S32 {
     let a = 7
-    let g = |caps &a| -> S32 { a }
+    let g = |caps &a| -> S32 { a@ }
     ret a
+  }
+)");
+
+// The value is the borrow, as "ret a"'s is: it was copied out, and freed twice.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureCaptures,
+  test_invalid_borrowed_capture_as_the_value,
+  SppTypeMismatchError, R"(
+  fun f() -> Void {
+    let a = Str::from("ab")
+    let g = |caps &a| -> Str { a }
   }
 )");
 

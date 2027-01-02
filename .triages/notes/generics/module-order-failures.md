@@ -1,7 +1,7 @@
 ---
 name: module-order-failures
 description: "Some module orders crash or fail to compile std, today's code included; GlobSpp's sort hides it until a file is added or renamed"
-updated: 2026-11-01
+updated: 2026-12-22
 ---
 
 `GlobSpp` sorts, so a set of filenames always compiles the same way, and this stays hidden until adding or renaming a file
@@ -26,3 +26,9 @@ went with it: they were this bug too, not ordering logic.
 instantiate. Do not read one passing order as proof a sup-attachment change is safe. To compare modes, put the shuffle and
 the old behaviour behind non-`SPP_` environment variables in a throwaway binary (`SPP_` names stop spp at startup) and
 compare the same seed both ways, as different orders' IR differs anyway. See [[sup-attach-fixed-point]].
+
+**2026-12-22 re-probe:** 120 seeds of std + `./project` clean (same output, but the random line). The recipe: after the
+sort in `utils::files::GlobSpp`, `if (getenv("ORDER_SHUFFLE_SEED")) std::ranges::shuffle(paths, std::mt19937(seed))`;
+`touch` files.cpp (it may not rebuild otherwise), copy the binary out, revert, rebuild. For a feature, a three-module
+project built under seeds 1-12 covers all orders. Two found: [[alias-params-read-on-demand]], and clash blame
+([[e60-double-extension-order-dependent]]).

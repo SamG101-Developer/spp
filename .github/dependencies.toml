@@ -54,12 +54,6 @@ commit = "f8745da6ff1ad1e7bab384bd1f9d742439278e99"
 version = "2.15.3"
 commit = "c94eb0210183b9d7cb43f8e7fddc6be55843ef49"
 
-# The <pthread.h> that MSVC does not ship, for pthread.ixx to wrap.
-# Pinned to this fork's HEAD: the release tags predate its CMake config.
-[pin.pthreads4w]
-version = "3.0.3"
-commit = "06e7608bfe926d2bd7176c0b02be0c98f40cced4"
-
 # macOS toolchains are tied to the Xcode app on the runner image.
 # Pin the developer directory explicitly so CI does not drift when GitHub updates the image. One key per image,
 # because images do not share a default Xcode (macos-26 boots on 26.6). refresh-pins.sh reports a newer image
@@ -72,9 +66,9 @@ developer-dir-macos-26 = "/Applications/Xcode_26.6.app/Contents/Developer"
 # than rustup's. Its LLVM major should match [pin.llvm-lib], as the
 # comparison is of the IR each frontend hands the same LLVM.
 [pin.rust]
-version = "1.100.1"
-sha256-rustc = "e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e"
-sha256-rust-std = "27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1"
+version = "1.101.0"
+sha256-rustc = "e4b015cbd2cc8abd44ab79e97f813e9f6053069ef1cb3093829d2f25e1a6baed"
+sha256-rust-std = "6114df92459b012144a6cdefd7779549344a115cb145d55541a51cba7719b3b4"
 
 [pin.doxygen]
 version = "1.17.0"
@@ -94,12 +88,16 @@ version = "18.1"
 sha256 = "cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f"
 
 [pin.qemu-user]
-tag = "spp-2026.12.21"
-sha256 = "e991e9e5d015bea030648e4e9ab5ef892c96994484a9aea8dbd4cfbe78fd9160"
+tag = "spp-2026.12.31"
+sha256 = "ef64a1992a7098e23243e20d770d3a93b40f4b2644cb39a1ae99cbe1439e9a90"
 
 [pin.arm-gnu]
 version = "16.2.rel1"
 sha256-aarch64-be = "0d4aea2972618b77aa9898120ebe9598912c327f4e4960f87a067c0f27ef0afb"
+
+[pin.hexagon]
+version = "23.1.6"
+sha256 = "cfa906c906478b4a60ebb75cf6912470960d35086f075d3db4af7016481cd2d1"
 
 [pin.alpine]
 version = "3.25.1"
@@ -119,13 +117,13 @@ sha256-linux-aarch64 = "9d0232495e07dc10ba498b33a3650db339b8970ed022f254af6d8270
 sha256-darwin = "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
 
 [pin.sccache]
-version = "0.22.0"
-sha256-x86-64 = "f3e893fc0fda950e02e2537fb4b9d2437d1cd5885bdf663daa0632c4d2e3bc76"
-sha256-aarch64 = "f4809bf5a84f12a8f786eea423dd74e841f628df6a962436a489e4adfea6ee66"
+version = "0.23.0"
+sha256-x86-64 = "46af930d69ee37e5a2153813d726b77597517c77a01d0744c56e2d19a4e7bc9d"
+sha256-aarch64 = "bfba650b3f37e1df900818c7f6e719fca3e5c53bd53a175f6dd2eaf4b0b12bf2"
 
 [pin.osv-scanner]
-version = "2.8.0"
-sha256 = "8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494"
+version = "2.8.1"
+sha256 = "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
 
 # Keep the version in step with the gitleaks rev in
 # .pre-commit-config.yaml.
@@ -142,6 +140,7 @@ commit = "b2fa303dfc82a80cb8a019a04165c41e0c3a72c1"
 
 [runner]
 linux = "ubuntu-26.04"
+linux-mips = "ubuntu-24.04"
 linux-arm = "ubuntu-26.04-arm"
 macos = "macos-26"
 windows = "windows-2025"
@@ -175,30 +174,30 @@ generation = "v3"
 [[library]]
 name = "unordered_dense"
 repo = "https://github.com/martinus/unordered_dense.git"
-commit = "0184211f637d089415d7f9d00cdf40a01b95a0e2"
+commit = "4913e0276e113cd98673f854bc286d53277d4fb2"
 
 [[library]]
 name = "mimalloc"
 repo = "https://github.com/microsoft/mimalloc.git"
-commit = "a959ed113802407dfc01bc6a53a5a60fc6ec6f54"
+commit = "2ee7ccfd8929cb22178d678b9855fdf1b10327b0"
 cmake-flags = ["-DMI_SECURE=OFF", "-DMI_BUILD_TESTS=OFF"]
 cmake-flags-windows = ["-DMI_OVERRIDE=OFF"]
 
 [[library]]
 name = "json"
 repo = "https://github.com/nlohmann/json.git"
-commit = "7c4236557e831964dcac573dab98effe7a90796c"
+commit = "8dce12d39a9e4b22425bb1d93ad19a9798c33a8e"
 cmake-flags = ["-DJSON_BuildTests=OFF"]
 
 [[library]]
 name = "tomlplusplus"
 repo = "https://github.com/marzer/tomlplusplus.git"
-commit = "e36909284ef9154ee7d18b4de9dbe3689ae98ba9"
+commit = "129a8c192dcae4c51507cf6a7289faa78775b439"
 
 [[library]]
 name = "magic_enum"
 repo = "https://github.com/Neargye/magic_enum.git"
-commit = "da999272696ebc093225ccd0bbf1e961b27a0388"
+commit = "5014da5042c872e09eeaf035934cbf784081b650"
 cmake-flags = [
   "-DMAGIC_ENUM_OPT_BUILD_TESTS=OFF",
   "-DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF",
@@ -207,7 +206,7 @@ cmake-flags = [
 [[library]]
 name = "semver"
 repo = "https://github.com/Neargye/semver.git"
-commit = "ec739f95c8db460cabf85f97c46660f05a3c1a91"
+commit = "59a0c56a332800e2ce7b2e1219470417db4215bc"
 cmake-flags = [
   "-DSEMVER_OPT_BUILD_TESTS=OFF",
   "-DSEMVER_OPT_BUILD_EXAMPLES=OFF",
@@ -225,7 +224,7 @@ cmake-flags = [
 [[library]]
 name = "beman.optional"
 repo = "https://github.com/bemanproject/optional.git"
-commit = "1023211ea4282024f8015ccb2cf9d796c002e790"
+commit = "d213e091a9d079370036cffa15fcfbb10c791521"
 cmake-flags = [
   "-DBEMAN_OPTIONAL_BUILD_TESTS=OFF",
   "-DBEMAN_OPTIONAL_BUILD_EXAMPLES=OFF",
@@ -235,7 +234,7 @@ cmake-flags = [
 [[library]]
 name = "beman.expected"
 repo = "https://github.com/bemanproject/expected.git"
-commit = "be30ec77b4f22d1f1fa321c52fec4829bc148ef4"
+commit = "02024ba6f910a1d0f9a95a005e29bb66dd17effc"
 cmake-flags = [
   "-DBEMAN_EXPECTED_BUILD_TESTS=OFF",
   "-DBEMAN_EXPECTED_BUILD_EXAMPLES=OFF",
@@ -245,13 +244,13 @@ cmake-flags = [
 [[library]]
 name = "CLI11"
 repo = "https://github.com/CLIUtils/CLI11.git"
-commit = "f2012bb91b6352abc0e1c1167f46237c45e51b53"
+commit = "21141b5ec4c3b57555b84dbd7cd982f6053f5d45"
 cmake-flags = ["-DCLI11_BUILD_TESTS=OFF", "-DCLI11_BUILD_EXAMPLES=OFF"]
 
 [[library]]
 name = "range-v3"
 repo = "https://github.com/ericniebler/range-v3.git"
-commit = "f71a631d271f3d00fef9553567583e2292c63eb7"
+commit = "fe8e14a2ff16693575dfe2b24cbe1312c8592191"
 cmake-flags = [
   "-DRANGE_V3_TESTS=OFF",
   "-DRANGE_V3_EXAMPLES=OFF",
@@ -260,8 +259,8 @@ cmake-flags = [
 
 [[library]]
 name = "googletest"
-repo = "https://github.com/SamG101-Developer/googletest.git"
-commit = "2dc53710d79c49d58bc3d7bdbfc5c0e09cef1361"
+repo = "https://github.com/google/googletest.git"
+commit = "4d92401b26ef192855e3604714c9b03a243c8526"
 
 [[library]]
 name = "ColEx"
@@ -271,4 +270,4 @@ commit = "9ad6bafe4d9fe9e2d588a3e620299b81ce8814c2"
 [[library]]
 name = "GenEx"
 repo = "https://github.com/SamG101-Developer/GenEx.git"
-commit = "fb508b99d1c7827d5b6e58642c9ef361e95352ec"
+commit = "f8d28ea383cad0ef896aa12187608ad5cf2cd002"

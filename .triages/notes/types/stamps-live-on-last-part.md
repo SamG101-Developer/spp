@@ -3,7 +3,7 @@ name: stamps-live-on-last-part
 description: "A type's stamp must be on its LastTypePart (KeyStamped reads only that); FqName and the precompiled common types now stamp there (2026-10-07), and why a missing stamp is a silent slow path"
 ---
 
-`KeyStamped` (in scope.cpp `RawTypeKey`) reads only `t.LastTypePart()->StampedTypeId()`. Every stamper must stamp
+`KeyStamped` (in scope_type_keys.cpp `RawTypeKey`) reads only `t.LastTypePart()->StampedTypeId()`. Every stamper must stamp
 the last part: `StampTypeParts`, `TypeAstOf` and now `FqName` do. Since 2026-10-07 `FqName` stamps both the last part
 (a copy of `Name`, because `Name` is shared) and the outer node (`FindTypeSymbol` reads that first).
 
@@ -14,8 +14,8 @@ the right symbol. Probes on a std compile before the fixes:
 
 Generated concrete std types:
 - The precompiled constants (`BOOL`, `S32`, `STR_VIEW`...) are stamped once per compile by
-  `type_resolution::StampPrecompiledTypes`, which runs right after Stage 3 in `Compiler::Compile`. The templates
-  (`Tup`, `Var`, the function types, `Void`) are recorded earlier, after Stage 2, by `StampPrecompiledTemplates`
+  `type_resolution::StampPrecompiledTypes`, which runs in `CompilerBoot::Declare`, once annotations are applied. The templates
+  (`Tup`, `Var`, the function types, `Void`) are recorded earlier, as soon as every name is declared, by `StampPrecompiledTemplates`
   ([[precompiled-templates-before-keying]]).
 - Fresh ones go through `common_types_precompiled::BoolAt/VoidAt/NeverAt/StrViewAt(pos)`, which copy that stamp.
 

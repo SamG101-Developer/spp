@@ -16,7 +16,6 @@ import spp.lsp.resolution_index;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
@@ -31,64 +30,15 @@ namespace spp::asts {
   /// Answers whether the member ran without an error.
   template <typename F>
   static auto CheckMember(Ast &member, F &&check) -> bool;
-
-  /// Whether a member has scopes of its own for the walk to skip.
-  /// A member's scope is where it was declared unless it makes
-  /// one, and skipping past the scope the walk is already in (or
-  /// one above it) would throw away the rest of the module.
-  static auto OwnsScope(Ast const &member, Scope const &walk_scope) -> bool;
-
-  /// "CheckMember" for a stage that walks the scopes: a member
-  /// that did not run to the end is skipped past, so the walk
-  /// continues at the next member. The walk only moves forwards,
-  /// and an error can be raised after the member has walked past
-  /// its own scopes (a value left partly moved, E106, is found as
-  /// the function's scope is left), so it is first put back where it
-  /// stood before the member, from where the member's scopes are
-  /// all still ahead.
-  template <typename F>
-  static auto RunMember(Ast &member, ScopeManager &sm, F &&stage) -> void;
 }
 
 template <typename F>
 auto spp::asts::CheckMember(Ast &member, F &&check) -> bool {
-  using namespace spp::analyse::errors;
-  namespace sink = diagnostic_sink;
-  // Normal behaviour: run the member, an error stops execution,
-  // displays the error and terminates the compiler.
-  if (not sink::IsEnabled()) {
-    check(&member);
-    return true;
-  }
-
-  // A member that an earlier stage "poisoned" (via the "report"
-  // method) is not run again.
-  if (sink::IsPoisoned(member)) { return false; }
-
-  // Otherwise, try to run the check for the member, and if it
-  // raises an error, then report it to the sink.
-  try {
-    check(&member);
-    return true;
-  }
-  catch (SemanticError const &e) {
-    sink::Report(e, member);
-    return false;
-  }
-}
-
-auto spp::asts::OwnsScope(Ast const &member, Scope const &walk_scope) -> bool {
-  auto const *const own = member.GetAstScope();
-  return own != nullptr and not walk_scope.IsWithin(*own);
-}
-
-template <typename F>
-auto spp::asts::RunMember(Ast &member, ScopeManager &sm, F &&stage) -> void {
-  const auto start = sm.Position();
-  if (not CheckMember(member, std::forward<F>(stage))) {
-    sm.ReturnTo(start);
-    if (OwnsScope(member, *start.At)) { sm.SkipSubtree(*member.GetAstScope()); }
-  }
+  // A member that an earlier one, or an earlier stage, "poisoned" (via the
+  // "report" method) is not run again.
+  namespace sink = spp::analyse::errors::diagnostic_sink;
+  if (sink::IsEnabled() and sink::IsPoisoned(member)) { return false; }
+  return sink::Recover(member, [&] { check(&member); });
 }
 
 SPP_MOD_BEGIN
@@ -99,73 +49,43 @@ spp::asts::ModuleImplementationAst::ModuleImplementationAst(
 
 spp::asts::ModuleImplementationAst::~ModuleImplementationAst() = default;
 
+auto spp::asts::ModuleImplementationAst::AppendPrelude(
+  Vec<Unique<Ast>> &&lines) -> void {
+  _Written = Pair(PosStart(), PosEnd());
+  Members.append_range(genex::views::move(lines));
+}
+
 auto spp::asts::ModuleImplementationAst::PosStart() const -> std::size_t {
   // Use the first member.
+  if (_Written.has_value()) { return _Written->first; }
   return Members.empty() ? 0 : Members.front()->PosStart();
 }
 
 auto spp::asts::ModuleImplementationAst::PosEnd() const -> std::size_t {
   // Use the last member.
+  if (_Written.has_value()) { return _Written->second; }
   return Members.empty() ? 0 : Members.back()->PosEnd();
 }
 
-auto spp::asts::ModuleImplementationAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  return MakeUnique<ModuleImplementationAst>(
-    AstCloneVec(Members));
-}
-
-auto spp::asts::ModuleImplementationAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_EXTEND(Members, "\n");
-  SPP_STRING_END;
-}
-
-auto spp::asts::ModuleImplementationAst::Stage1_PreProcess(
+auto spp::asts::ModuleImplementationAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Shift to members (copy because function pre-processing
   // edits this module's member).
   const auto members_ptrs = Members | genex::views::ptr | genex::to<Vec>();
-  for (auto *member : members_ptrs) { member->Stage1_PreProcess(ctx); }
+  for (auto *member : members_ptrs) { member->PreProcess(ctx); }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage2_GenTopLvlScopes(
+auto spp::asts::ModuleImplementationAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
-  for (auto const &member : Members) { member->Stage2_GenTopLvlScopes(sm, meta); }
+  for (auto const &member : Members) { member->DeclareNames(sm, meta); }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Shift to members.
-  for (auto const &member : Members) { member->Stage3_GenTopLvlAliases(sm, meta); }
-}
-
-auto spp::asts::ModuleImplementationAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Shift to members.
-  for (auto const &member : Members) { member->Stage4_ResolveDeclarations(sm, meta); }
-}
-
-auto spp::asts::ModuleImplementationAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Shift to members.
-  for (auto const &member : Members) { member->Stage5_LoadSupScopes(sm, meta); }
-}
-
-auto spp::asts::ModuleImplementationAst::Stage6_PreAnalyseSemantics(
+auto spp::asts::ModuleImplementationAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
   for (auto const &member : Members) {
-    RunMember(*member, sm, [&](auto *m) { m->Stage6_PreAnalyseSemantics(sm, meta); });
-  }
-}
-
-auto spp::asts::ModuleImplementationAst::Stage7_AnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Shift to members.
-  for (auto const &member : Members) {
-    RunMember(*member, sm, [&](auto *m) { m->Stage7_AnalyseSemantics(sm, meta); });
+    CheckMember(*member, [&](auto *m) { m->Analyse(sm, meta); });
   }
 
   // What the module itself holds - its own declarations,
@@ -176,38 +96,26 @@ auto spp::asts::ModuleImplementationAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage8_CheckMemory(
+auto spp::asts::ModuleImplementationAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
   for (auto const &member : Members) {
-    RunMember(*member, sm, [&](auto *m) { m->Stage8_CheckMemory(sm, meta); });
+    CheckMember(*member, [&](auto *m) { m->CheckMemory(sm, meta); });
   }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage10_PreCodeGen(
+auto spp::asts::ModuleImplementationAst::PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Shift to members.
-  for (auto const &member : Members) { member->Stage10_PreCodeGen(sm, meta, ctx); }
+  for (auto const &member : Members) { member->PreCodeGen(sm, meta, ctx); }
   return nullptr;
 }
 
-auto spp::asts::ModuleImplementationAst::Stage11_CodeGen(
+auto spp::asts::ModuleImplementationAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Shift to members.
-  for (auto const &member : Members) { member->Stage11_CodeGen(sm, meta, ctx); }
+  for (auto const &member : Members) { member->CodeGen(sm, meta, ctx); }
   return nullptr;
-}
-
-auto spp::asts::ModuleImplementationAst::CheckExtensionMembers(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check the members of each extension block against its super
-  // class. Nothing walks the scopes here, so there is nothing to
-  // skip past for a block that fails.
-  for (auto const &member : Members) {
-    if (const auto ext = member->To<SupPrototypeExtensionAst>()) {
-      CheckMember(*member, [&](auto *) { ext->CheckExtensionMembers(sm, meta); });
-    }
-  }
 }
 
 SPP_MOD_END

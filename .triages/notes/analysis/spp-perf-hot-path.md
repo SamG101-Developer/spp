@@ -1,7 +1,7 @@
 ---
 name: spp-perf-hot-path
 description: "spp compiler time has moved from type analysis to monomorphization; what's already optimised"
-updated: 2026-12-13
+updated: 2026-12-31
 ---
 
 Updated 2026-08-22 after a round of optimisation. Profile with a debug-build flamegraph over ./project;
@@ -34,7 +34,7 @@ rather than one per level (`ShiftForNamespacedType` 15.5% -> 8.0%, worth 7.5% of
 **2026-09-29 (TypeId migration regressions, profiled with `perf record --call-graph dwarf` + a perf-script aggregator):**
 - **Nothing keyed on `TypeStructureGeneration` hits during stages 5.5 and 7.** Every instantiation bumps it. Validate a cached answer against the inputs instead: the abstract-methods memo now stores its `GetSupScopes` list and revalidates by comparing it (since 2026-12-04, by
 the list's token: [[getsupscopes-snapshot]]).
-- **`OnSupScopesRead` must return before `MetaGuard`** when the scope is already attached. `GetSupScopes()` now uses its cache during 5.5 as well.
+- **`AttachOnRead` must return before a context is made** when the scope is already attached. `GetSupScopes()` now uses its cache during 5.5 as well.
 - **`FindInSupScopesByParam` re-walked diamonds without a seen set.** It now uses `GetSupScopes()`.
 - **`CheckConflictingTypeOrCmpStatements`** returns early for a block with no `type`/`cmp`.
 - **`HeaderOf`/`ParamsOf`/`BareTypeId` are cached on the interned `InstanceKey`**, via mutable pointer fields. A map memo was still about 6% self time.
@@ -58,13 +58,12 @@ Next candidates: shared_ptr traffic is now the largest cross-cutting cost (~23%)
 type_unary_expression_ast.cpp that needs root-causing); AST `Clone` in monomorphization (~13%);
 `dynamic_cast` (~4.3%, the `To<T>()` helper, would need an LLVM-style kind tag).
 
-**Per-written-type checks are hot (2026-11-04).** Anything `TypeIdentifierAst::Stage7` does for every written type
+**Per-written-type checks are hot (2026-11-04).** Anything `TypeIdentifierAst::Analyse` does for every written type
 shows in the compile counters (`benchmarks/run.py`, deterministic, so a before/after of `hello` and `generic-depth` at
 one round settles it). Three such costs found after the pack redesign, each fixed without changing behaviour:
 - a check doing its own `FindTypeSymbol`: reuse the symbol the main path found (E124's check, -34k lookups). Keep
-  what it found on the node (`_TypePack`) for the early-return paths: a signature's types are first resolved while
-  sups are attached, before most checks apply, and every later analysis returns early, so a main-path-only check
-  never fires;
+  what it found on the node (`_TypePack`) for `TypeIdentifierAst::_Check`: a signature's types are resolved
+  before they can be checked, and a later analysis only runs `_Check`, so a check on the main path alone never fires;
 - a sup walk asked per type (`marker_sups::HoldsNoValueOfItsArgs`, P0's exemption): cached on the `TypeSymbol`
   (`HoldsNoValueOfArgs`) once sups are attached (-63k type-key interns);
 - `type_compare::UnmetConstraint`'s `Self` fallback substituted every sup eagerly: only on a miss, and only sups of the
@@ -79,7 +78,7 @@ is the largest single cost. Under `Compile`: Stage 7 17%, Stage 5.5 14% (`MakeSu
 `TypeAst::WithSourceSpanAt` (always clones) and `TypeRef::AstIn` (clones `FqName`), chained at
 `postfix_expression_operator_function_call_ast.cpp` (`AstIn(...)->WithSourceSpanAt(...)` clones twice).
 `Compiler::~Compiler` at the end of `HandleBuild` is 5.5%. Done since: `cli.cpp`'s `StartCompile`/`HeldCompile` park every compile (build, test, gtest) and free it
-only before the next one, or never (`SPP_TEARDOWN` builds free it with its holder); the rvalue `WithSourceSpanOf`/`At`
+only before the next one, or never (`SPP_TEARDOWN` builds free it with its holder); `WithSourceSpanOf`/`At`
 stamp a uniquely held root in place (`ReadTypeOrNull`, `TypeInferrableAst::InferType`, `GenericSolver::_AstOf`). Re-profiled
 after both: user time under `HandleBuild` 3.40G to 2.91G samples (-15%; `~Compiler` gone, `WithSourceSpanOf`/`At`
 -72%/-77%, type-AST clones -26 to -33%, `~TypeUnaryExpressionAst` -59%). That run recorded no kernel frames at all
@@ -96,7 +95,7 @@ still held at exit, so the heap only grows. It is mostly small objects kept, not
 `Scope::FindNsScope`'s vector 0.75M. `heaptrack_print -F` writes 19 GB per cost type here: use its `-a 1 -p 1 -n N`
 tables instead. After `CloneShared`, `ArgsView`, the `Span` arguments and
 `FindNsScope` by recursion: 36.1M calls (-12.8%), peak unchanged, IR identical. Left (calls per build): the
-the two `Stage1_PreProcess` member snapshots (module 0.33M, sup), which must stay: function pre-processing inserts
+the two `PreProcess` member snapshots (module 0.33M, sup), which must stay: function pre-processing inserts
 into and removes from the list being walked; `AstBody`'s `Vec<Ast*>` (five member types, no one `Span`); `TypePartsInto`/`NsPartsInto`
 0.6M; `SubstId` copying and sorting both lists 0.49M; `BindingsOfArgs` 0.41M; `order_utils::DoOrderArgs` 0.42M;
 `IndividualSymbolTable::GetAll` 0.23M; the function-group `GetAllParams`/`GetNonSelfParams`/`GetAllArgs`.
@@ -120,10 +119,10 @@ Asked from sup blocks at stages 4-5 (46k of 53k): `std/linalg/matrix` about 12.5
 own attach): 1,780 of 10,940 are never read (17k sup instances); following reads only from non-open attaches or
 from outside any attach, 6,770 would be read under lazy attach (29.7k sup instances), so attaching open instances
 on first read saves at most 23.5k of 63.6k sup instances (37%). Stage 5.5
-is 25.5% of samples (14% on 11-25), Stage 7 21.4%, page faults under `mi_page_free_list_extend` 15.7%. Attributed to
+is 25.5% of samples (14% on 11-25), analysis 21.4%, page faults under `mi_page_free_list_extend` 15.7%. Attributed to
 the innermost attach frame, `MakeSupInstance`'s own work is about 18% of the run (re-analysing the instance's type
 ASTs 4.3%, `ReadVarSymbolTypes` 4.1%, `Scope::Scope` 3.6%, `BindInstance` 1.6%); matching blocks
 (`UnifyTypeIds` + `ArgsIdOfBindings`) only about 4%. `UnmetConstraint`'s 8.6% is nearly all nested lazy attach
-(`GetSupScopes` -> `SweepSuperScopes`), so read outermost figures with nesting removed. Stage 7: overload
+(`GetSupScopes` -> `SweepSuperScopes`), so read outermost figures with nesting removed. Analysis: overload
 resolution 7.6%, of which `FindOrMakeFnInstance` per candidate 3.9%; `FindHeldByValue` (abstract/dyn by-value
 checks) 2.1%.

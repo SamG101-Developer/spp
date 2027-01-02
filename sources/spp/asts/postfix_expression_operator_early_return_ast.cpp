@@ -7,8 +7,9 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.type_resolution;
 import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
@@ -30,7 +31,6 @@ import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.ret_statement_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -47,48 +47,46 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorEarlyReturnAst::PostfixExpressionOperatorEarlyReturnAst(
-  decltype(TokQst) &&tok_qst) :
-  TokQst(std::move(tok_qst)),
-  _TransformedExpr(nullptr) {
+  const lex::Token tok_qst) :
+  TokQst(tok_qst) {
 }
 
 spp::asts::PostfixExpressionOperatorEarlyReturnAst::~PostfixExpressionOperatorEarlyReturnAst() = default;
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::PosStart() const -> std::size_t {
   // Use the "?" token.
-  return TokQst->PosStart();
+  return TokQst.PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::PosEnd() const -> std::size_t {
   // Use the "?" token.
-  return TokQst->PosEnd();
+  return TokQst.PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Clone() const -> Unique<Ast> {
-  auto ast = MakeUnique<PostfixExpressionOperatorEarlyReturnAst>(
-    AstClone(TokQst));
-  ast->_TransformedExpr = _TransformedExpr;
-  return ast;
+  return MakeUnique<PostfixExpressionOperatorEarlyReturnAst>(
+    TokQst);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokQst);
+  SPP_STRING_APPEND_RAW(TokQst.Text());
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
+  default_values::RequireNotInDefault(*this, meta);
+
   // The operand is read three times (whether it holds a value, then the value
   // or the residual), so is evaluated once with hoisting: a place where it is,
   // anything else into a temporary, placed in the lowering's own scope (below).
-  SPP_ASSERT(WrittenOperand != nullptr);
-  auto hoisted = expr_utils::HoistOnce(*WrittenOperand, "$try", sm, meta, false);
+  auto hoisted = expr_utils::HoistOnce(*Lhs(), "$try", sm, meta, false);
   const auto read = [&]() -> Unique<ExpressionAst> {
-    return hoisted.Name != nullptr ? AstClone(hoisted.Name) : AstClone(WrittenOperand);
+    return hoisted.Name != nullptr ? AstClone(hoisted.Name) : AstClone(Lhs());
   };
 
   // Test for if the `Try`-superimposed type is in the value
@@ -153,10 +151,9 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
 
   // Build the `case` expression with the value "branch" as the
   // main case body, and attach the else branch.
-  auto case_tok = MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_CASE, "case");
+  const auto case_tok = lex::Token(lex::SppTokenType::KW_CASE, PosStart());
   auto case_expr = CaseExpressionAst::NewNonPatternMatch(
-    std::move(case_tok), std::move(is_value_cond), std::move(output_body), std::move(branches));
-  case_expr->LoweredFromTryOperator = true;
+    case_tok, std::move(is_value_cond), std::move(output_body), std::move(branches));
 
   // Wrap the two into one scope, so the temporary does not leak
   // into the surrounding one and the whole lowering has a single
@@ -165,71 +162,29 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
   if (hoisted.Let != nullptr) { members.emplace_back(std::move(hoisted.Let)); }
   members.emplace_back(std::move(case_expr));
 
-  _TransformedExpr = MakeUnique<InnerScopeExpressionAst>(
+  const auto lowered = MakeShared<InnerScopeExpressionAst>(
     nullptr, std::move(members), nullptr);
+  meta.Facts->Lower(*this, {lowered});
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.ReturnTypeOverloadResolverType = nullptr;
-    _TransformedExpr->Stage7_AnalyseSemantics(sm, meta);
+    lowered->Analyse(sm, meta);
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the lowered form.
-  _TransformedExpr->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _meta_guard = MetaGuard(meta);
   meta.AssignmentTargetType = nullptr;
-  const auto llvm_val = _TransformedExpr->Stage11_CodeGen(sm, meta, ctx);
-  return llvm_val;
-}
-
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the lowered form.
-  _TransformedExpr->EvaluateCompTime(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  //
-  IMPORT_UTILS;
-  if (_TransformedExpr != nullptr) {
-    // Infer from the transformed ast.
-    const auto _meta_guard = MetaGuard(meta);
-    meta.ClearAssignmentTarget();
-    auto transformed_type = _TransformedExpr->InferType(sm, meta);
-    return transformed_type;
-  }
-
-  // Before stage 7 there is no lowering yet, so it is read
-  // off the left-hand-side ("InferTypeRef"). This only works
-  // for an operand that some other path has already analysed.
-  return TypeInferrableAst::InferType(sm, meta);
+  return Ast::CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // The try type's "Value" is read off the type's arguments,
-  // so only the transformed expression is forwarded.
-  IMPORT_UTILS;
-  if (_TransformedExpr != nullptr) {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.ClearAssignmentTarget();
-    return _TransformedExpr->InferTypeRef(sm, meta);
-  }
-
-  // Before stage 7 there is no lowering yet: the "Value" the
-  // left-hand side's "Try" sup gives, as "InferType".
-  const auto lhs = Lhs;
-  return marker_sups::FindTrySup(
-    lhs->InferTypeRef(sm, meta), *lhs, [&] { return lhs->InferType(sm, meta); }, sm,
-    "early return").Symbol->TypeArgRef("Value");
+  const auto _meta_guard = MetaGuard(meta);
+  meta.ClearAssignmentTarget();
+  return meta.Facts->Lowered.Of(*this).Node->InferTypeRef(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::RebuildsOperand() const -> bool {

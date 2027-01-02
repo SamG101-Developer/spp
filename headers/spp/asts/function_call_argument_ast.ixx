@@ -14,7 +14,6 @@ import std;
 use_common(FunctionCallArgumentAst);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -31,11 +30,6 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentAst : Ast, mixins::OrderableAs
   /// positional and keyword arguments have a value.
   Unique<ExpressionAst> Val;
 
-  /// A temporary borrowed here ("f(&mk())"): nothing holds it past
-  /// the call, so its statement drops it at its end. Set by memory
-  /// checking ("borrows").
-  mutable bool DropsTemporary = false;
-
   FunctionCallArgumentAst(
     decltype(Conv) &&conv,
     decltype(Val) &&val,
@@ -49,13 +43,13 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentAst : Ast, mixins::OrderableAs
   /// parameter, of unknown length).
   SPP_ATTR_NODISCARD auto IsSpread() const -> bool;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(
@@ -64,5 +58,4 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentAst : Ast, mixins::OrderableAs
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };

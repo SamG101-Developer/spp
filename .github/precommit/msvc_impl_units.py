@@ -34,6 +34,7 @@ ALLOW = "allow(impl-unit-alias)"
 # an alias's "->Written->").
 MEMBER_MODULES = (
     (re.compile(r"(?:->|\.)Op->(?:As|To)<"), "spp.asts.postfix_expression_operator_ast"),
+    (re.compile(r"(?:->|\.)Var->(?:As|To)<"), "spp.asts.local_variable_ast"),
     (re.compile(r"(?<![\w.>])meta->\w"), "spp.asts.meta.compiler_meta_data"),
     (re.compile(r"(?:FqName\(\)|->Written)->\w"), "spp.asts.type_ast"),
     (re.compile(r"(?<!\w)annotation(?:\.|->)Name->\w"), "spp.asts.expression_ast"),

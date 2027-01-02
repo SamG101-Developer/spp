@@ -2,12 +2,14 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.class_prototype_ast;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -16,7 +18,6 @@ use_common(ClassPrototypeAst);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct ClassImplementationAst);
 use(spp::asts, struct GenericParameterGroupAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeStatementAst);
 use(spp::analyse::scopes, class Scope);
@@ -27,14 +28,14 @@ use(spp::analyse::scopes, struct TypeSymbol);
 /// the implementation ast, making the scoping rules easier.
 SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, SupMemberAst, mixins::VisibilityAst {
   SPP_GCC_VTABLE_FIX
-  SPP_AST_KEY_FUNCTIONS(ClassPrototypeAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(ClassPrototypeAst);
 
   /// The annotations applied to this class prototype.
   /// Typically, access modifiers in this context.
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "cls" keyword starting the class prototype.
-  Unique<TokenAst> TokCls;
+  lex::Token TokCls;
 
   /// Optional "!zero_type" annotation, indicating the class is
   /// guaranteed to occupy no storage. Layout only: the class
@@ -42,7 +43,7 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
   AnnotationAst *ZeroTypeAnnotation;
 
   /// The "!smart_pointer" annotation, if the class has one: its layout
-  /// is checked against it (stage 7).
+  /// is checked against it (analysis).
   AnnotationAst *SmartPointerAnnotation = nullptr;
 
   /// Optional "!ffi" annotation: the class mirrors a C struct, so
@@ -68,7 +69,7 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
 
   ClassPrototypeAst(
     decltype(Annotations) &&annotations,
-    decltype(TokCls) &&tok_cls,
+    lex::Token tok_cls,
     decltype(Name) name,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(Impl) &&impl);
@@ -77,45 +78,41 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
 
   /// Pre-process the annotations and body, and write each type an "!extends"
   /// gives as an empty "sup" block over this class, after it in "ctx".
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Work out the attributes, unless that has begun: their types, and that no
+  /// two share a name. One read while that runs is read as it is written.
+  auto QueryFields(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// "QueryFields", for what cannot do without them (a value of the class, its
+  /// size): asked for at "site" while that runs, they depend on themselves (E3).
+  auto RequireFields(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
-  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  SPP_ATTR_NODISCARD auto FieldsPart() const -> analyse::utils::on_demand::DeclPart const& { return _FieldsPart; }
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  /// One generic instantiation of this class: the scope it lives in and the substituted prototype, kept alive here
-  /// (as "FunctionPrototypeAst::GenericSubstitution" keeps a function's).
-  struct GenericSubstitution {
-    Scope *InstanceScope = nullptr;
-    Unique<ClassPrototypeAst> Proto;
-  };
-
-  /// File a built instantiation against this class.
-  auto AddGnSubstitution(GenericSubstitution &&sub) -> GenericSubstitution&;
-
-  SPP_ATTR_NODISCARD auto GetClsSymbol() const -> Shared<TypeSymbol>;
+  /// Check that the class does not hold itself by value, directly or through
+  /// what it holds, unless that is done (E15). Apart from "QueryFields", as it
+  /// reads other classes' attributes.
+  auto QueryHoldsNoSelf(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   auto FillLlvmLayout(ScopeManager const &sm, TypeSymbol const &type_sym, codegen::LlvmCtx const &ctx) const -> void;
 
 private:
-  /// A list, as "FunctionPrototypeAst::_GnSubstitutions": an instantiation can be filed while the list is walked.
-  std::list<GenericSubstitution> _GnSubstitutions;
+  analyse::utils::on_demand::DeclPart _FieldsPart;
 
-  Shared<TypeSymbol> _ClsSymbol;
+  analyse::utils::on_demand::DeclPart _HoldsNoSelfPart;
+
+  auto _AnalyseFields(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto _GenerateSymbols(ScopeManager &sm) -> TypeSymbol*;
 
@@ -123,6 +120,11 @@ private:
   /// generic parameter "T" is held by exactly one attribute, whose
   /// type is exactly "NonNull[T]", and by no other.
   auto _CheckSmartPointerLayout(ScopeManager const &sm) const -> void;
+
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ClassPrototypeAst)

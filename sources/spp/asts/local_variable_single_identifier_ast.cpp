@@ -9,13 +9,13 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.borrows;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
 import spp.asts.convention_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -24,6 +24,7 @@ import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_type;
+import spp.lex.tokens;
 import spp.utils.ice;
 import genex;
 
@@ -39,10 +40,10 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LocalVariableSingleIdentifierAst::LocalVariableSingleIdentifierAst(
-  decltype(TokMut) &&tok_mut,
+  const lex::Token tok_mut,
   decltype(Name) name,
   decltype(Alias) &&alias) :
-  TokMut(std::move(tok_mut)),
+  TokMut(tok_mut),
   Name(std::move(name)),
   Alias(std::move(alias)) {
 }
@@ -51,7 +52,7 @@ spp::asts::LocalVariableSingleIdentifierAst::~LocalVariableSingleIdentifierAst()
 
 auto spp::asts::LocalVariableSingleIdentifierAst::PosStart() const -> std::size_t {
   // Use the "mut" token or name.
-  return TokMut ? TokMut->PosStart() : Name->PosStart();
+  return TokMut ? TokMut.PosStart() : Name->PosStart();
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::PosEnd() const -> std::size_t {
@@ -62,7 +63,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::PosEnd() const -> std::size_t 
 auto spp::asts::LocalVariableSingleIdentifierAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto l = MakeUnique<LocalVariableSingleIdentifierAst>(
-    AstClone(TokMut),
+    TokMut,
     AstCloneShared(Name),
     AstClone(Alias));
   l->Conv = AstClone(Conv);
@@ -73,7 +74,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::LocalVariableSingleIdentifierAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
+  SPP_STRING_APPEND_RAW(TokMut.Text()).append(TokMut ? " " : "");
   SPP_STRING_APPEND(Name).append(Alias ? " " : "");
   SPP_STRING_APPEND(Alias);
   SPP_STRING_END;
@@ -84,7 +85,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::BindsByMove() const -> bool {
   return Conv == nullptr;
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
+auto spp::asts::LocalVariableSingleIdentifierAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Get the value and its type from the "meta" information.
@@ -99,7 +100,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
   // Create a variable symbol for this identifier and value. A type inferred from the value, one analysis made (a
   // call's return type), is placed at the binding: an error naming it ("type declared here") points at this "let", not
   // into generated code.
-  const auto sym_name = Alias != nullptr ? Alias->Name : Name;
+  auto const &sym_name = BoundName();
   auto sym = MakeShared<VariableSymbol>(
     sym_name,
     meta.LetStatementExplicitType != nullptr
@@ -115,8 +116,8 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
   }
 
   // Set the initialization AST (for errors).
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = Name.get();
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = Name.get();
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = *Name;
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = *Name;
 
   if (val != nullptr) {
     // Set borrow asts based on the value's type's convention.
@@ -126,8 +127,8 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
 
     // A pattern's binding records the place it is read off, which an
     // "is" makes it a view of ("VariableSymbol::ViewRoot").
-    if (const auto place = _FromCasePattern ? regions::PlaceOf(*val, *sm.CurrentScope) : Nullopt; place.has_value()
-      and genex::none_of(place->Steps, [](auto const &step) { return step.Opaque; })) {
+    if (const auto place = _FromCasePattern ? regions::PlaceOf(*val, *sm.CurrentScope, meta) : Nullopt;
+      place.has_value() and genex::none_of(place->Steps, [](auto const &step) { return step.Opaque; })) {
       sym->ViewRoot = place->Root;
       sym->ViewSteps = place->Steps
         | genex::views::transform([](auto const &step) { return step.Name; }) | genex::to<Vec>();
@@ -136,7 +137,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
 
   else {
     // Mark an uninitialized variable as "moved"
-    memory_state::StateOf(*sm.CurrentScope, *sym).AstMoved = this;
+    memory_state::StateOf(*sm.CurrentScope, *sym).AstMoved = *this;
   }
 
   // Add the symbol to the current scope, and record it as
@@ -148,7 +149,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
   _Home(sm)->DeclareLetBinding(sym);
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
+auto spp::asts::LocalVariableSingleIdentifierAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // No value => nothing to check, only the binding to declare.
   IMPORT_UTILS;
@@ -160,55 +161,50 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   // The value is checked before this binding is declared, so the name means whatever it did before ("let x = f(x)"),
   // and anything the value does on the way - an early "ret" out of a "?" - happens with this binding not yet holding
   // anything. What the value hands a borrow to (a coroutine handle, a closure) finds this binding through
-  // "AssignmentTargetSymbol". A binding written with a borrow convention borrows its value rather than taking it:
-  // "is Some[T](&val)" looks at the payload, it does not move it off the subject.
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTargetSymbol = _Symbol.get();
-    meta.LetStatementValue->Stage8_CheckMemory(sm, meta);
-  }
+  // "CompilerMetaData::Value". A binding written with a borrow convention borrows its value rather than taking it:
+  // "is Some[T](&val)" looks at the payload, it does not move it off the subject. A clone walked over its original's
+  // scope has no symbol of its own ("_Binding"): a "GenOnce" frame's "let" in a call's injected receiver, whose
+  // frame call would otherwise hold nothing of what it borrows ("v.fwd_mut().m()").
+  auto *const binding = _Binding(sm);
+  const auto _meta_guard = MetaGuard(meta);
+  const auto held = memory_state::HeldValue::Of(*sm.CurrentScope, binding, *Name);
+  meta.Value = &held;
+  meta.LetStatementValue->CheckMemory(sm, meta);
 
   // An "is" binding is a view of the part it is read off (its owner keeps it, "regions::IsView"): binding it takes
   // nothing, so the part only has to be there to read.
-  auto const *const binding = _Binding(sm);
   const auto takes = Conv == nullptr and (binding == nullptr or not regions::IsView(*binding));
   mem_utils::ValidateSymbolMemory(
     *meta.LetStatementValue, *this, sm, meta,
     {.CheckMove = takes, .CheckMoveFromBorrowedCtx = takes, .MarkMoves = takes,
       .Dest = mem_utils::MoveDest::kStaysInFrame});
 
-  // A holder moved in whole ("let d = c", "let t = (c, 1)", "let w = W(f=c)") hands its loans to this binding. A part
-  // taken off a holder ("let (g, ..) = pair", which binds "pair.0") may carry any of the loans the whole holds, so it
-  // shares them; the rest stays with the whole. Both found before this binding is declared, which may shadow them.
-  const auto moved_in = takes ? mem_utils::HoldersMovedIn(*meta.LetStatementValue, *sm.CurrentScope) : Vec<VariableSymbol*>();
-  auto const *const part_of = takes and regions::IsAttr(*meta.LetStatementValue, sm)
-    ? regions::PlaceOf(*meta.LetStatementValue, *sm.CurrentScope)->Root
-    : nullptr;
+  // A holder moved in whole ("let d = c") hands its loans to this binding. A part taken off a holder ("let (g, ..) =
+  // pair", which binds "pair.0") may carry any of the loans the whole holds, so it shares them; the rest stays with the
+  // whole. Before this binding is declared, which may shadow the holder.
+  if (takes) { mem_utils::PassLoans(*meta.LetStatementValue, sm, meta); }
 
-  // Declare the binding, holding its value; what the value lent to it is held by it from here.
+  // Declare the binding, holding its value and what the value lent to it.
   const auto sym = _Declare(sm);
   memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*Name);
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
-  memory_state::ActivateLoans(loans, *sym);
-  for (auto const *from : moved_in) { memory_state::TransferLoans(loans, *from, *sym); }
-  if (part_of != nullptr) { memory_state::ShareLoans(loans, *part_of, *sym); }
 
   // What the value borrows has to outlive this binding: a block value can borrow what it declares itself.
   borrows::EnforceBorrowsOutliveHolder(*sym, Nullopt, *this, sm);
 
-  // A binding that borrows its value ("is A(&mut n, ..)") holds a loan of the place it names, to its last use. Read
-  // off a holder of loans (a "case" subject's temporary holding "v[0]"), it borrows into what that holder borrows, so
-  // it holds those loans too, as a part taken off a holder does.
+  // A binding that borrows its value ("is A(&mut n, ..)") holds a loan of the place it names, to its last use, checked
+  // against what is lent already as any other borrow is. Read off a holder of loans (a "case" subject's temporary
+  // holding "v[0]"), it borrows into what that holder borrows, so it holds those loans too ("Lend").
   if (Conv != nullptr) {
     sym->MemInfo->AstBorrowed = Conv.get();
-    auto borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope);
-    auto *const root = borrowed.Of.has_value() ? borrowed.Of->Root : nullptr;
-    loans.emplace_back(memory_state::Loan{.Borrowed = std::move(borrowed), .IsMut = *Conv == ConventionTag::MUT, .Holder = sym});
-    if (root != nullptr) { memory_state::ShareLoans(loans, *root, *sym); }
+    const auto is_mut = *Conv == ConventionTag::MUT;
+    auto borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope, meta);
+    borrows::CheckAgainstLoans(borrowed, is_mut, loans, {}, *this, sm);
+    loan_utils::Lend(loans, loan_utils::Loan{.Borrowed = std::move(borrowed), .IsMut = is_mut, .Holder = sym});
   }
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
+auto spp::asts::LocalVariableSingleIdentifierAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void {
   IMPORT_UTILS;
   // The storage for this variable. Normally a fresh alloca at the top of the function, but inside a coroutine the
@@ -216,7 +212,8 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   // that pre-set alloca storage instead of allocating a fresh non-persisting slot.
   const auto var_sym = _Binding(sm);
 
-  // The slot's type, settled at stage 7: the "let"'s, else the binding's own, a borrow included ("a: &T" is a pointer).
+  // The slot's type, settled in analysis: the "let"'s, else the binding's own,
+  // a borrow included ("a: &T" is a pointer).
   const auto borrows = Conv != nullptr;
   const auto slot_ref = init.Type != nullptr ? *init.Type : var_sym->TypeRefIn(*sm.CurrentScope);
   const auto llvm_type = borrows
@@ -242,7 +239,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     }
     const auto argument = llvm::dyn_cast_or_null<llvm::Argument>(init.Precomputed);
     codegen::DeclareVariable(
-      ctx, *var_sym->LlvmInfo, (Alias != nullptr ? Alias->Name : Name)->Val, type_ref, Name->PosStart(),
+      ctx, *var_sym->LlvmInfo, BoundName()->Val, type_ref, Name->PosStart(),
       argument != nullptr ? argument->getArgNo() + 1 : 0);
   }
 
@@ -254,15 +251,11 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     ctx.Builder.CreateStore(init.Precomputed, alloca);
   }
   else if (init.Value != nullptr) {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTarget = Alias != nullptr ? Alias->Name : Name;
-    meta.LlvmAssignmentTarget = alloca;
-
     // What a borrow binds is the address of the value, not
     // the value: the same lowering a borrow argument gets.
     auto llvm_val = borrows
       ? codegen::LlvmAddrOf(*init.Value, sm, meta, ctx)
-      : init.Value->Stage11_CodeGen(sm, meta, ctx);
+      : init.Value->CodeGen(sm, meta, ctx);
 
     // Read before this binding is declared: "let val = val.val"
     // would otherwise ask the new "val" for a "val" attribute.
@@ -295,13 +288,11 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   ignore = _Declare(sm);
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::EvaluateCompTime(
+auto spp::asts::LocalVariableSingleIdentifierAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The owning "let" resolved the value before this binding is declared ("LetStatementInitializedAst"), so its result
   // is taken, as a destructure's temporary takes it: resolving it again walked the value's scopes a second time, and a
   // value with a scope of its own ("let a = { n + 1 }" in a "cmp fun") crashed.
-  const auto _meta_guard = MetaGuard(meta);
-  meta.AssignmentTarget = Alias != nullptr ? Alias->Name : Name;
   if (const auto sym = _Declare(sm); sym != nullptr) {
     // Can be nullptr for the materialization into $ symbols.
     sym->CompTimeValue = std::move(meta.CompTimeResult);
@@ -317,7 +308,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::_Own(
   ScopeManager const &sm) const -> VariableSymbol* {
   // A binding only ever analysed as a clone of another has no symbol of its own; the one its name finds is it.
   if (_Symbol != nullptr) { return _Symbol.get(); }
-  return _Home(sm)->FindVarSymbol(FromPtr(Alias != nullptr ? Alias->Name.get() : Name.get()));
+  return _Home(sm)->FindVarSymbol(FromPtr(BoundName().get()));
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::_Binding(
@@ -327,7 +318,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::_Binding(
   // another of its name in the same scope).
   if (_Symbol != nullptr) { return _Symbol.get(); }
   auto const &scope = *_Home(sm);
-  auto const *const name = Alias != nullptr ? Alias->Name.get() : Name.get();
+  auto const *const name = BoundName().get();
   auto const *const visible = scope.FindVarSymbol(FromPtr(name), true);
   auto past_visible = visible == nullptr;
   for (auto const &recorded : scope.LetBindings) {
@@ -357,11 +348,14 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Narrow(
   scope.DeclareLetBinding(flow);
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::ExtractNames() const
-  -> Vec<Shared<IdentifierAst>> {
-  // Return the single name as a vector that can get appended to
-  // from nesting.
-  return {Name};
+auto spp::asts::LocalVariableSingleIdentifierAst::BoundNames() const
+  -> Vec<IdentifierAst const*> {
+  return {BoundName().get()};
+}
+
+auto spp::asts::LocalVariableSingleIdentifierAst::BoundName() const
+  -> Shared<IdentifierAst> const& {
+  return Alias != nullptr ? Alias->Name : Name;
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::ExtractName() const

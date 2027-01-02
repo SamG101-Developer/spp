@@ -35,11 +35,9 @@ public:
 
   ~FunctionImplementationLoweredAst() override;
 
-  SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto SetBuiltin(codegen::builtins::LoweredFnImpl const &builtin) -> void;
 

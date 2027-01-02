@@ -6,12 +6,12 @@ export module spp.asts.integer_literal_ast;
 import spp.asts.ast_kind;
 import spp.asts.literal_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(IntegerLiteralAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -25,24 +25,24 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
 
   /// The optional sign token, either "+" or "-". No sign
   /// means the integer is positive.
-  Unique<TokenAst> TokSign;
+  lex::Token TokSign;
 
-  /// The token holding the integer value in the source code.
-  Unique<TokenAst> Val;
+  /// The digits as written, with any base prefix.
+  LiteralText Val;
 
   /// The optional type annotation ("u64"), empty for the
   /// default ("TypeOrDefault").
   Str Type;
 
-  /// The postfix tag as written ("uz" of "0_uz"), where the
-  /// literal ends; null for one written without, or built in code.
-  Unique<TokenAst> TokSuffix;
+  /// Where the literal ends, its suffix included. Stored as parsed, as analysis
+  /// fills "Type" in for a literal written without one.
+  std::size_t End;
 
   explicit IntegerLiteralAst(
-    decltype(TokSign) &&tok_sign,
-    decltype(Val) &&val,
+    lex::Token tok_sign,
+    LiteralText val,
     Str &&type,
-    decltype(TokSuffix) &&tok_suffix);
+    Opt<std::size_t> end = Nullopt);
 
   ~IntegerLiteralAst() override;
 
@@ -59,12 +59,12 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
 
   /// Fix the type to its default if none was written, and
   /// check the value is one the type can hold.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Generate an LLVM constant integer of the type's width
   /// ("ApVal" is already at it).
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The type the suffix names, as written ("S32"), not as the
@@ -126,10 +126,10 @@ private:
   auto _SignedText() const -> Str;
 
   /// The value, or the exact text of one the type cannot hold,
-  /// read from the tokens once ("_Read").
+  /// read from the text once ("_Read").
   auto _Read() const -> Expected<llvm::APInt, Str> const&;
 
-  /// "_Read", read from the tokens once: a literal's tokens are
+  /// "_Read", read from the text once: a literal's text is
   /// never changed, and keying and folding read it often. Not
   /// copied with the literal: a clone reads its own.
   mutable Opt<Expected<llvm::APInt, Str>> _ApVal;

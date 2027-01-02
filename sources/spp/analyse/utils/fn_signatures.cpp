@@ -16,12 +16,12 @@ import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
 import spp.asts.function_parameter_required_ast;
 import spp.asts.function_parameter_self_ast;
+import spp.asts.function_parameter_variadic_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
@@ -36,12 +36,13 @@ use_alias(spp::analyse::scopes, GnId);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
-use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, FunctionParameterAst);
+use_alias(spp::asts, FunctionParameterGroupAst);
 use_alias(spp::asts, FunctionParameterRequiredAst);
 use_alias(spp::asts, FunctionParameterSelfAst);
+use_alias(spp::asts, FunctionParameterVariadicAst);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, IdentifierAst);
@@ -87,6 +88,11 @@ namespace spp::analyse::utils::fn_signatures {
   static auto OwnGnParams(
     FunctionPrototypeAst const &fn, bool with_pack) -> Vec<GenericParameterAst*>;
 
+  /// A function's parameters a call gives a value to: one of type "Void" is none, and an earlier function has had its
+  /// own taken out already ("RemoveVoidParams"), where the one being declared has not.
+  static auto ValueParams(
+    FunctionPrototypeAst const &fn, Scope const &scope) -> Vec<FunctionParameterAst const*>;
+
   /**
    * How to read two functions' types in "fn_a"'s terms, as substitutions over "TypeId"s ("SigTerms::SubstA" for
    * "fn_a"'s own types, "SubstB" for "fn_b"'s). "Self" is the type implementing them both (the class "fn_a" is
@@ -113,10 +119,21 @@ auto spp::analyse::utils::fn_signatures::OwnGnParams(
     | genex::to<Vec>();
 }
 
+auto spp::analyse::utils::fn_signatures::ValueParams(
+  FunctionPrototypeAst const &fn, Scope const &scope) -> Vec<FunctionParameterAst const*> {
+  return fn.FnParamGroup->Params
+    | genex::views::ptr
+    | genex::views::filter([&scope](auto const *p) { return not FunctionParameterGroupAst::IsVoidParam(*p, scope); })
+    | genex::views::transform([](auto const *p) -> FunctionParameterAst const* { return p; })
+    | genex::to<Vec>();
+}
+
 auto spp::analyse::utils::fn_signatures::SigTermsOf(
   FunctionPrototypeAst const &fn_a, Scope const &scope_a,
   FunctionPrototypeAst const &fn_b, Scope const &scope_b)
   -> Opt<SigTerms> {
+  fn_a.QueryTypes();
+  fn_b.QueryTypes();
   auto subst_a = GenericSubst();
   auto subst_b = GenericSubst();
 
@@ -128,12 +145,13 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
   subst_a.Bind(0, self_id);
   subst_b.Bind(0, self_id);
 
-  // "fn_b"'s parameter named "name": a parameter, or a binding of one to nothing yet; one bound to a type is keyed
-  // as that type already, so has nothing to rename.
+  // "fn_b"'s parameter named "name": a parameter, or a binding of one to "Self" (pinned here, to "fn_a"'s); any
+  // other binding (a type, another parameter, a pack's list) is keyed as what it binds already, so has nothing to
+  // rename.
   const auto b_param = [&](TypeIdentifierAst const &name) -> std::uint64_t {
     auto const *const param = scope_b.FindTypeSymbol(name);
     if (param == nullptr or param->ParamId() == 0) { return 0; }
-    if (param->Kind == TypeKind::GnTypeArg and param->AsBound() != param) { return 0; }
+    if (param->IsBound() and not param->IsBoundToSelf()) { return 0; }
     return param->ParamId();
   };
   const auto bind_b = [&](const std::uint64_t pid, const GnId value) {
@@ -153,7 +171,8 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     }
     auto const *const b_var = scope_b.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_b[i]->Name).get()));
     auto const *const a_var = scope_a.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_a[i]->Name).get()));
-    if (b_var == nullptr or b_var->ParamId() == 0 or a_var == nullptr) { continue; }
+    // As "b_param": a bound one is keyed as its value already.
+    if (b_var == nullptr or b_var->ParamId() == 0 or b_var->IsBound() or a_var == nullptr) { continue; }
     bind_b(b_var->ParamId(), scope_a.CompIdOfSymbol(*a_var));
   }
 
@@ -191,7 +210,7 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     for (auto const &gn : scope_b.BoundGns()) {
       if (gn.Type == nullptr) { continue; }
       auto const *const linked = gn.Type->LinkedSymbol();
-      const auto is_self = linked != gn.Type ? linked->IsSelf() : gn.Type->BoundTypeVal->IsSelfType();
+      const auto is_self = linked != gn.Type ? linked->IsSelf() : gn.Type->IsBoundToSelf();
       if (is_self) { bind_b(b_param(*gn.Type->Name), self_id); }
     }
   }
@@ -239,18 +258,18 @@ auto spp::analyse::utils::fn_signatures::CallsAlike(
   // with either borrow as the same: a call cannot choose between "&Bool" and "&mut Bool", but can between "T" and
   // "&T". A return type keeps its convention, as return types overload.
   const auto terms = SigTermsOf(fn_a, scope_a, fn_b, scope_b);
-  if (not terms.has_value() or not terms->Same(*fn_a.ReturnType, *fn_b.ReturnType)) { return Nullopt; }
+  if (not terms.has_value() or not terms->Same(*fn_a.ReturnType.Get(), *fn_b.ReturnType.Get())) { return Nullopt; }
 
   // Position by position: a pair of the same type is one a call cannot tell apart; any other parameter, either side's,
   // has to be optional for a call to reach both.
-  auto const &params_a = fn_a.FnParamGroup->Params;
-  auto const &params_b = fn_b.FnParamGroup->Params;
+  const auto params_a = ValueParams(fn_a, scope_a);
+  const auto params_b = ValueParams(fn_b, scope_b);
   auto same_a = Vec<FunctionParameterAst const*>();
   auto same_b = Vec<FunctionParameterAst const*>();
   for (auto i = 0uz; i < std::max(params_a.size(), params_b.size()); ++i) {
-    auto const *const p = i < params_a.size() ? params_a[i].get() : nullptr;
-    auto const *const q = i < params_b.size() ? params_b[i].get() : nullptr;
-    if (p != nullptr and q != nullptr and terms->Same(*p->Type, *q->Type, true)) {
+    auto const *const p = i < params_a.size() ? params_a[i] : nullptr;
+    auto const *const q = i < params_b.size() ? params_b[i] : nullptr;
+    if (p != nullptr and q != nullptr and terms->Same(*p->Type.Get(), *q->Type.Get(), true)) {
       if (p->To<FunctionParameterSelfAst>() == nullptr) {
         same_a.emplace_back(p);
         same_b.emplace_back(q);
@@ -267,8 +286,8 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
   FunctionPrototypeAst const &fn_a, Vec<FunctionParameterAst const*> const &params_a,
   FunctionPrototypeAst const &fn_b, Vec<FunctionParameterAst const*> const &params_b) -> bool {
   // Each read in its template, whose generics are parameters with their constraints.
-  auto const &scope_a = *fn_a.GetNonGnImpl()->GetAstScope();
-  auto const &scope_b = *fn_b.GetNonGnImpl()->GetAstScope();
+  auto const &scope_a = *fn_a.Template()->GetAstScope();
+  auto const &scope_b = *fn_b.Template()->GetAstScope();
 
   // A method's block first: what it binds of "fn_b"'s block's generics, its parameters' types must agree with.
   auto bindings = GenericSubst();
@@ -280,23 +299,26 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
   // A borrow of either kind is the same parameter: a call cannot choose between "&Bool" and "&mut Bool".
   for (auto i = 0uz; i < params_a.size() and i < params_b.size(); ++i) {
     if (params_a[i] == nullptr or params_b[i] == nullptr) { continue; }
-    const auto p_id = scope_a.TypeIdOf(*params_a[i]->Type->WithoutConvention());
-    const auto q_id = scope_b.TypeIdOf(*params_b[i]->Type->WithoutConvention());
+    const auto p_id = scope_a.TypeIdOf(*params_a[i]->Type.Get()->WithoutConvention());
+    const auto q_id = scope_b.TypeIdOf(*params_b[i]->Type.Get()->WithoutConvention());
     if (p_id == nullptr or q_id == nullptr
       or not scopes::UnifyTypeIds(p_id, q_id, scope_a, scope_b, bindings, false, true)) { return false; }
   }
 
-  // Their own generics by position, as "SigTermsOf" renames them, so one no parameter binds ("g[cmp n: U32 and n > 0]
-  // ()", "f[T: A]()") is compared too: a type parameter meeting the other's constraints, a comp one the other's
-  // constraint, checked once every binding is in. A pack's are not compared.
-  const auto own_a = OwnGnParams(*fn_a.GetNonGnImpl(), false);
-  const auto own_b = OwnGnParams(*fn_b.GetNonGnImpl(), false);
+  // Their own generics by position, as "SigTermsOf" renames them, where no parameter's type bound one ("g[cmp n: U32
+  // and n > 0]()", "f[T: A]()"): a type parameter meeting the other's constraints, a comp one the other's constraint,
+  // checked once every binding is in. One bound already need not be its twin: "g[T](a: Pair[T])" is within "g[T](a:
+  // T)". A pack's are not compared.
+  const auto own_a = OwnGnParams(*fn_a.Template(), false);
+  const auto own_b = OwnGnParams(*fn_b.Template(), false);
   for (auto i = 0uz; i < own_a.size() and i < own_b.size(); ++i) {
     if (own_a[i]->IsTypeParam() != own_b[i]->IsTypeParam()) { return false; }
     if (own_a[i]->IsTypeParam()) {
       auto const *const a_sym = scope_a.FindTypeSymbol(FromPtr(own_a[i]->Name.get()));
       auto const *const b_sym = scope_b.FindTypeSymbol(FromPtr(own_b[i]->Name.get()));
-      if (a_sym == nullptr or b_sym == nullptr or not scopes::UnifyTypeIds(
+      if (a_sym == nullptr or b_sym == nullptr) { return false; }
+      if (bindings.Has(b_sym->ParamId())) { continue; }
+      if (not scopes::UnifyTypeIds(
         scope_a.TypeIdOfSymbol(*a_sym), scope_b.TypeIdOfSymbol(*b_sym), scope_a, scope_b, bindings, false, true)) {
         return false;
       }
@@ -318,25 +340,42 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   // NOT have to match.
   if (*fn_a.Name != *fn_b.Name) { return false; }
 
-  // The same number of parameters, with the same names.
+  // The same number of parameters, with the same names; a pattern's
+  // hidden name says what it binds ("param_patterns"). A pack is as
+  // many as it is bound to, each unnamed: "call_ref(&self, x: S32)"
+  // overrides "call_ref(&self, ..args: Ts)" where "Ts" is "S32".
   const auto params_a = fn_a.FnParamGroup->GetNonSelfParams();
   const auto params_b = fn_b.FnParamGroup->GetNonSelfParams();
-  if (params_a.size() != params_b.size()) { return false; }
-  for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
-    if (not genex::equals(p->ExtractNames(), q->ExtractNames(), {}, genex::meta::deref, genex::meta::deref)) {
-      return false;
+  const auto is_pack = [](auto const *param) { return param->template To<FunctionParameterVariadicAst>() != nullptr; };
+  const auto expands = genex::any_of(params_a, is_pack) != genex::any_of(params_b, is_pack);
+  if (not expands) {
+    if (params_a.size() != params_b.size()) { return false; }
+    for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
+      if (*p->ExtractName() != *q->ExtractName()) { return false; }
     }
   }
 
   // All parameters must have the same types, read in "fn_a"'s terms.
   const auto terms = SigTermsOf(fn_a, scope_a, fn_b, scope_b);
   if (not terms.has_value()) { return false; }
-  for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
-    if (not terms->Same(*p->Type, *q->Type)) { return false; }
-  }
+  const auto ids_of = [&](auto const &params, auto const &id_of) {
+    auto ids = Vec<TypeId>();
+    for (auto const *param : params) {
+      const auto id = id_of(*param->Type.Get());
+      if (is_pack(param) and id != nullptr and scopes::IsPackTypeId(id)) {
+        ids.append_range(scopes::HeaderOf(id).PackElements);
+      }
+      // One of any length ("..xs: S32") is no fixed parameter.
+      else { ids.emplace_back(expands and is_pack(param) ? nullptr : id); }
+    }
+    return ids;
+  };
+  const auto ids_a = ids_of(params_a, [&](TypeAst const &type) { return terms->IdA(type); });
+  const auto ids_b = ids_of(params_b, [&](TypeAst const &type) { return terms->IdB(type); });
+  if (ids_a != ids_b or genex::contains(ids_a, nullptr)) { return false; }
 
   // The function type (subroutine vs coroutine) must match, as must the "self" parameters' conventions.
-  if (fn_a.TokFun->TokenType != fn_b.TokFun->TokenType) { return false; }
+  if (fn_a.TokFun.Kind() != fn_b.TokFun.Kind()) { return false; }
   auto const *const self_a = fn_a.FnParamGroup->GetSelfParam();
   auto const *const self_b = fn_b.FnParamGroup->GetSelfParam();
   if ((self_a == nullptr) != (self_b == nullptr)) { return false; }
@@ -348,7 +387,7 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   // returns must be taken where the other's return type is wanted. Compared as identities in "fn_a"'s terms; two that
   // differ are checked by assignment, each made where it is not yet ("TypeRef::Substitute").
   const auto ret_of = [&scope_a](FunctionPrototypeAst const &fn, Scope const &scope, GenericSubst const &subst) {
-    auto const &ret = *fn.ReturnType;
+    auto const &ret = *fn.ReturnType.Get();
     const auto id = scope.TypeIdOf(ret);
     const auto ref = TypeRef::Of(id, scope, ConventionTag::MOV, ret.IsNeverType());
 
@@ -362,7 +401,7 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
     return ref.Substitute(subst, scope_a, TypeRef::OnMissing::Make);
   };
   // The same identity in "fn_a"'s terms is the same type, made or not (as the parameters are compared).
-  if (terms->Same(*fn_a.ReturnType, *fn_b.ReturnType)) { return true; }
+  if (terms->Same(*fn_a.ReturnType.Get(), *fn_b.ReturnType.Get())) { return true; }
   const auto ret_a = ret_of(fn_a, scope_a, terms->SubstA);
   const auto ret_b = ret_of(fn_b, scope_b, terms->SubstB);
   if (ret_a.Id == nullptr or ret_b.Id == nullptr) { return false; }

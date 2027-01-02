@@ -4,6 +4,7 @@ module;
 export module spp.asts.object_initializer_argument_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
@@ -11,43 +12,50 @@ use_common(ObjectInitializerArgumentGroupAst);
 use(spp::asts, struct ObjectInitializerArgumentAst);
 use(spp::asts, struct ObjectInitializerArgumentKeywordAst);
 use(spp::asts, struct ObjectInitializerArgumentShorthandAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// A group of shorthand or keyword arguments in an object
 /// initializer.
 SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
+  SPP_GCC_VTABLE_FIX
+
   SPP_AST_KEY_FUNCTIONS(ObjectInitializerArgumentGroupAst);
 
   /// The "(" token opening the argument group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The arguments in the group, which can be both shorthand
   /// and keyword arguments.
   Vec<Unique<ObjectInitializerArgumentAst>> Args;
 
   /// The ")" token closing the argument group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
-  /// The type being initialised, as written, generics and all:
-  /// set by the object initializer before each stage it runs the
-  /// group for.
+  /// The type being initialised, generics and all: given by the
+  /// object initializer, as written for "AnalyseArgs", and as
+  /// it resolved for analysis.
   Shared<TypeAst> InitType;
+
+  /// The object initializer's own ("ObjectInitializerAst::IsWritten"): one the compiler built, as from an identity,
+  /// may name attributes that cannot be named where it is.
+  bool IsWritten = false;
 
   static auto NewEmpty() -> Unique<ObjectInitializerArgumentGroupAst>;
 
   ObjectInitializerArgumentGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Args) &&args,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~ObjectInitializerArgumentGroupAst() override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// The arguments themselves, before the type's generics are
+  /// inferred from them. Analysis checks them against the type.
+  auto AnalyseArgs(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto GetAutoFillArg() -> ObjectInitializerArgumentShorthandAst*;
 
@@ -57,5 +65,6 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
 
   auto GetKeywordArgs() -> Vec<ObjectInitializerArgumentKeywordAst*>;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ObjectInitializerArgumentGroupAst)

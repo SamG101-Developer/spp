@@ -40,16 +40,6 @@ spp::asts::TypeUnaryExpressionAst::TypeUnaryExpressionAst(
 
 spp::asts::TypeUnaryExpressionAst::~TypeUnaryExpressionAst() = default;
 
-auto spp::asts::TypeUnaryExpressionAst::operator<=>(
-  TypeUnaryExpressionAst const &other) const -> Ordering {
-  return EqualsTypeUnaryExpression(other);
-}
-
-auto spp::asts::TypeUnaryExpressionAst::operator==(
-  TypeUnaryExpressionAst const &other) const -> bool {
-  return EqualsTypeUnaryExpression(other) == Ordering::equal;
-}
-
 auto spp::asts::TypeUnaryExpressionAst::EqualsTypeUnaryExpression(
   TypeUnaryExpressionAst const &other) const -> Ordering {
   // Equality is based on the operator and rhs.
@@ -94,19 +84,19 @@ auto spp::asts::TypeUnaryExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::TypeUnaryExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::TypeUnaryExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Analyse the RHS type.
   if (const auto op_ns = Op->To<TypeUnaryExpressionOperatorNamespaceAst>()) {
     const auto type_scope = member_lookup::FindNsSymbolOrError(
-      *_AnalysisScope(sm, meta), *op_ns->Ns)->LinkedScope;
+      *_AnalysisScope(sm, meta), *op_ns->Ns, meta.TypeAnalysisTypeScope != nullptr)->LinkedScope;
     const auto _meta_guard = MetaGuard(meta);
     meta.TypeAnalysisTypeScope = type_scope;
-    Rhs->Stage7_AnalyseSemantics(sm, meta);
+    Rhs->Analyse(sm, meta);
   }
   else {
-    Rhs->Stage7_AnalyseSemantics(sm, meta);
+    Rhs->Analyse(sm, meta);
   }
 }
 

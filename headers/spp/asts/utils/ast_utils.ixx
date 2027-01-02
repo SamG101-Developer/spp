@@ -8,10 +8,12 @@ import spp.utils.types;
 import std;
 
 namespace spp::asts {
+  SPP_EXP_CLS struct AnnotationAst;
   SPP_EXP_CLS struct Ast;
   SPP_EXP_CLS struct ExpressionAst;
   SPP_EXP_CLS struct IdentifierAst;
   SPP_EXP_CLS struct LetStatementInitializedAst;
+  SPP_EXP_CLS struct LocalVariableAst;
   SPP_EXP_CLS struct StatementAst;
   SPP_EXP_CLS struct TypeAst;
 
@@ -25,6 +27,15 @@ namespace spp::asts {
     else { return dynamic_cast<T*>(clone); }
   }
 
+  /// "ast.Clone()", standing for "ast" ("Ast::StandFor").
+  template <typename A>
+  SPP_ATTR_ALWAYS_INLINE
+  inline auto CloneFor(A const &ast) -> Ast* {
+    auto clone = ast.Clone();
+    clone->StandFor(ast);
+    return clone.release();
+  }
+
   /// A shared clone of "ast" as a "T": its one-allocation
   /// "CloneShared" where it has one, else its "Clone" wrapped as a
   /// "Shared<T>", which sets an "enable_shared_from_this" base of "T".
@@ -32,10 +43,11 @@ namespace spp::asts {
   SPP_ATTR_ALWAYS_INLINE
   inline auto CloneSharedOf(A const &ast) -> Shared<T> {
     if (auto clone = ast.CloneShared(); clone != nullptr) {
+      clone->StandFor(ast);
       if constexpr (std::derived_from<T, Ast>) { return static_shared_cast<T>(std::move(clone)); }
       else { return dynamic_shared_case<T>(std::move(clone)); }
     }
-    return Shared<T>(CloneAs<T>(ast.Clone().release()));
+    return Shared<T>(CloneAs<T>(CloneFor(ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -43,7 +55,7 @@ namespace spp::asts {
   inline auto AstClone(Unique<T> const &ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(ast->Clone().release()));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneFor(*ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -51,7 +63,7 @@ namespace spp::asts {
   inline auto AstClone(Shared<T> const &ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(ast->Clone().release()));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneFor(*ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -59,7 +71,15 @@ namespace spp::asts {
   inline auto AstClone(T *ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(ast->Clone().release()));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneFor(*ast)));
+  }
+
+  /// A second occurrence of "ast" in one body, to be analysed for
+  /// itself: a clone that, at every depth, is a node of its own.
+  SPP_EXP_FUN template <typename T>
+  auto AstDuplicate(T const &ast) -> Unique<T> {
+    const auto _duplicate = DuplicateGuard();
+    return AstClone(&ast);
   }
 
   SPP_EXP_FUN template <typename T>
@@ -111,17 +131,6 @@ namespace spp::asts {
     return cloned_asts;
   }
 
-  SPP_EXP_FUN template <typename T>
-  SPP_ATTR_ALWAYS_INLINE
-  inline auto AstCloneVecShared(Vec<Shared<T>> const &asts) -> Vec<Shared<T>> {
-    Vec<Shared<T>> cloned_asts;
-    cloned_asts.reserve(asts.size());
-    for (auto const &x : asts) {
-      cloned_asts.emplace_back(x);
-    }
-    return cloned_asts;
-  }
-
   SPP_EXP_FUN auto AstNameOrNull(Ast &ast) -> Shared<TypeAst>;
 
   SPP_EXP_FUN auto AstName(Ast &ast) -> Shared<TypeAst>;
@@ -129,8 +138,12 @@ namespace spp::asts {
   SPP_EXP_FUN auto AstBody(Opt<Ast&> ast) -> Vec<Ast*>;
 
   /// The members a module, "sup" or "sup ext" body owns, to add to
-  /// or take from (stage 1 turns a function into a mock "sup").
+  /// or take from (pre-processing turns a function into a mock "sup").
   SPP_EXP_FUN auto AstMembers(Ast &ast) -> Vec<Unique<Ast>>&;
+
+  /// The annotations a declaration carries, null if it is none
+  /// that can. A "use" moves its own to what it is converted to.
+  SPP_EXP_FUN auto AstAnnotations(Ast &ast) -> Vec<Unique<AnnotationAst>>*;
 
   /// Check if an expression is a postfix expression whose operator is a runtime
   /// member access. For example, "a.b" is.
@@ -152,10 +165,6 @@ namespace spp::asts {
   /// function call. For example, "a()" is.
   SPP_EXP_FUN auto IsFuncCall(Ast const &ast) -> bool;
 
-  /// Check if an expression is a postfix expression whose operator is a not
-  /// expression. For example, "a.not" is.
-  SPP_EXP_FUN auto IsNotExpression(Ast const &ast) -> bool;
-
   /**
    * Bind an expression to a fresh local. @code let $uid = <expr>@endcode is appended to the prelude, and the expression
    * is replaced where it was by the local's name, so whatever held it now reads the local instead.
@@ -174,5 +183,11 @@ namespace spp::asts {
   /// "mut" token placed at the name.
   SPP_EXP_FUN auto MakeLet(
     Shared<IdentifierAst> name, Unique<ExpressionAst> &&value, bool is_mut = false)
+    -> Unique<LetStatementInitializedAst>;
+
+  /// "let <var> = <value>", for a variable made already: a pattern, or
+  /// a name with a "mut" of its own.
+  SPP_EXP_FUN auto MakeLet(
+    Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value)
     -> Unique<LetStatementInitializedAst>;
 }

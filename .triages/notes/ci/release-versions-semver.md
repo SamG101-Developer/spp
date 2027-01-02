@@ -1,7 +1,7 @@
 ---
 name: release-versions-semver
 description: "VERSION is SemVer 2.0.0 without build metadata or a v; python-semver (CI scripts) and Neargye/semver (spp self update) check and order it; pre-releases are GitHub pre-releases, taken by --pre-release or --version"
-updated: 2026-12-13
+updated: 2026-12-26
 ---
 
 `VERSION` holds a SemVer 2.0.0 version with no build metadata (`+...`) and no `v`: `1.0.0`, `1.0.0-rc.1`. The release
@@ -25,6 +25,6 @@ exclude each other). `tests/codegen/check-self.sh`'s mock server models both, `r
 precedence: two tags could name one version.
 
 **How to apply:** never compare versions with `sort -V`, string order or a regex; use `version.sh`'s helpers or the
-`semver` module. A pre-release changelog entry is `changelog/<v>.md` like any other. The `semver` pin is Sam's fork
-until Neargye/semver#65 merges (upstream-watch U30), because of GCC 17's PR 127395 ICE
+`semver` module. A pre-release changelog entry is `changelog/<v>.md` like any other. The `semver` pin is
+upstream at `ec739f95` or later: older commits ICE GCC 17 trunk builds that predate the PR 127395 fix
 (\[[gcc17-braced-scalar-constexpr-ice]\]).

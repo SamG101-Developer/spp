@@ -800,3 +800,388 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     build[A]()
   }
 )");
+
+// An abstract method named statically on a concrete type has no body to run: it compiled and ran the empty body
+// (open-bugs #69). Through a receiver, "Self" or a generic parameter it is the override each class gives.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_static_call_of_an_abstract_method,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret A::f(&b)
+  }
+)");
+
+// As a value named on a concrete type, an abstract method is the abstract method itself too: nothing resolves it again
+// per receiver, so the call through the value ran the empty body.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_abstract_method_as_a_value,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun test_fn() -> S32 {
+    let b = B()
+    let g = A::f
+    ret g(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_abstract_method_called_through_parentheses,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun test_fn() -> S32 {
+    let b = B()
+    ret (A::f)(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_abstract_method_passed_as_a_function_argument,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  fun call[T](f: FunRef[(&T,), S32], a: &T) -> S32 { ret f(a) }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 { ret call(A::f, self) }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+// "Self" is replaced by the class it names before the access is analysed, so both checks read it as "A" in "A"'s own
+// blocks, and raised E49 for an override's route ("Self::f(self)" in a default method).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_static_call_of_an_abstract_method_through_self, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 { ret Self::f(self) }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_abstract_method_as_a_value_through_self, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 {
+      let h = Self::f
+      ret h(self)
+    }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_abstract_method_as_a_value_through_a_generic, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun k[T: A](t: &T) -> S32 {
+    let h = T::f
+    ret h(t)
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret k(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_static_call_of_an_abstract_method_through_a_generic, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun k[T: A](t: &T) -> S32 { ret T::f(t) }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret k(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_override_of_an_abstract_method_as_a_value, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun test_fn() -> S32 {
+    let b = B()
+    let g = B::f
+    ret g(&b)
+  }
+)");
+
+// Todo (red): "A::f" as a value is rejected (E49) when any overload of "f" is abstract, not only when the one picked
+//  is: here the expected type picks the overload with a body. See "PostfixExpressionOperatorStaticMemberAccessAst::
+//  _AnalyseTypeMember".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  DISABLED_test_valid_concrete_overload_of_an_abstract_method_as_a_value, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    !virtual_method
+    fun f(&self, a: S32) -> S32 { ret 1 }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+    fun f(&self, a: S32) -> S32 { ret 6 }
+  }
+
+  fun test_fn() -> Void {
+    let g: FunRef[(&A, S32), S32] = A::f
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_default_method_calls_abstract_method_through_self, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 { ret self.f() }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_override_called_statically_on_the_derived_type, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret B::f(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_abstract_method_called_through_a_generic_receiver, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun call[T: A](t: &T) -> S32 {
+    ret t.f()
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret call(&b)
+  }
+)");
+
+// A fold through a concrete type checks each folded call's overload, as the
+// call without ".." does: the abstract overload is not the one picked.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_static_fold_call_picking_a_concrete_overload, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    !virtual_method
+    fun f(&self, a: S32) -> S32 { ret a }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun t(..xs: S32) -> Void {
+    let b = B()
+    let r = A::f(&b, xs)..
+  }
+
+  fun test_fn() -> Void { t(1_s32, 2_s32) }
+)");
+
+// Each folded call still rejects the abstract overload when it picks it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_static_fold_call_picking_an_abstract_overload,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self, a: S32) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self, a: S32) -> S32 { ret a }
+  }
+
+  fun t(..xs: S32) -> Void {
+    let b = B()
+    let r = A::f(&b, xs)..
+  }
+
+  fun test_fn() -> Void { t(1_s32, 2_s32) }
+)");

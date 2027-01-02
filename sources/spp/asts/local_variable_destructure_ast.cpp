@@ -7,17 +7,18 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.type_predicates;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_case;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_variant;
+import spp.lex.tokens;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -29,28 +30,21 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LocalVariableDestructureAst::LocalVariableDestructureAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Elems(std::move(elems)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::LocalVariableDestructureAst::~LocalVariableDestructureAst() = default;
 
-auto spp::asts::LocalVariableDestructureAst::_CloneInto(
-  LocalVariableDestructureAst &clone) const -> void {
-  clone._NewAsts = AstCloneVec(_NewAsts);
-  clone._TmpName = AstCloneShared(_TmpName);
-  clone._FromCasePattern = _FromCasePattern;
-}
-
 auto spp::asts::LocalVariableDestructureAst::_PatternString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
@@ -58,53 +52,55 @@ auto spp::asts::LocalVariableDestructureAst::BindsByMove() const -> bool {
   return genex::any_of(Elems, [](auto const &elem) { return elem->BindsByMove(); });
 }
 
-auto spp::asts::LocalVariableDestructureAst::Stage8_CheckMemory(
+auto spp::asts::LocalVariableDestructureAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  destructure_utils::DestructureStage8(
-    *this, _NewAsts, _TmpName, FromPtr(_CondLet.get()), _FromCasePattern, sm, meta);
+  destructure_utils::CheckDestructureMemory(*this, sm, meta);
 }
 
-auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
+auto spp::asts::LocalVariableDestructureAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void {
   // Generate the value into the hidden temporary once, before
   // anything indexes it.
   IMPORT_UTILS;
-  if (_TmpName != nullptr) {
-    codegen::EmitDestructureTemp(_TmpName, init.Precomputed, FromPtr(init.Value), sm, meta, ctx);
+  auto const &expanded = meta.Facts->Destructures.Of(*this);
+  if (expanded.Temp != nullptr) {
+    codegen::EmitDestructureTemp(expanded.Temp, init.Precomputed, FromPtr(init.Value), sm, meta, ctx);
   }
 
-  // A narrowing "let" from an object pattern. _FlowSymbol replaced
-  // _CondSymbol in the symbol table (same scope, same string key),
-  // so the single identifier's Stage 11 inside _CondLet already sets
-  // _FlowSymbol's storage.
-  if (_CondLet != nullptr) {
-    _CondLet->Stage11_CodeGen(sm, meta, ctx);
+  // A narrowing "let" from an object pattern. The narrowed symbol
+  // replaced the subject's in the symbol table (same scope, same
+  // string key), so the single identifier's code generation inside it
+  // already sets its storage.
+  if (expanded.Narrowing != nullptr) {
+    expanded.Narrowing->CodeGen(sm, meta, ctx);
 
     // Narrowing the type is not enough on its own when the value is a variant: its members live behind the
     // discriminant, so a member read against the variant's own address lands on the discriminant rather than on the
     // field. The flow symbol is pointed at the payload as a case pattern's is ("codegen::NarrowFlowSymbol").
-    if (_FlowSymbol != nullptr and _CondSymbol != nullptr and _CondSymbol->LlvmInfo->Alloca != nullptr
+    auto const &flow = meta.Facts->Narrowed.Of(*this);
+    if (flow.Subject->LlvmInfo->Alloca != nullptr
       and type_predicates::IsTypeVariant(
-        TypeRef::ForKindCheck(*_CondSymbol->Type->WithoutConvention(), *sm.CurrentScope), *sm.CurrentScope)) {
-      codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, _FlowSymbol->Type, *sm.CurrentScope, "destructure", ctx);
+        TypeRef::ForKindCheck(*flow.Subject->Type->WithoutConvention(), *sm.CurrentScope), *sm.CurrentScope)) {
+      codegen::NarrowFlowSymbol(*flow.Narrowed, *flow.Subject, *sm.CurrentScope, "destructure", ctx);
     }
   }
 
   // Generate the "let" statements for each element.
-  for (auto const &ast : _NewAsts) { ast->Stage11_CodeGen(sm, meta, ctx); }
+  for (auto const &let : expanded.Lets) { let->CodeGen(sm, meta, ctx); }
 }
 
-auto spp::asts::LocalVariableDestructureAst::EvaluateCompTime(
+auto spp::asts::LocalVariableDestructureAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  destructure_utils::DestructureEvaluateCompTime(_NewAsts, _TmpName, FromPtr(_CondLet.get()), sm, meta);
+  destructure_utils::QueryDestructureCompTime(*this, sm, meta);
 }
 
-auto spp::asts::LocalVariableDestructureAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
-  // Walk the nested bindings for variable names.
-  IMPORT_UTILS;
-  return destructure_utils::GetNestedBindingIdentifiers(Elems);
+auto spp::asts::LocalVariableDestructureAst::BoundNames() const -> Vec<IdentifierAst const*> {
+  return Elems
+    | genex::views::transform(&LocalVariableAst::BoundNames)
+    | genex::views::join
+    | genex::to<Vec>();
 }
 
 auto spp::asts::LocalVariableDestructureAst::ExtractName() const -> Shared<IdentifierAst> {

@@ -189,21 +189,22 @@ auto spp::analyse::utils::member_lookup::RaiseMissingIdentifierAndClosestOptions
 
 auto spp::analyse::utils::member_lookup::FindTypeSymbolOrError(
   Scope const &scope,
-  TypeAst const &type)
+  TypeAst const &type,
+  const bool exclusive)
   -> TypeSymbol* {
-  const auto sym = scope.FindTypeSymbol(type);
+  const auto sym = scope.FindTypeSymbol(type, exclusive);
   if (sym == nullptr) {
-    RaiseMissingTypeIdentifierAndClosestOptions(*type.LastTypePart(), scope.GetAllTypeSymbols());
+    RaiseMissingTypeIdentifierAndClosestOptions(*type.LastTypePart(), scope.GetAllTypeSymbols(exclusive, exclusive));
   }
   return sym;
 }
 
 auto spp::analyse::utils::member_lookup::FindNsSymbolOrError(
   Scope const &scope,
-  IdentifierAst const &ns)
+  IdentifierAst const &ns, const bool exclusive)
   -> NamespaceSymbol* {
-  auto *const sym = scope.FindNsSymbol(ns);
-  if (sym == nullptr) { RaiseMissingIdentifierAndClosestOptions(ns, {}, scope.GetAllNsSymbols()); }
+  auto *const sym = scope.FindNsSymbol(ns, exclusive);
+  if (sym == nullptr) { RaiseMissingIdentifierAndClosestOptions(ns, {}, scope.GetAllNsSymbols(exclusive)); }
   return sym;
 }
 
@@ -227,15 +228,25 @@ auto spp::analyse::utils::member_lookup::MembersReachableBy(
   return out;
 }
 
-auto spp::analyse::utils::member_lookup::MemberOf(
-  Scope &type_scope, IdentifierAst const &name,
-  const MemberAccessForm form) -> VariableSymbol* {
+auto spp::analyse::utils::member_lookup::MemberOfType(
+  TypeSymbol &owner, IdentifierAst const &name,
+  const MemberAccessForm form) -> ResolvedMember {
   // The cheap lookup first, which answers most accesses; only a declaration of the other form there means walking the
   // super scopes for one this form reaches.
-  const auto found = type_scope.FindVarSymbol(name, true);
-  if (found == nullptr or MemberReachableBy(*found, form)) { return found; }
+  auto &type_scope = *owner.LinkedScope;
+  auto out = ResolvedMember{.Owner = &owner, .Member = type_scope.FindVarSymbol(name, true), .Where = &type_scope};
+  if (out.Member == nullptr or MemberReachableBy(*out.Member, form)) { return out; }
   const auto closest = ClosestMembers(type_scope, name, form);
-  return closest.empty() ? found : closest[0].Symbol;
+  if (not closest.empty()) { out.Member = closest[0].Symbol; }
+  return out;
+}
+
+auto spp::analyse::utils::member_lookup::MemberOfNs(
+  Scope const &ns_scope, IdentifierAst const &name) -> ResolvedMember {
+  auto *const declared = ns_scope.FindVarSymbol(name, true);
+  if (declared == nullptr or not declared->IsImport()) { return {.Member = declared, .Where = &ns_scope}; }
+  auto *const target = declared->UseTarget();
+  return {.Member = target, .Where = target->ScopeDefinedIn};
 }
 
 auto spp::analyse::utils::member_lookup::ClosestMembers(

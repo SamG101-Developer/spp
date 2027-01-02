@@ -255,7 +255,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-// An error on a literal underlines all of it, its sign and its suffix included ("FloatLiteralAst::TokSuffix").
+// An error on a literal underlines all of it, its sign and its suffix included ("FloatLiteralAst::End").
 SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
   FloatLiteralAst,
   test_invalid_out_of_bounds_underlines_the_sign_and_suffix,

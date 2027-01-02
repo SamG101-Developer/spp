@@ -5,7 +5,6 @@ module spp.codegen.llvm_case;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.pattern_solver;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -28,7 +27,6 @@ use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
 use_alias(spp::analyse::utils::pattern_solver, PathStep);
 use_alias(spp::analyse::utils::pattern_solver, PatternCheck);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, MetaGuard);
 
 namespace spp::codegen {
   /// The address of the value at "path" in the subject at
@@ -46,10 +44,8 @@ auto spp::codegen::AddressAt(
   auto ptr = subject_ptr;
   for (auto const &step : path) {
     SPP_ASSERT(step.Of.Symbol != nullptr);
-    const auto llvm_of_ty = codegen::GetLlvmTypeOf(
-      step.Of.WithoutConvention(), ctx);
     if (step.K == PathStep::Kind::Payload) {
-      ptr = codegen::GetVariantPayloadPtr(ptr, llvm_of_ty, "case.pattern.payload", ctx);
+      ptr = codegen::GetVariantPayloadPtr(ptr, codegen::LayoutOf(step.Of, ctx).LlvmType, "case.pattern.payload", ctx);
       continue;
     }
 
@@ -58,7 +54,7 @@ auto spp::codegen::AddressAt(
     const auto by_position = std::isdigit(static_cast<unsigned char>(step.Name->Val[0])) != 0;
     const auto index = by_position ? step.Index : analyse::utils::type_members::GetFieldIndexInType(*step.Of.Symbol, *step.Name);
     ptr = codegen::EmitPartPtr(
-      llvm_of_ty, *step.Of.Symbol->LlvmInfo, ptr, index, analyse::utils::type_predicates::IsTypeArray(step.Of, scope),
+      step.Of, ptr, index, analyse::utils::type_predicates::IsTypeArray(step.Of, scope),
       "case.pattern.part_ptr", ctx);
     if (step.Through) {
       ptr = ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), ptr, "case.pattern.through");
@@ -118,7 +114,7 @@ auto spp::codegen::EmitPatternChecks(
     // "eq" call is generated.
     const auto slot = LlvmEntrySpill(at, "case.pattern.value", ctx);
     check.Value->LlvmInfo->Alloca = slot;
-    return check.Call->Stage11_CodeGen(sm, meta, ctx);
+    return check.Call->CodeGen(sm, meta, ctx);
   };
 
   // Every check but the last branches on to the next, or to "done"
@@ -145,25 +141,23 @@ auto spp::codegen::EmitPatternChecks(
 }
 
 auto spp::codegen::EmitDestructureTemp(
-  Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, Opt<asts::ExpressionAst&> value,
+  Shared<analyse::scopes::VariableSymbol> const &temp, llvm::Value *llvm_subject, Opt<asts::ExpressionAst&> value,
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
   // Give the temporary its own stack slot.
-  const auto sym = &analyse::utils::destructure_utils::DeclareDestructureTemp(*tmp_name, sm);
+  sm.CurrentScope->DeclareLetBinding(temp);
 
   const auto llvm_type = GetLlvmTypeOf(
-    sym->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx);
+    temp->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
   const auto alloca = LlvmEntryAlloca(
     llvm_type, "destructure.alloca", ctx);
-  sym->LlvmInfo->Alloca = alloca;
+  temp->LlvmInfo->Alloca = alloca;
 
   // Generate the value exactly once, into the temporary. The
   // expanded "let" statements then index the temporary.
-  const auto _meta_guard = MetaGuard(meta);
-  meta.AssignmentTarget = tmp_name;
   const auto llvm_val = llvm_subject != nullptr
     ? llvm_subject
-    : value->Stage11_CodeGen(sm, meta, ctx);
+    : value->CodeGen(sm, meta, ctx);
   ctx.Builder.CreateStore(llvm_val, alloca);
 }

@@ -1,7 +1,7 @@
 ---
 name: instance-made-under-unresolved-id
-description: "An instance made under an unresolved id can never be found (FindTypeSymbolById); with a blanket sup that recursed to E109. MakeFromId makes constant owners and re-keys first"
-updated: 2026-12-08
+description: "An instance made under an unresolved id can never be found (FindTypeSymbolById); with a blanket sup that recursed to E109. Reading a constant through an instance makes that instance first (FindCompMemberId)"
+updated: 2026-12-28
 ---
 
 `Scope::FindTypeSymbolById` answers nothing for an id with `HasUnresolved`. An id is unresolved while one of its comp
@@ -13,9 +13,11 @@ instance binds `T` to it, which asks for it again, and the cycle `FindOrMakeClsI
 UnifyTypeIds -> BindType -> TypeRef::FindOrMake -> MakeFromId` ran to the class depth limit (E109). Found 2026-12-08
 when SPP-STL #152 landed: four gtests reading a sup constant in a type argument failed on every CI lane.
 
-Fixed in `MakeFromId`: for an unresolved id, `MakeConstantOwners` first makes each instance a comp argument's
-constant is read through, then the name is keyed again (`Scope::TypeIdOf`) and the instance made or found under the
-resolved identity. Test: `test_valid_sup_constant_read_in_a_type_argument_beside_a_blanket_sup`.
+Fixed where the constant is read: `comp_generics::FindCompMemberId` finds or makes the owner (`TypeRef::FindOrMake`), so an
+id is unresolved only before values can be read, or while the constant is being read. Until M.7 (2026-12-28) two patches
+hid it instead: `MakeFromId` made the owners and keyed again, and a type name with such an argument was resolved a second
+time (`TypeIdentifierAst::_Provisional`). Tests: `test_valid_sup_constant_read_in_a_type_argument_beside_a_blanket_sup`,
+`test_invalid_sup_constant_read_in_its_declaring_block`.
 
 **Why:** an identity is how an instance is found again; one made under an identity nothing resolves is a fresh
 instance per request, and anything that re-requests while making it (sup attachment) loops.

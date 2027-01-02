@@ -8,9 +8,11 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
@@ -19,7 +21,7 @@ import spp.asts.ast;
 import spp.asts.expression_ast;
 import spp.asts.loop_conditional_expression_ast;
 import spp.asts.loop_expression_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -34,15 +36,16 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LoopControlFlowStatementAst::LoopControlFlowStatementAst(
-  decltype(TokSeqExit) &&tok_seq_exit,
-  decltype(TokSkip) &&tok_skip,
+  const ExitRun exits,
+  const lex::Token tok_skip,
   decltype(Expr) &&expr) :
-  TokSeqExit(std::move(tok_seq_exit)),
-  TokSkip(std::move(tok_skip)),
+  Exits(exits),
+  TokSkip(tok_skip),
   Expr(std::move(expr)) {
 }
 
@@ -50,41 +53,38 @@ spp::asts::LoopControlFlowStatementAst::~LoopControlFlowStatementAst() = default
 
 auto spp::asts::LoopControlFlowStatementAst::PosStart() const -> std::size_t {
   // Use the first "exit" or "skip".
-  return TokSeqExit.empty() ? TokSkip->PosStart() : TokSeqExit.front()->PosStart();
+  return Exits.Count == 0 ? TokSkip.PosStart() : Exits.First.PosStart();
 }
 
 auto spp::asts::LoopControlFlowStatementAst::PosEnd() const -> std::size_t {
   // Use expression or "skip" or last "exit".
-  return Expr ? Expr->PosEnd() : TokSkip ? TokSkip->PosEnd() : TokSeqExit.back()->PosEnd();
+  return Expr ? Expr->PosEnd() : TokSkip ? TokSkip.PosEnd() : Exits.Last.PosEnd();
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto p = MakeUnique<LoopControlFlowStatementAst>(
-    AstCloneVec(TokSeqExit),
-    AstClone(TokSkip),
+    Exits,
+    TokSkip,
     AstClone(Expr));
-  p->_ExprIsNever = _ExprIsNever;
-  p->_OwnedAtExit = _OwnedAtExit;
-  p->_Drops = _Drops;
   return p;
 }
 
 auto spp::asts::LoopControlFlowStatementAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_EXTEND(TokSeqExit, " ");
+  for (auto i = 0uz; i < Exits.Count; ++i) { SPP_STRING_APPEND_RAW(i == 0 ? "exit" : " exit"); }
   SPP_STRING_APPEND_RAW(" ");
-  SPP_STRING_APPEND(TokSkip);
+  SPP_STRING_APPEND_RAW(TokSkip.Text());
   SPP_STRING_APPEND_RAW(" ");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }
 
 auto spp::asts::LoopControlFlowStatementAst::_Jumps() const -> std::size_t {
-  return TokSeqExit.size() + (TokSkip != nullptr ? 1 : 0);
+  return Exits.Count + (TokSkip != nullptr ? 1 : 0);
 }
 
-auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::LoopControlFlowStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using generate::common_types_precompiled::VoidAt;
@@ -100,7 +100,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
   RaiseIf<SppLoopTooManyControlFlowStatementsError>(
     num_controls > loops.size(),
     ERR_ARGS(
-      not loops.empty() ? static_cast<Ast const&>(*loops.back().first->TokLoop) : *this,
+      not loops.empty() ? Site(loops.back().first->TokLoop) : Site(*this),
       *this, num_controls, loops.size()));
 
   // Save and compare the loop's "exiting" type against
@@ -110,11 +110,10 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
 
     // Analyse the expression if it is present.
     if (Expr != nullptr) {
-      Expr->Stage7_AnalyseSemantics(sm, meta);
+      Expr->Analyse(sm, meta);
       common_errors::RequirePrimary(*Expr, sm);
 
       expr_type = Expr->InferType(sm, meta);
-      _ExprIsNever = expr_type->IsNeverType();
     }
 
     // The value goes to the loop it exits, whose "exit"s and "else"
@@ -126,10 +125,11 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
+auto spp::asts::LoopControlFlowStatementAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  auto &loops = memory_state::FlowOf(*sm.CurrentScope)->Loops;
+  auto &flow = *memory_state::FlowOf(*sm.CurrentScope);
+  auto &loops = flow.Loops;
 
   // What memory looks like on the edge to the "n"th loop out (1 is
   // the innermost): the state here, with what the scopes inside
@@ -137,9 +137,23 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // would; the loop's own scope outlives the edge. The walk carries
   // on past this statement, so its loans (all a release touches)
   // are put back.
-  const auto state_leaving_to = [&](const std::size_t n) {
+  const auto n = _Jumps();
+  auto const *const loop_value = n <= loops.size() ? loops[loops.size() - n].Value : nullptr;
+  const auto _meta_guard = MetaGuard(meta);
+  const auto held = memory_state::HeldValue::Inside(*sm.CurrentScope, loop_value, *this);
+  const auto state_leaving_to = [&](memory_state::LoopFrame const &target) {
     auto &loans = memory_state::LoansOf(*sm.CurrentScope);
     auto saved_loans = loans;
+
+    // The loop's value takes this one; no other being worked out inside the
+    // loop is finished on this path, and no call is made.
+    if (loop_value != nullptr and loop_value->Holder != nullptr) { held.PassTo(*loop_value->Holder); }
+    for (auto const *const value : flow.Values | genex::views::drop(target.FirstValue)) {
+      if (value->Holder != nullptr) { loan_utils::ReleaseLoans(loans, *value->Holder); }
+    }
+    for (auto const *const call : flow.Calls | genex::views::drop(target.FirstCall)) {
+      loan_utils::ReleaseCallLoans(loans, *call);
+    }
     auto loops_seen = 0uz;
     for (auto scope = sm.CurrentScope; scope != nullptr; scope = scope->Parent) {
       const auto is_loop = AstAs<LoopConditionalExpressionAst>(scope->AstNode) != nullptr;
@@ -155,15 +169,15 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // Expression is being moved into outer context, so strict
   // memory checks.
   if (Expr != nullptr) {
-    Expr->Stage8_CheckMemory(sm, meta);
+    meta.Value = loop_value != nullptr ? &held : nullptr;
+    Expr->CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
-      *Expr, *TokSeqExit.back(), sm, meta);
+      *Expr, Exits.Last, sm, meta);
+    mem_utils::PassLoans(*Expr, sm, meta);
   }
 
   // Where the jump is: its "skip", or its last "exit".
-  auto const *const at = TokSkip != nullptr
-    ? static_cast<Ast const*>(TokSkip.get())
-    : static_cast<Ast const*>(TokSeqExit.back().get());
+  const auto at = TokSkip != nullptr ? Site(TokSkip) : Site(Exits.Last);
 
   // A "skip" starts another iteration of the loop it continues
   // (the innermost, or with "exit"s before it, the one after the
@@ -171,20 +185,21 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // the body's end is. An "exit" is a path out of the loop it
   // targets ("exit exit" the loop two back): its state, after its
   // value is checked, is what that loop leaves behind on it.
-  if (const auto n = _Jumps(); n <= loops.size()) {
+  if (n <= loops.size()) {
     auto &target = loops[loops.size() - n];
-    (TokSkip != nullptr ? target.Skips : target.Exits).push_back({this, at, state_leaving_to(n)});
+    (TokSkip != nullptr ? target.Skips : target.Exits).push_back({this, at, state_leaving_to(target)});
   }
 
   // Like a "ret", this leaves several scopes at once, so their
   // closing braces are never reached on this path and their own
   // checks never see it.
-  _Drops.AfterJump = {};
-  _OwnedAtExit = drop_utils::OwnedUpToLoop(
-    *at, TokSeqExit.size(), TokSkip != nullptr, sm, meta, _Drops.AfterJump);
+  auto drops = body_facts::JumpDrops();
+  drops.Owned = drop_utils::OwnedUpToLoop(
+    at, Exits.Count, TokSkip != nullptr, sm, meta, drops.AfterJump);
+  meta.Facts->Jumps.Set(*this, std::move(drops));
 }
 
-auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
+auto spp::asts::LoopControlFlowStatementAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // The loop stack is ordered outermost-first, so the innermost
   // enclosing loop is the back element.
@@ -193,7 +208,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // Generate the attached expression (if present) before the
   // branch, so the value is available to the phi node.
   const auto llvm_val = Expr != nullptr
-    ? Expr->Stage11_CodeGen(sm, meta, ctx)
+    ? Expr->CodeGen(sm, meta, ctx)
     : nullptr;
 
   // The target is the Nth innermost loop, N being the number of
@@ -206,8 +221,9 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // The value goes into the loop's phi, so it is coerced into the
   // loop's type as any slot is ("exit Some(val=1)" into an
   // "Opt[S32]" loop).
+  const auto expr_ref = Expr != nullptr and not has_skip ? Expr->InferTypeRef(sm, meta) : TypeRef();
   const auto coerced_val = Expr != nullptr and target.Type != nullptr and not has_skip
-    ? codegen::CoerceToSlot(llvm_val, *target.Type, Expr->InferTypeRef(sm, meta), sm, "loop.exit.coerce", ctx)
+    ? codegen::CoerceToSlot(llvm_val, *target.Type, expr_ref, sm, "loop.exit.coerce", ctx)
     : llvm_val;
 
   // The jump skips every scope end inside the loop, so what
@@ -215,11 +231,12 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // loop's own scope, and an "exit" leaves it too. This happens
   // before the phi edge is recorded, so the incoming block is
   // whatever it left the builder inserting into.
+  auto const &drops = meta.Facts->Jumps.Of(*this);
   codegen::EmitTemporaryDrops(target.TemporaryDepth, sm, meta, ctx);
   codegen::EmitScopeExit(
-      has_skip ? *target.LoopScope : *target.LoopScope->Parent, sm, meta, ctx, _OwnedAtExit);
+      has_skip ? *target.LoopScope : *target.LoopScope->Parent, sm, meta, ctx, drops.Owned);
 
-  codegen::EmitOuterDrops(_Drops.AfterJump, *this, sm, meta, ctx);
+  codegen::EmitOuterDrops(drops.AfterJump, *this, sm, meta, ctx);
 
   // A "skip" starts the next iteration at the condition check.
   // It never has a value, so no phi node is involved.
@@ -235,7 +252,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
     // an operand of the phi's type; so does an "exit" with no value.
     auto *const phi_type = target.Phi->getType();
     const auto incoming_val = coerced_val == nullptr ? llvm::UndefValue::get(phi_type)
-      : _ExprIsNever ? llvm::PoisonValue::get(phi_type)
+      : expr_ref.IsNever ? llvm::PoisonValue::get(phi_type)
       : coerced_val;
     target.Phi->addIncoming(incoming_val, ctx.Builder.GetInsertBlock());
   }

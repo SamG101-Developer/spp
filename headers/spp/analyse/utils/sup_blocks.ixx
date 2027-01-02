@@ -2,20 +2,23 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.sup_blocks;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
 
-use(spp::analyse::scopes, struct GenericSubst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::utils::on_demand, class DeclPart);
+use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct TypeAst);
 
+use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 /// What the two "sup" blocks ("sup X { .. }", "sup X ext Y { .. }") do alike at each stage, each called with the scope
@@ -78,18 +81,42 @@ namespace spp::analyse::utils::sup_blocks {
   SPP_EXP_FUN auto IsWithin(
     Scope const &a, Scope const &b, scopes::GenericSubst &bindings) -> bool;
 
-  /// Stage 2: a block's generic parameters may not be optional, and each must be named, by identity, in one of
-  /// "naming_types" (the block's type, and an extension's supertype), so it can be inferred from them. With no naming
-  /// types (a "$" mock block, whose parameters are the function's own), only the first is checked.
+  /// Checked in "DeclareNames": a block's generic parameters may not be
+  /// optional, and each must be named, by identity, in one of "naming_types"
+  /// (the block's type, and an extension's supertype), so it can be inferred
+  /// from them. With no naming types (a "$" mock block, whose parameters are
+  /// the function's own), only the first is checked.
   SPP_EXP_FUN auto CheckGnParams(
     GenericParameterGroupAst const &params, Vec<TypeAst const*> const &naming_types,
     ScopeManager const &sm) -> void;
 
-  /// Stage 5: analyse the block's type ("name", abstract allowed: a block is where abstract methods are declared and
-  /// implemented), reject a borrow, qualify it in place, file the block against its base symbol (a module-level block,
-  /// or any "$" mock block when "files_nested_mock"), and re-register "Self" against the qualified name. "block" is
-  /// where an error points. Answers the base symbol.
+  /// Analyse the block's type ("name"), reject a borrow, qualify it in place, and re-register "Self" against the
+  /// qualified name. "block" is where an error points. Answers the base symbol.
   SPP_EXP_FUN auto LoadTarget(
-    Ast const &block, Shared<TypeAst> &name, bool files_nested_mock,
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
+    Ast const &block, Shared<TypeAst> &name, ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
+
+  /// Whether "scope" is a block that adds to the type it is over: one in a module, or a "$" mock's.
+  SPP_EXP_FUN auto IsFiledBlock(Scope const &scope) -> bool;
+
+  /// File every block under the class it is over ("ScopeTree::NormalSupBlocks"), or with those over every type. Only
+  /// its name's head is read, so nothing else needs to be known yet.
+  SPP_EXP_FUN auto FileBlocks(scopes::ScopeTree &tree) -> void;
+
+  /// A block's header ("SupPrototypeExtensionAst::_HeaderPart"), whether it, or that of the block a mock's is in, failed (in an
+  /// editor's compile, which goes on), and asking for it.
+  SPP_EXP_FUN auto HeaderPartOf(
+    Scope const &block) -> on_demand::DeclPart const&;
+  SPP_EXP_FUN auto HasFailed(
+    Scope const &block) -> bool;
+  SPP_EXP_FUN auto QueryHeader(
+    Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// Ask for the header of every block there is, each after the one it is in.
+  SPP_EXP_FUN auto QueryHeaders(
+    ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// Ask for the header of the block a method's "$" mock block ("mock") is in,
+  /// which says what "Self" is.
+  SPP_EXP_FUN auto QueryEnclosingHeader(
+    Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 }

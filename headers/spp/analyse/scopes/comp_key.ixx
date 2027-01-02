@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.type_key;
+import spp.lex.tokens;
 import spp.utils.interner;
 import spp.utils.stats;
 import spp.utils.types;
@@ -38,29 +39,57 @@ namespace spp::analyse::scopes {
     /// A large set of possible types of a comp, which might require certain
     /// behaviour and handling.
     enum class Part : std::uint8_t {
-      Value, Param, Pack, Op, Opaque, Member, Tuple, Array
+      Value, Param, Pack, Op, Opaque, Member, Tuple, Array, Object, Literal
     };
 
     /// The kind is on the node because the node takes part in the tree itself,
     /// rather than holding a vector of nodes.
     Part Kind = Part::Value;
 
-    /// "Value": an [integer/float]'s type suffix; "Op": the operator ("+");
-    /// "Opaque": the spelling
+    /// What a word of an "Opaque" key says ("Words"): a part that is missing; a
+    /// detail of a node (its kind, a token, a count); a name the expression
+    /// declares, or of a member; the full name of what a name means; that the
+    /// next of "Kids" or of "Types" goes here; or the text of a name or a type
+    /// nothing was found for. A "Type" with a detail of 1 is what the part
+    /// before it is held as ("KeyWalk::_MarkHeld").
+    enum class Mark : std::uint8_t {
+      None, Detail, Name, Symbol, Kid, Type, Unresolved
+    };
+
+    /// "Value": an [integer/float]'s type suffix; "Literal": what it decodes to
     Str Text;
+
+    /// "Op": the operator ("TK_ADD"), or "TK_DOT" for an element ("ws.0").
+    spp::lex::SppTokenType Op = spp::lex::SppTokenType::SP_NO_TOK;
+
+    /// "Opaque": how the expression is built, in the order its parts are
+    /// walked ("KeyWalk"), each a "Mark" and its detail.
+    Vec<std::uint64_t> Words;
 
     /// "Param": the comp parameter's "ParamId"
     std::uint64_t ParamId = 0;
 
-    /// "Pack", "Tuple", "Array": the elements; "Op": the two operands. Each is interned
+    /// "Pack", "Tuple", "Array": the elements; "Op": the two operands; "Opaque": each
+    /// comp parameter and literal in it, in order; "Object": each attribute's
+    /// value, in the order the class declares them. Each is interned
     /// with "InternCompKey", as a type key's nested types are, so a node's
     /// equality and hash read one pointer per part rather than walking the
     /// parts.
     Vec<CompKey const*> Kids;
 
     /// "Member": the type the constant is named through, as its "TypeId"'s
-    /// word.
+    /// word; "Object": the type it is of.
     std::uint64_t Type = 0;
+
+    /// "Opaque": each type in it, in order, as its "TypeId"'s word.
+    Vec<std::uint64_t> Types;
+
+    /// "Opaque": whether it was keyed before it could be read: a call
+    /// naming nothing open, which is what it evaluates to
+    /// ("comp_generics::EvaluateKeyed"), or an object, which is its
+    /// attributes ("comp_generics::AnalyseKeyed"). "Member": a constant
+    /// with no value yet ("comp_generics::MemberCompId").
+    bool IsUnread = false;
 
     /// "Member": the constant's name, by its interned id.
     spp::utils::InternedId Name = spp::utils::InternedId::Empty;
@@ -78,6 +107,9 @@ namespace spp::analyse::scopes {
     TypeIdParams Named;
     bool HasSelf = false;
 
+    /// Derived too: whether this node or any below it that runs "IsUnread".
+    bool HasUnread = false;
+
     /// Create a comp key part for an integer literal, using its big int
     /// internal value, and type suffix.
     static auto OfInt(llvm::APInt const &value, const StrView suffix) -> CompKey {
@@ -94,21 +126,36 @@ namespace spp::analyse::scopes {
       return {.Kind = Part::Value, .Val = value};
     }
 
-    /// A comp parameter, by its "ParamId", and a constant named through a type,
-    /// the type by its "TypeId"'s word ("Box[S32]::N").
+    /// A comp parameter, by its "ParamId".
     static auto OfParam(const std::uint64_t param_id) -> CompKey {
       return {.Kind = Part::Param, .ParamId = param_id};
     }
 
-    /// A comp parameter, by its interned owning type, and the name that is
-    /// being accessed.
-    static auto OfMember(const std::uint64_t type, const spp::utils::InternedId name) -> CompKey {
-      return {.Kind = Part::Member, .Type = type, .Name = name};
+    /// A constant named through a type ("Box[S32]::N"): the type by its
+    /// "TypeId"'s word, and the constant's name.
+    static auto OfMember(
+      const std::uint64_t type, const spp::utils::InternedId name, const bool is_unread = false) -> CompKey {
+      return {.Kind = Part::Member, .Type = type, .IsUnread = is_unread, .Name = name};
     }
 
-    /// The fallback "opaque" version for all non-specialized asts.
-    static auto OfOpaque(const StrView spelling) -> CompKey {
-      return {.Kind = Part::Opaque, .Text = Str(spelling)};
+    /// A literal that "Val" cannot hold (a char, a string): a value all the
+    /// same, by what it decodes to, which names nothing.
+    static auto OfLiteral(Str decoded) -> CompKey {
+      return {.Kind = Part::Literal, .Text = std::move(decoded)};
+    }
+
+    /// The fallback for an expression with no part of its own, to be filled in ("KeyWalk").
+    static auto OfOpaque() -> CompKey {
+      return {.Kind = Part::Opaque};
+    }
+
+    /// A word of an "Opaque" key, and what it says.
+    static auto WordOf(const Mark mark, const std::uint64_t detail) -> std::uint64_t {
+      return static_cast<std::uint64_t>(mark) << 56 | detail;
+    }
+
+    static auto MarkOf(const std::uint64_t word) -> Mark {
+      return static_cast<Mark>(word >> 56);
     }
 
     /// A comp pack's list of interned elements.
@@ -127,10 +174,20 @@ namespace spp::analyse::scopes {
       return {.Kind = Part::Array, .Kids = std::move(elems)};
     }
 
+    /// An object: its type, and the value of every attribute, one left out as its default.
+    static auto OfObject(const std::uint64_t type, Vec<CompKey const*> attrs) -> CompKey {
+      return {.Kind = Part::Object, .Kids = std::move(attrs), .Type = type};
+    }
+
     /// The binary expression where its two operands are stored as kids and the
-    /// operator as the text.
-    static auto OfOp(const StrView op, CompKey const *lhs, CompKey const *rhs) -> CompKey {
-      return {.Kind = Part::Op, .Text = Str(op), .Kids = {lhs, rhs}};
+    /// operator as its token.
+    static auto OfOp(const spp::lex::SppTokenType op, CompKey const *lhs, CompKey const *rhs) -> CompKey {
+      return {.Kind = Part::Op, .Op = op, .Kids = {lhs, rhs}};
+    }
+
+    /// Whether this is an "and" or an "or", whose left says if its right runs.
+    SPP_ATTR_NODISCARD auto IsCondition() const -> bool {
+      return Op == spp::lex::SppTokenType::KW_AND or Op == spp::lex::SppTokenType::KW_OR;
     }
 
     /// The reverse integer creator - extract the integer value from a node.
@@ -161,8 +218,9 @@ namespace spp::analyse::scopes {
     /// hash below only has to spread the nodes, never tell them apart). The
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
-      return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
-        and Type == that.Type and Name == that.Name and Val == that.Val;
+      return Kind == that.Kind and Text == that.Text and Op == that.Op and Words == that.Words
+        and ParamId == that.ParamId and Kids == that.Kids and Type == that.Type and Types == that.Types
+        and IsUnread == that.IsUnread and Name == that.Name and Val == that.Val;
     }
   };
 
@@ -181,8 +239,11 @@ namespace spp::analyse::scopes {
       auto h = static_cast<std::uint64_t>(node.Kind);
       const auto mix = [&h](const std::uint64_t x) { h = (h ^ x) * 0x100000001b3ull; };
       mix(Hash<StrView>()(node.Text));
+      mix(static_cast<std::uint64_t>(node.Op));
+      for (const auto word : node.Words) { mix(word); }
       mix(node.ParamId);
       mix(node.Type);
+      for (const auto type : node.Types) { mix(type); }
       mix(static_cast<std::uint64_t>(node.Name));
       mix(node.Val.index());
       if (const auto value = node.AsInt(); value != nullptr) {
@@ -209,19 +270,19 @@ namespace spp::analyse::scopes {
   /// The one canonical node equal to "node" by hash. Its parts must be interned
   /// already. This says "given this comp key, if an interned one is already
   /// equal, use this interned version". A new node's derived summaries
-  /// ("Named", "HasSelf") are filled from its parts.
+  /// ("Named", "HasSelf", "HasUnread") are filled from its parts.
   SPP_EXP_FUN auto InternCompKey(CompKey &&node) -> CompId;
 
   /// A lightweight comp-time evaluation, where a number of operations are
   /// computable in isolation. Allows for A[1 + 2] to be the same type as A[3]
   /// etc.
   SPP_EXP_FUN auto FoldCompValues(
-    StrView op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
+    spp::lex::SppTokenType op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
 
-  /// The operation "op" on two identities: folded into one value when both are values ("FoldCompValues"), else kept
-  /// as the operation ("CompKey::OfOp").
+  /// The operation "op" on two identities: one value when both are values, folded ("FoldCompValues") or evaluated
+  /// ("comp_generics::EvaluateOperation"), else kept as the operation ("CompKey::OfOp").
   SPP_EXP_FUN auto FoldOrOp(
-    StrView op, CompId lhs, CompId rhs) -> CompKey;
+    spp::lex::SppTokenType op, CompId lhs, CompId rhs) -> CompKey;
 
   /// The parameters an identity names, as the type version: its comp parameters
   /// ("Param" parts) and those of the types it names constants through, by

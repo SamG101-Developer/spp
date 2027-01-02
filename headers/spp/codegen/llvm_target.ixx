@@ -17,6 +17,15 @@ namespace spp::codegen {
   /// check. Normalized for short names too.
   SPP_EXP_FUN auto SelectTarget(char const *triple) -> bool;
 
+  /// Why nothing can be built for the target, whatever backends are linked in:
+  /// a GPU, or pointers narrower than std has a "USize" for. Nullopt where a
+  /// build can be tried. "SelectTarget" refuses the target with it.
+  SPP_EXP_FUN auto UnsupportedTargetReason(llvm::Triple const &triple) -> Opt<StrView>;
+
+  /// Whether CI tests the target, by its folder name, so not its vendor or
+  /// version. "SelectTarget" warns about any other.
+  SPP_EXP_FUN auto IsTargetTested(llvm::Triple const &triple) -> bool;
+
   /// Choose the CPU the program is built for ("[target.floor] cpu"):
   /// "generic", the target's baseline (the default), "native", this
   /// machine's CPU when building for it, or an LLVM CPU name for the

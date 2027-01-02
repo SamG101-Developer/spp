@@ -4,8 +4,8 @@
 # (KCFI). Builds a scratch project that calls closures (with and without
 # captures), a function passed as a value, a generator it loops over, and
 # a virtual coroutine called through "dyn" (its split parts are typed by
-# their edge, not by the slot type they copy from the ramp),
-# and asserts, at dev and rel:
+# their edge, not by the slot type they copy from the ramp), and asserts, at
+# dev and rel:
 #   - the program runs and prints what it computed;
 #   - with "cfi = true" every indirect call in the program's own object is
 #     preceded by the type check, and functions carry a type preamble;

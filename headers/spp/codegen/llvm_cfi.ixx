@@ -48,6 +48,16 @@ namespace spp::codegen {
     TypeRef const &gen_sup, CoroEdge edge,
     LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef>;
 
+  /// Record a "GenOnce" ramp. Its lowering splits off the continuation, which
+  /// keeps this, and "ApplyCfiCoroTypes" types it; every continuation has the
+  /// one type ("void (ptr buffer, i1 unwind)").
+  SPP_EXP_FUN auto StampCfiOnce(llvm::Function &ramp) -> void;
+
+  /// The operand bundle the call to a "GenOnce" continuation carries
+  /// ("StampCfiOnce").
+  SPP_EXP_FUN auto CfiOnceCallBundles(
+    LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef>;
+
   /// Mark "fn" as a closure's capture destructor, the type the call in
   /// "EmitDropClosureEnv" checks it against.
   SPP_EXP_FUN auto StampCfiClosureEnvDrop(llvm::Function &fn) -> void;

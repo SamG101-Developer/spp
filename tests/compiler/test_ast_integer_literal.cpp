@@ -425,7 +425,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 // An error on a literal underlines all of it, its sign and its suffix included: the suffix is kept as written
-// ("IntegerLiteralAst::TokSuffix"), not only as its text.
+// ("IntegerLiteralAst::End"), not only as its text.
 SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
   IntegerLiteralAst,
   test_invalid_out_of_bounds_underlines_the_suffix,

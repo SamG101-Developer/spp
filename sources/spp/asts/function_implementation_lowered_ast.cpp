@@ -17,7 +17,6 @@ import spp.asts.float_literal_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.builtins;
@@ -42,17 +41,6 @@ auto spp::asts::FunctionImplementationLoweredAst::NewEmpty() -> Unique<FunctionI
 }
 
 spp::asts::FunctionImplementationLoweredAst::~FunctionImplementationLoweredAst() = default;
-
-auto spp::asts::FunctionImplementationLoweredAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  auto f = MakeUnique<FunctionImplementationLoweredAst>(
-    AstClone(TokL),
-    AstCloneVec(Members),
-    AstClone(TokR));
-  f->SetBuiltin(*_Builtin);
-  f->SetProtoPtr(*_ProtoPtr);
-  return f;
-}
 
 auto spp::asts::FunctionImplementationLoweredAst::SetProtoPtr(
   FunctionPrototypeAst &proto) -> void {
@@ -95,25 +83,20 @@ auto spp::asts::FunctionImplementationLoweredAst::_ValidateOperands(
     comp_time_intrinsics::IsShiftTooWide(*value, *amount), ERR_ARGS(site, at, value->Type, width));
 }
 
-auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
+auto spp::asts::FunctionImplementationLoweredAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Use the builtin to build the llvm custom lowered code. The
-  // lowering reads the prototype's own scope, so it runs before
-  // the scope walk below moves the cursor off it.
+  // lowering reads the prototype's own scope.
   const auto ret_type = self_type::SubstituteSelf(
-    *_ProtoPtr->ReturnType, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()),
+    *_ProtoPtr->ReturnType.Get(), FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()),
     *sm.CurrentScope, sm, meta);
 
   _Builtin->LlvmImpl(sm, *_ProtoPtr, meta, ctx, codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm.CurrentScope), ctx));
-
-  // Skip scopes to get back to the parent scope (skipping inner
-  // scopes on the lowered function - `!intrinsic` etc).
-  sm.SkipSubtree(*sm.CurrentScope);
   return nullptr;
 }
 
-auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
+auto spp::asts::FunctionImplementationLoweredAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   if (_Builtin->CompTimeImpl == nullptr) {
@@ -133,7 +116,7 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   // over "U8" takes integer literals - the cast to one threw
   // "std::bad_cast". It is read as the integer it stands for.
   for (auto &arg : extracted_args) {
-    if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix != nullptr) {
+    if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix) {
       const auto byte = chr->CppVal() & 0xFFu;
       arg = IntegerLiteralAst::FromApVal(spp::utils::numbers::IntToApInt(byte, "u8"), "u8");
     }

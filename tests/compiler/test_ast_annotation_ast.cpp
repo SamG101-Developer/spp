@@ -491,6 +491,56 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type Marker = Plain
 )");
 
+// Nor to one of a class's attributes.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinZeroType,
+  test_invalid_zero_type_on_attribute,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A {
+    !zero_type
+    a: S32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinVirtualMethod,
+  test_invalid_usage_on_attribute,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A {
+    !virtual_method
+    a: S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinPublic,
+  test_valid_usage_on_attribute, R"(
+  cls A {
+    !public a: S32
+    !package b: S32
+    !protected c: S32
+    !private d: S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinCfg,
+  test_valid_usage_on_attribute, R"(
+  cls A {
+    !cfg(pointer_width="64|32")
+    a: S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinCfg,
+  test_valid_usage_on_use_statement, R"(
+  !cfg(pointer_width="64|32")
+  use std::time::duration::Duration
+
+  fun f(d: Duration) -> Void { }
+)");
+
 // A marker on an alias leaves the aliased class unmarked, so
 // constructing it is fine, and the misplaced marker is reported.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
@@ -654,4 +704,99 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   SppCalledAnnotationAppliedToInvalidAstError, R"(
   !extends[Copy]()
   fun g() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPublic,
+  test_invalid_usage_on_ext_cmp,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    !public cmp n: U32 = 2_u32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPublic,
+  test_invalid_usage_on_ext_type,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    !public type T = U32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPrivate,
+  test_invalid_usage_on_ext_cmp,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    !private cmp n: U32 = 2_u32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPrivate,
+  test_invalid_usage_on_ext_type,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    !private type T = U32
+  }
+)");
+
+// An annotation of one's own named "extends" is not std's, so "P" is not "Copy", by its path or its bare name.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_Custom,
+  test_invalid_own_extends_is_not_the_builtin,
+  SppUninitializedMemoryUseError, R"(
+  !annotation(target=Annotation::class)
+  cmp fun extends[T]() -> Void { }
+
+  !main::extends[std::copy::Copy]()
+  cls P { !public x: U32 }
+
+  fun f() -> Void {
+    let p = P(x=1_u32)
+    let q = p
+    let r = p
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_Custom,
+  test_invalid_own_extends_is_not_the_builtin_bare,
+  SppUninitializedMemoryUseError, R"(
+  !annotation(target=Annotation::class)
+  cmp fun extends[T]() -> Void { }
+
+  !extends[std::copy::Copy]()
+  cls P { !public x: U32 }
+
+  fun f() -> Void {
+    let p = P(x=1_u32)
+    let q = p
+    let r = p
+  }
 )");

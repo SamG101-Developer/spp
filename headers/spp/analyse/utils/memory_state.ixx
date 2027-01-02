@@ -2,97 +2,37 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.memory_state;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.regions;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::memory_state, struct BodyFlow);
+use(spp::analyse::utils::memory_state, struct BuildPart);
 use(spp::analyse::utils::memory_state, struct FlowState);
+use(spp::analyse::utils::memory_state, struct HeldValue);
 use(spp::analyse::utils::memory_state, struct LoopEdge);
 use(spp::analyse::utils::memory_state, struct LoopFrame);
 use(spp::analyse::utils::memory_state, struct MemoryInfo);
 use(spp::analyse::utils::memory_state, struct MemoryState);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
+use(spp::analyse::utils::memory_state, struct ValueBuild);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LoopControlFlowStatementAst);
+use(spp::asts, struct TypeAst);
 
 namespace spp::analyse::utils::memory_state {
-  /// Where paths that met disagreed about one aspect of a symbol, containing
-  /// the path whose state was carried on, and one that differed from it. An
-  /// error about the disagreement names both. Covers issues for "maybe init",
-  /// "maybe moved", etc.
-  SPP_EXP_CLS struct PathsDisagree {
-    Ast *First = nullptr;
-    Ast *Other = nullptr;
-  };
-
   /// A part moved off a symbol on some of the paths that met, and not on
   /// others. Stores the part (as a place), and the path disagreement info.
   SPP_EXP_CLS struct MaybeMovedPart {
     regions::PlaceAt Part;
-    PathsDisagree Paths;
+    loan_utils::PathsDisagree Paths;
   };
-
-  /// What was done to a loan's root (or a place overlapping it)
-  /// while the loan was held, which is an error only if the
-  /// holder is used again: the root moved or written over, or
-  /// borrowed or read where the loan allows neither. "Second"
-  /// is the conflicting use.
-  SPP_EXP_CLS struct LoanConflict {
-    bool Moved = false;
-    Ast const *First = nullptr;
-    Ast const *Second = nullptr;
-  };
-
-  /// A "loan" is a special borrow, that can be held past the expression that
-  /// created it. This is used for coroutines or asynchronously-called functions
-  /// receiving a borrowed argument, a closure capturing it, or a coroutine
-  /// yielding a borrow. Whilst held, the underlying owned value is locked, and
-  /// the law of exclusivity is enforced.
-  SPP_EXP_CLS struct Loan {
-    regions::PlaceAt Borrowed;
-    bool IsMut = false;
-    VariableSymbol *Holder = nullptr;
-
-    /// If this loan is from a generator yielding mutable borrows. This flag is
-    /// needed because each yield will invalidate the previous, in order to
-    /// enforce the law of exclusivity properly.
-    bool Yielded = false;
-
-    /// Held on only some of the paths that met, and which. Errors when one path
-    /// creates the escaping borrow and another doesn't, leaving an inconsistent
-    /// state, followed by using the owned value underpinning the loan.
-    Opt<PathsDisagree> Maybe;
-
-    /// Made for a binding still being declared ("let h = c(&x)"): until it is
-    /// ("ActivateLoans"), the expression making it is what holds the borrow, so
-    /// no check sees it.
-    bool Pending = false;
-
-    /// A conflict that has been triggered but not raised, because it gets
-    /// raised on the next use, because of the trigger (that was valid on its
-    /// own).
-    Opt<LoanConflict> Conflict;
-
-    /// The holder, a borrow binding, was passed on somewhere that is not
-    /// tracked (a block's or a branch's result): whatever now carries the
-    /// borrow can be used without its holder being, so a conflict with it is
-    /// raised at once. Handing it on by name ("TransferLoans") tracks it again.
-    bool Escaped = false;
-
-    /// Held by a call whose arguments are still being checked ("f(&x, g(x))"):
-    /// one argument's borrow, put in the body for the arguments after it, so a
-    /// move or overwrite nested in one is refused at once (no holder to wait
-    /// for). Shared, whatever the borrow: a read before the call runs is fine.
-    /// Ended with the call's arguments ("ReleaseCallLoans").
-    Ast const *InCall = nullptr;
-  };
-
-  /// Every loan held in one function (or closure) body ("FlowState").
-  SPP_EXP_CLS using LoanSet = Vec<Loan>;
 }
 
 /// The part of a symbol's memory information that branch analysis saves and
@@ -104,15 +44,15 @@ namespace spp::analyse::utils::memory_state {
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryState {
   /// The ast that initialised this value (the site). Moving the value clears
   /// it, so the initialisation and moved state are mutually exclusive.
-  Ast const *AstInitialization = nullptr;
+  asts::Site AstInitialization;
 
   /// The ast that moved this value (the site). Initialising the value clears
   /// it, so the moved and initialisation state are mutually exclusive.
-  Ast const *AstMoved = nullptr;
+  asts::Site AstMoved;
 
   /// The value is held on some of the paths that met and not on others, such as
   /// being initialised on one, and moved or never given a value on another.
-  Opt<PathsDisagree> MaybeInit;
+  Opt<loan_utils::PathsDisagree> MaybeInit;
 
   /// The list of partial moves taken from the symbol that this memory info is
   /// attached to, on every path. For the symbol "a", the partial move "a.b"
@@ -137,15 +77,15 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryState {
   /// Where the value was last given, kept when it is moved (unlike the field
   /// "AstInitialization"), allowing a use-after-move error can point at it. A
   /// declaration without a value sets it to the name.
-  Ast const *AstLastInitialization = nullptr;
+  asts::Site AstLastInitialization;
 
   /// Set the initialisation marker, reset the moved marker, clear the partial
   /// move list, and mark the value given.
-  auto InitializedBy(Ast const &ast) -> void;
+  auto InitializedBy(asts::Site by) -> void;
 
   /// Set the moved marker, reset the initialisation marker. A whole move also
   /// takes every part, so the partial moves go.
-  auto MovedBy(Ast const &ast) -> void;
+  auto MovedBy(asts::Site by) -> void;
 
   /// Record "part" taken off the value on this path (a partial move); any
   /// maybe-taken part inside it is settled.
@@ -181,7 +121,7 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryInfo : MemoryState {
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::ScopeSnapshot {
   FlowState *Flow = nullptr;
   StableMap<VariableSymbol const*, MemoryState> States;
-  LoanSet Loans;
+  loan_utils::LoanSet Loans;
 };
 
 /// One way a "skip" or an "exit" leaves a loop's body: the statement
@@ -190,7 +130,7 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::ScopeSnapshot {
 /// loans of the scopes it leaves released.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopEdge {
   asts::LoopControlFlowStatementAst *Stmt = nullptr;
-  Ast const *At = nullptr;
+  asts::Site At;
   ScopeSnapshot State;
 };
 
@@ -203,21 +143,119 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopEdge {
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopFrame {
   Vec<LoopEdge> Skips;
   Vec<LoopEdge> Exits;
+
+  /// How many parts "FlowState::InBuilds" held as the pass began: a way out
+  /// of the loop gives up the values being built since, not those around it.
+  std::size_t FirstBuild = 0;
+
+  /// As "FirstBuild", for "FlowState::Values" and "FlowState::Calls".
+  std::size_t FirstValue = 0;
+  std::size_t FirstCall = 0;
+
+  /// What the loop's own value goes into, which an "exit" gives its value to.
+  HeldValue const *Value = nullptr;
+};
+
+/// A part moved into a value being built, by the ast that names or makes it,
+/// and its type: that value holds it, as it would a temporary.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::BuildPart {
+  Ast const *Value = nullptr;
+  Shared<TypeRef const> Type;
 };
 
 /// The memory state of one function (or closure) body. This includes each
 /// symbol it has touched, and the loans held. It lives on the body's outermost
-/// scope while Stage 8 walks the body; a path is a copy of it, and paths meet
-/// by joining copies.
+/// scope while the memory check walks the body; a path is a copy of it, and
+/// paths meet by joining copies.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::FlowState {
   StableMap<VariableSymbol const*, MemoryState> States;
-  LoanSet Loans;
+  loan_utils::LoanSet Loans;
   Vec<LoopFrame> Loops;
+
+  /// Every part of the values being built so far, in order ("ValueBuild").
+  Vec<BuildPart> InBuilds;
+
+  /// Every value being worked out, outermost first ("HeldValue").
+  Vec<HeldValue const*> Values;
+
+  /// Every call an argument of is being checked, outermost first: what it holds
+  /// ("Loan::InCall") ends with it, or with a way out that never makes it.
+  Vec<Ast const*> Calls;
+
+  /// The hidden holders made in this body: a saved state may name one after its
+  /// value is done.
+  Vec<Shared<VariableSymbol>> Holders;
+};
+
+/// The value of a "let", an assignment, a "ret" or an "exit", while it is
+/// worked out ("CompilerMetaData::Value"). What it borrows is lent to its
+/// holder, and passes to what takes it once it is done; a way out before then
+/// ends those loans, and leaves what it was for as it was.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::HeldValue {
+  /// What a "let" declares: the binding itself holds the value's loans, as
+  /// nothing can name it yet.
+  static auto Of(Scope const &scope, VariableSymbol *binding, asts::Site into) -> HeldValue;
+
+  /// What an assignment gives "target": the "whole" of it, which holds its old
+  /// loans until then, or a part.
+  static auto For(Scope const &scope, VariableSymbol const *target, bool whole, asts::Site into) -> HeldValue;
+
+  /// What an "exit" gives its loop, whose value goes into "outer".
+  static auto Inside(Scope const &scope, HeldValue const *outer, asts::Site at) -> HeldValue;
+
+  /// What an argument, a value of "type", gives its call, which hands it on
+  /// once it runs ("call_loans::CallLoans").
+  static auto Given(Scope &scope, Shared<asts::TypeAst> type, asts::Site into) -> HeldValue;
+
+  /// What a "ret" returns: it may not hold a loan of the frame it leaves.
+  static auto Leaving(Scope const &scope, asts::Site into) -> HeldValue;
+
+  ~HeldValue();
+  HeldValue(HeldValue const &) = delete;
+  auto operator=(HeldValue const &) -> HeldValue& = delete;
+
+  /// Hand what the value holds to "to", which takes it.
+  auto PassTo(VariableSymbol &to) const -> void;
+
+  /// What holds the value's loans, if anything can.
+  VariableSymbol *Holder;
+
+  /// Where the value goes, for errors.
+  asts::Site Into;
+
+  /// What it is given to in place of another value, whose loans end then.
+  VariableSymbol const *Replaces = nullptr;
+
+  /// Whether it leaves the function.
+  bool Leaves = false;
+
+private:
+  HeldValue(
+    Scope const &scope, VariableSymbol *holder, bool hidden, asts::Site into, VariableSymbol const *replaces,
+    bool leaves);
+
+  FlowState *_Flow;
+  bool _Hidden;
+};
+
+/// A value being built from others, while its parts are checked: a call's
+/// arguments, an object, a tuple or an array, the values of an assignment. Each
+/// part is moved in as it is reached ("mem_utils::MoveIntoBuild"), and held in
+/// "FlowState::InBuilds" until all are.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::ValueBuild {
+  explicit ValueBuild(Scope const &scope);
+  ~ValueBuild();
+  ValueBuild(ValueBuild const &) = delete;
+  auto operator=(ValueBuild const &) -> ValueBuild& = delete;
+
+private:
+  FlowState *_Flow;
+  std::size_t _First = 0;
 };
 
 /// An RAII guard that sets the flow in a scope to a new flow
 /// state object, and replaces it again on destruction. This
-/// is used whilst stage 8 does its walk.
+/// is used whilst the memory check does its walk.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::BodyFlow {
   explicit BodyFlow(Scope const &body);
   ~BodyFlow();
@@ -236,8 +274,8 @@ namespace spp::analyse::utils::memory_state {
   /// "maybe" naming both paths. Nothing is raised here: a later
   /// use of the symbol throws an error.
   SPP_EXP_FUN auto Join(
-    MemoryState &into, MemoryState const &other, Opt<Ast&> into_path,
-    Opt<Ast&> other_path) -> void;
+    MemoryState &into, MemoryState const &other, asts::Site into_path,
+    asts::Site other_path) -> void;
 
   /// The states of "sym" on the paths that meet, joined into the
   /// first ("Join"), each given with its path. A value fully taken
@@ -247,7 +285,7 @@ namespace spp::analyse::utils::memory_state {
   /// written back after the join is put back, not written into a
   /// moved value. "scope" is where the symbol's type resolves.
   SPP_EXP_FUN auto JoinAll(
-    Vec<Pair<MemoryState, Ast*>> paths, VariableSymbol const &sym,
+    Vec<Pair<MemoryState, asts::Site>> paths, VariableSymbol const &sym,
     Scope const &scope) -> MemoryState;
 
   /// Whether two states of a symbol agree on everything a later
@@ -264,9 +302,9 @@ namespace spp::analyse::utils::memory_state {
 
   /// The memory state of "sym" where "scope" is: its entry in the body's flow
   /// (made from its state as declared on first touch), or, outside any body,
-  /// the symbol's own. That is its state as declared: what Stage 2 (comp
-  /// symbols) and Stage 7 (declarations) write, and what a module-level "cmp"
-  /// statement's Stage 8 reads.
+  /// the symbol's own. That is its state as declared: what "DeclareNames" (comp
+  /// symbols) and analysis (declarations) write, and what a module-level "cmp"
+  /// statement's memory check reads.
   SPP_EXP_FUN auto StateOf(
     Scope const &scope, VariableSymbol const &sym) -> MemoryState&;
 
@@ -277,58 +315,7 @@ namespace spp::analyse::utils::memory_state {
 
   /// The loans held in the body "scope" is in.
   SPP_EXP_FUN auto LoansOf(
-    Scope const &scope) -> LoanSet&;
-
-  /// The loans "holder" holds, now that it is declared: no check
-  /// saw them while its "let" was still being checked.
-  SPP_EXP_FUN auto ActivateLoans(
-    LoanSet &loans, VariableSymbol const &holder) -> void;
-
-  /// The loans "holder" holds (none still pending).
-  SPP_EXP_FUN auto LoansHeldBy(
-    LoanSet const &loans, VariableSymbol const &holder) -> Vec<Loan const*>;
-
-  /// End every loan "holder" holds, as it ends (its scope ends, it
-  /// is given a new value, an "exit" leaves its scope).
-  SPP_EXP_FUN auto ReleaseLoans(
-    LoanSet &loans, VariableSymbol const &holder) -> void;
-
-  /// End every loan "call" holds while its arguments are checked ("Loan::InCall").
-  SPP_EXP_FUN auto ReleaseCallLoans(
-    LoanSet &loans, Ast const &call) -> void;
-
-  /// What holds "loan", for an error: its holder's name, or where a call's borrow was made.
-  SPP_EXP_FUN auto HeldAt(
-    Loan const &loan) -> Ast const*;
-
-  /// The variable "loan" borrows from (its place's root), or null for a placeless borrow.
-  SPP_EXP_FUN auto RootOf(
-    Loan const &loan) -> VariableSymbol*;
-
-  /// Give "to" a copy of every loan "from" holds, which keeps its own: "to"
-  /// took a part of what "from" holds, which may carry any of the borrows.
-  /// "yielded" for a borrow a generator "from" yielded: the copies act only
-  /// when it is used, as its loan on the generator does.
-  SPP_EXP_FUN auto ShareLoans(
-    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, bool yielded = false) -> void;
-
-  /// Hand every loan "from" holds to "to" (a handle moved into
-  /// another name, a yielded borrow moved into another binding, a
-  /// future's borrows to the generator "await" produces).
-  SPP_EXP_FUN auto TransferLoans(
-    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
-    bool pending = false) -> void;
-
-  /// Join "other", the loans held on the path "other_path", into
-  /// "into", those on "into_path": a loan held on either is held,
-  /// and one held on only one of them is a maybe naming both.
-  SPP_EXP_FUN auto JoinLoans(
-    LoanSet &into, LoanSet const &other, Opt<Ast&> into_path,
-    Opt<Ast&> other_path) -> void;
-
-  /// Whether two sets hold the same loans, maybes included.
-  SPP_EXP_FUN auto SameLoans(
-    LoanSet const &lhs, LoanSet const &rhs) -> bool;
+    Scope const &scope) -> loan_utils::LoanSet&;
 
   /// The symbols a join after a "case" or a loop is over: those visible at
   /// "scope", every one its body's flow has touched (one hidden by a

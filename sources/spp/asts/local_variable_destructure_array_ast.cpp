@@ -18,7 +18,6 @@ import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_single_identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -35,33 +34,33 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LocalVariableDestructureArrayAst::LocalVariableDestructureArrayAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  LocalVariableDestructureAst(std::move(tok_l), std::move(elems), std::move(tok_r)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_SQUARE_BRACKET, "[");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]");
+  const lex::Token tok_r) :
+  LocalVariableDestructureAst(
+    tok_l.Or(lex::SppTokenType::TK_LEFT_SQUARE_BRACKET), std::move(elems),
+    tok_r.Or(lex::SppTokenType::TK_RIGHT_SQUARE_BRACKET)) {
 }
 
 spp::asts::LocalVariableDestructureArrayAst::~LocalVariableDestructureArrayAst() = default;
 
 auto spp::asts::LocalVariableDestructureArrayAst::PosStart() const -> std::size_t {
   // Use the "[" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::LocalVariableDestructureArrayAst::PosEnd() const -> std::size_t {
   // Use the "]" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::LocalVariableDestructureArrayAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto c = MakeUnique<LocalVariableDestructureArrayAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Elems),
-    AstClone(TokR));
-  _CloneInto(*c);
+    TokR);
+  c->_FromCasePattern = _FromCasePattern;
   return c;
 }
 
@@ -69,7 +68,7 @@ auto spp::asts::LocalVariableDestructureArrayAst::ToString() const -> Str {
   return _PatternString();
 }
 
-auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
+auto spp::asts::LocalVariableDestructureArrayAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // An array, whose length is the instantiation's own binding of "n", however its argument was written.
@@ -88,8 +87,8 @@ auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
     .MakeRest = [](Vec<Unique<ExpressionAst>> &&elems) -> Unique<ExpressionAst> {
       return MakeUnique<ArrayLiteralExplicitElementsAst>(nullptr, std::move(elems), nullptr);
     }};
-  destructure_utils::DestructureSequenceStage7(
-    *this, Elems, shape, _TmpName, _NewAsts, _FromCasePattern, sm, meta);
+  destructure_utils::AnalyseDestructureSequence(
+    *this, Elems, shape, sm, meta);
 }
 
 SPP_MOD_END

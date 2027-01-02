@@ -118,16 +118,7 @@ satisfies nothing on its own - and "$" is the namespace `utils::Uid` mints mock-
 *attempted* at the failing position, including `PARSE_OPTIONAL` branches, so an optional token can always show up
 looking like a requirement.
 
-**Errors past the end of a file used to quote the prelude (fixed 2026-09-07).** `Lexer` appends `kPrelude` *after* the
-module so it does not shift anyone's line numbers - but that leaves every token after it belonging to no file, so a
-parse that ran off the end reported "on line 6: use std::annotations::annotation ... got 'use'" against a four-line
-file whose author wrote none of it. `Lexer` now records `PreludeTokenIndex()` (the first token at or past the append
-offset, taken during the lex because a `RawToken` carries no source offset), `ErrorFormatter` takes it and exposes
-`IsPastUserSource(pos)` - a plain index compare, because the parser asks it on every failed token - and both ends use
-it: the formatter shows `<end of file>` instead of a quoted prelude line (same shape as the existing
-`ast_start_pos == 0` -> `<generated code>` placeholder), and `parse_token_primitive` says "got the end of the file"
-instead of naming a token the compiler inserted. `InternalParseErrorRawPos` now returns a *six*-tuple - a `location`
-phrase ("on line 4" / "at the end of the file" / "in generated code") alongside the gutter line number, because not
-every position has a number and "on line ?" is not words. Both `ErrorRawPos` and `ErrorRawPosMinimal` print the
-phrase; the placeholder cases pass an empty line number so the gutter is blank rather than "?". Modules lexed without a prelude (`/src/std/`, `INJECT_CODE`) get
-`npos` and are unaffected.
+**Errors at the end of a file** say "at the end of the file" and "got the end of the file", from the `SP_EOF` token
+(`ErrorFormatter::IsEndOfFile`). The prelude is a file of its own since 2026-12-31 (see
+[[spp-project-std-and-prelude]]); before, it was appended to every module's text, and a parse that ran off the end
+quoted a prelude line.

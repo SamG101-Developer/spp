@@ -54,6 +54,11 @@ namespace spp::analyse::utils::marker_sups {
     ExpressionAst const &expr, FuncRef<Shared<TypeAst>()> spell,
     StrView what, bool raise = true) -> TypeRef;
 
+  /// The generator "FindGenSup" finds, looked up without an expression to
+  /// raise on: none for no generator, or more than one.
+  SPP_EXP_FUN auto GenSupOf(
+    TypeRef const &ref, Scope const &scope) -> TypeRef;
+
   /// What a generator found by "FindGenSup" yields: its "Yield"
   /// argument, off its identity ("TypeArgRef"). No type for no
   /// generator; name it with "AstIn" where syntax or a message
@@ -78,13 +83,6 @@ namespace spp::analyse::utils::marker_sups {
   SPP_EXP_FUN auto EnforceYieldTypeWithoutGenDone(
     TypeRef const &gen, Scope const &scope, Ast const &expr,
     StrView what) -> void;
-
-  /// The "Try" the type is or superimposes, whose "Value" and "Residual" arguments are what an early return reads.
-  /// None for no "Try", or more than one, raised as "FindGenSup" does.
-  SPP_EXP_FUN auto FindTrySup(
-    TypeRef const &ref, ExpressionAst const &expr,
-    FuncRef<Shared<TypeAst>()> spell, ScopeManager const &sm,
-    StrView what, bool raise = true) -> TypeRef;
 
   /// The forwarding superimpositions the type is or superimposes: the first "FwdRef" and the first "FwdMut", none for
   /// a kind it does not have. Each forwards to its "T" ("FwdTargetOf": "StrView" for "Str", which superimposes

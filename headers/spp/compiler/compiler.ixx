@@ -21,17 +21,12 @@ inline constexpr auto kCompilerStageNames = spp::Arr{
   "Lexing......................... ",
   "Parsing........................ ",
   "Pre-processing................. ",
-  "Generating Top-Level Scopes.... ",
-  "Generating Top-Level Aliases... ",
-  "Qualifying Types............... ",
-  "Loading Super Scopes........... ",
-  "Attaching Super Scopes......... ",
-  "Pre-Analysing Semantics........ ",
+  "Declaring Names................ ",
   "Analysing Semantics............ ",
   "Checking Memory Safety......... ",
   "Monomorphising generics........ ",
-  "Generating Code (1)............ ",
-  "Generating Code (2)............ "
+  "Declaring Code................. ",
+  "Generating Code................ "
 };
 
 /// The entry to the entire compilation process, which generates the module
@@ -118,9 +113,9 @@ public:
   /// rather than when it runs.
   auto SetTestFilters(Str name_filter, Str group_filter) const -> void;
 
-  /// Stop after stage 8 rather than going on to generate anything. Must be set
-  /// before "Compile". Nothing is written to the output tree in this mode, so
-  /// the artefacts of a real build are left as they were.
+  /// Stop after the memory check rather than going on to generate anything.
+  /// Must be set before "Compile". Nothing is written to the output tree in
+  /// this mode, so the artefacts of a real build are left as they were.
   auto SetAnalyseOnly(bool analyse_only) -> void;
 
   /// Write the IR of each module and of the linked one ("CompilerBoot::EmitIr").

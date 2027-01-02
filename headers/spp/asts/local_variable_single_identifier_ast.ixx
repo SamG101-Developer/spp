@@ -5,6 +5,7 @@ export module spp.asts.local_variable_single_identifier_ast;
 import spp.asts.ast_kind;
 import spp.asts.local_variable_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -15,7 +16,6 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LocalVariableSingleIdentifierAliasAst);
 use(spp::asts, struct TypeAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct VariableSymbol);
 
@@ -38,7 +38,7 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
 
   /// The optional "mut" token, nullptr if not provided. Marks
   /// the variable as modifiable after its initial assignment.
-  Unique<TokenAst> TokMut;
+  lex::Token TokMut;
 
   /// The name used to refer to the variable in the local
   /// scope. It will be saved against the symbol in the current
@@ -52,7 +52,7 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
   Unique<LocalVariableSingleIdentifierAliasAst> Alias;
 
   LocalVariableSingleIdentifierAst(
-    decltype(TokMut) &&tok_mut,
+    lex::Token tok_mut,
     decltype(Name) name,
     decltype(Alias) &&alias);
 
@@ -60,21 +60,24 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
 
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void override;
 
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  SPP_ATTR_NODISCARD auto ExtractNames() const -> Vec<Shared<IdentifierAst>> override;
+  SPP_ATTR_NODISCARD auto BoundNames() const -> Vec<IdentifierAst const*> override;
 
   SPP_ATTR_NODISCARD auto ExtractName() const -> Shared<IdentifierAst> override;
+
+  /// The name this declares: the alias when there is one.
+  SPP_ATTR_NODISCARD auto BoundName() const -> Shared<IdentifierAst> const&;
 
   /// From here on, this binding declares "flow", a flow-typed copy
   /// of its symbol (a destructure narrowing what it indexes): what
@@ -93,7 +96,7 @@ private:
   SPP_ATTR_NODISCARD auto _Home(
     ScopeManager const &sm) const -> Scope*;
 
-  /// The symbol this binding's Stage 7 created. This helps
+  /// The symbol this binding's analysis created. This helps
   /// avoid issues with shadowing / redeclaring; the true
   /// symbol is stamped onto this AST.
   Shared<VariableSymbol> _Symbol;

@@ -9,13 +9,11 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
-import spp.asts.array_literal_explicit_elements_ast;
-import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.class_prototype_ast;
-import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
 import spp.asts.generic_argument_ast;
@@ -25,19 +23,11 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_group_ast;
-import spp.asts.object_initializer_ast;
-import spp.asts.parenthesised_expression_ast;
-import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
-import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.postfix_expression_operator_index_ast;
-import spp.asts.spread_expression_ast;
-import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_ast;
 import spp.asts.type_unary_expression_ast;
-import spp.asts.unary_expression_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.utils.ptr;
@@ -46,28 +36,14 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
-use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
-use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
-use_alias(spp::asts, BinaryExpressionAst);
-use_alias(spp::asts, ExpressionAst);
-use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, IdentifierAst);
-use_alias(spp::asts, ObjectInitializerAst);
-use_alias(spp::asts, ParenthesisedExpressionAst);
-use_alias(spp::asts, PostfixExpressionAst);
-use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
-use_alias(spp::asts, PostfixExpressionOperatorIndexAst);
-use_alias(spp::asts, SpreadExpressionAst);
-use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
 use_alias(spp::asts, TypePostfixExpressionAst);
 use_alias(spp::asts, TypeUnaryExpressionAst);
-use_alias(spp::asts, UnaryExpressionAst);
 
 namespace spp::analyse::utils::type_predicates {
   /// A generic template named with no arguments: it stands for itself over its
@@ -114,93 +90,12 @@ auto spp::analyse::utils::type_predicates::AnyTypePart(
   // whose name matches the filter should it exist, and check its
   for (auto const &arg : name->GnArgGroup->Args) {
     if (arg->IsCompArg()) {
-      if (AnyCompPart(*arg->CompVal, comp_match, [&](TypeAst const &owner) { return AnyTypePart(owner, type_match, comp_match); })) {
-        return true;
-      }
+      const auto owner_match = [&](TypeAst const &owner) { return AnyTypePart(owner, type_match, comp_match); };
+      if (expr_parts::AnyCompPart(*arg->CompVal.Get(), comp_match, owner_match)) { return true; }
     }
     else if (arg->IsTypeArg() and AnyTypePart(*arg->TypeVal, type_match, comp_match)) { return true; }
   }
   return false;
-}
-
-/// [CHECKED]
-auto spp::analyse::utils::type_predicates::AnyCompPart(
-  ExpressionAst const &expr,
-  Func<bool(IdentifierAst const &)> const &comp_match,
-  Func<bool(TypeAst const &)> const &owner,
-  Func<bool(ExpressionAst const &)> const &value) -> bool {
-  // If a value filter is provided, check for the value to match. If it does
-  // match, then return early. Every value is asked before its parts are.
-  if (value != nullptr and value(expr)) { return true; }
-
-  // Move inside a parenthesised expression for checking.
-  if (const auto paren = expr.To<ParenthesisedExpressionAst>(); paren != nullptr) {
-    return AnyCompPart(*paren->Expr, comp_match, owner, value);
-  }
-
-  // Move inside a spread expression for checking.
-  if (const auto spread = expr.To<SpreadExpressionAst>(); spread != nullptr) {
-    return AnyCompPart(*spread->Expr, comp_match, owner, value);
-  }
-
-  // Move inside the left and right operands for the binary expression checking.
-  if (const auto bin = expr.To<BinaryExpressionAst>(); bin != nullptr) {
-    const auto [lhs, rhs] = bin->Operands();
-    return (lhs != nullptr and AnyCompPart(*lhs, comp_match, owner, value))
-      or (rhs != nullptr and AnyCompPart(*rhs, comp_match, owner, value));
-  }
-
-  // Move inside the operand of a unary expression ("~n").
-  if (const auto un = expr.To<UnaryExpressionAst>(); un != nullptr) {
-    return AnyCompPart(*un->Expr, comp_match, owner, value);
-  }
-
-  // Check the inner parts of tuples, arrays, and object initialisers.
-  const auto any = [&](ExpressionAst const *part) {
-    return part != nullptr and AnyCompPart(*part, comp_match, owner, value);
-  };
-  const auto any_elem = [&](auto const &elems) {
-    return genex::any_of(elems, [&](auto const &elem) { return any(elem.get()); });
-  };
-  const auto any_arg = [&](auto const &args) {
-    return genex::any_of(args, [&](auto const &arg) { return any(arg->Val.get()); });
-  };
-
-  if (const auto tup = expr.To<TupleLiteralAst>(); tup != nullptr) { return any_elem(tup->Elems); }
-  if (const auto arr = expr.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) { return any_elem(arr->Elems); }
-  if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
-    return any(rep->Elem.get()) or any(rep->Size.get());
-  }
-  if (const auto obj = expr.To<ObjectInitializerAst>(); obj != nullptr) {
-    return (owner != nullptr and obj->Type != nullptr and owner(*obj->Type)) or any_arg(obj->ArgGroup->Args);
-  }
-
-  // Postfix checks
-  if (const auto postfix = expr.To<PostfixExpressionAst>(); postfix != nullptr) {
-    if (asts::IsStaticMemberAccess(expr)) {
-      const auto type = postfix->Lhs->To<TypeAst>();
-      return owner != nullptr and type != nullptr and owner(*type);
-    }
-
-    // Check the left-hand-side of the postfix expression for matches, by moving
-    // inwards.
-    if (any(postfix->Lhs.get())) { return true; }
-
-    // For function calls, check the function call arguments.
-    if (const auto call = postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-      return any_arg(call->FnArgGroup->Args);
-    }
-
-    // For an index expression, check the element being accessed. Todo: This
-    // might be dead/redundant code. Also slicing?
-    const auto index = postfix->Op->To<PostfixExpressionOperatorIndexAst>();
-    return index != nullptr and any(index->Expr.get());
-  }
-
-  // Finally, do an id check, and check it against the "name" function for a
-  // match.
-  const auto id = expr.To<IdentifierAst>();
-  return id != nullptr and comp_match != nullptr and comp_match(*id);
 }
 
 /// [CHECKED]
@@ -356,14 +251,6 @@ auto spp::analyse::utils::type_predicates::IsTypeVoid(
   // Check against the "Void" void type.
   using asts::generate::common_types_precompiled::VOID;
   return ref.KindSymbol() != nullptr and ref.IsA(*VOID, scope);
-}
-
-/// [CHECKED]
-auto spp::analyse::utils::type_predicates::IsTypeTry(
-  TypeRef const &ref, Scope const &scope) -> bool {
-  // Check against the "Try" try type.
-  using asts::generate::common_types_precompiled::TRY;
-  return ref.KindSymbol() != nullptr and ref.IsA(*TRY, scope);
 }
 
 auto spp::analyse::utils::type_predicates::IsTypeDynBorrow(

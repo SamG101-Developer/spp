@@ -13,11 +13,6 @@ spp::asts::TypePostfixExpressionOperatorAst::TypePostfixExpressionOperatorAst() 
 
 spp::asts::TypePostfixExpressionOperatorAst::~TypePostfixExpressionOperatorAst() = default;
 
-auto spp::asts::TypePostfixExpressionOperatorAst::operator<=>(
-  TypePostfixExpressionOperatorAst const &that) const -> Ordering {
-  return Equals(that);
-}
-
 auto spp::asts::TypePostfixExpressionOperatorAst::operator==(
   TypePostfixExpressionOperatorAst const &that) const -> bool {
   return Equals(that) == Ordering::equal;

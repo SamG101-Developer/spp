@@ -11,14 +11,18 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.ast;
 import spp.asts.class_prototype_ast;
+import spp.asts.convention_ast;
 import spp.asts.expression_ast;
+import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
+import spp.asts.function_parameter_self_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
@@ -28,6 +32,7 @@ import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.utils.ptr;
 import spp.utils.types;
@@ -43,12 +48,24 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstAs);
 use_alias(spp::asts, AstBody);
+use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
+
+namespace spp::analyse::utils::fn_values {
+  /// "match" as a call with arguments of types "args" ranks it: the same type,
+  /// one it widens into, or one that binds a generic.
+  static auto RankFnValue(
+    FnValueMatch const &match, Vec<TypeRef> const &args,
+    Scope const &args_scope) -> overload_resolution::RankedOverload;
+
+  /// What "match" gives its function's pack, if it has one.
+  static auto PackOf(FnValueMatch const &match) -> Opt<packs::GivenPack const&>;
+}
 
 /// [CHECKED]
 auto spp::analyse::utils::fn_values::FnBlockOf(
@@ -103,12 +120,41 @@ auto spp::analyse::utils::fn_values::NamesFnInto(
     and GetFnValueName(mock).first != nullptr;
 }
 
+auto spp::analyse::utils::fn_values::RankFnValue(
+  FnValueMatch const &match, Vec<TypeRef> const &args,
+  Scope const &args_scope) -> overload_resolution::RankedOverload {
+  using overload_resolution::MatchRank;
+  auto const &params = match.Proto->FnParamGroup->Params;
+  auto ranked = overload_resolution::RankedOverload{match.Proto, {}, {}};
+  for (auto i = 0uz; i < args.size(); ++i) {
+    // A variadic parameter, the last, takes the rest.
+    auto const *const param = params.empty() ? nullptr : params[std::min(i, params.size() - 1)].get();
+    if (param == nullptr or param->To<asts::FunctionParameterSelfAst>() != nullptr) {
+      ranked.Ranks.emplace_back(MatchRank::Exact);
+      ranked.Params.emplace_back(nullptr);
+      continue;
+    }
+    auto const &type = *param->Type.Get();
+    const auto id = match.FnScope->TypeIdOf(type);
+    ranked.Ranks.emplace_back(
+      scopes::SubstituteTypeId(id, match.Bindings) != id
+        ? MatchRank::Bound
+        : type_compare::TypeEq(TypeRef::Of(type, *match.FnScope), args[i], *match.FnScope, args_scope)
+        ? MatchRank::Exact
+        : MatchRank::Widened);
+    ranked.Params.emplace_back(param);
+  }
+  return ranked;
+}
+
+auto spp::analyse::utils::fn_values::PackOf(FnValueMatch const &match) -> Opt<packs::GivenPack const&> {
+  return match.Pack.has_value() ? Opt<packs::GivenPack const&>(*match.Pack) : Nullopt;
+}
+
 auto spp::analyse::utils::fn_values::MatchFnValue(
   TypeRef const &mock, TypeRef const &func,
-  Scope const &func_scope) -> Opt<FnValueMatch> {
-  //
-  using type_compare::TypeEq;
-  if (not NamesFnInto(mock, func, func_scope)) { return Nullopt; }
+  Scope const &func_scope) -> Vec<FnValueMatch> {
+  if (not NamesFnInto(mock, func, func_scope)) { return {}; }
 
   // The mock carries the superimposed function type of each overload.
   const auto mock_sym = mock.Symbol;
@@ -118,17 +164,19 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
   // Each overload attaches its own "sup $F ext FunXxx { fun ... }"
   // block to the mock. Its function type is compared along with the
   // ones above it, as a "FunRef" is also a "FunMut" and a "FunMov".
-  auto match = Opt<FnValueMatch>();
+  auto matches = Vec<FnValueMatch>();
+  const auto given = func.Symbol->TypeArgRef("Args");
+  const auto args = given.Symbol != nullptr ? given.Symbol->TypeArgRefs() : Vec<TypeRef>();
   for (auto const *ext_scope : mock_sym->LinkedScope->GetDirectSupScopes()) {
     const auto [ext, proto] = FnBlockOf(*ext_scope);
-    const auto kind_sym = proto != nullptr
-      ? ext_scope->FindHeadSymbol(*ext->SuperCls)
-      : nullptr;
+    if (proto == nullptr) { continue; }
+    auto const *const kind_sym = TypeRef::Of(*ext->SuperCls, *ext_scope).Symbol;
     if (kind_sym == nullptr or kind_sym->LinkedScope == nullptr) { continue; }
 
-    // Checks whether the function types are compatible; so a FunRef
-    // cannot be used where a FunMov is needed (generics aside); but
-    // a FunMov can be used in place of a FunRef (constraint).
+    // Checks whether the function types are compatible: a "FunRef" is also
+    // a "FunMut" and a "FunMov", not the other way round. Asked of the
+    // overload's own type, as "FunRef" extends them over a tuple of its
+    // arguments ("sup [Out, ..Ts] FunRef[Tup[Ts], Out]"), not as a template.
     const auto target_kind = func_scope.FindHeadSymbol(func_type);
     if (target_kind == nullptr) { continue; }
     const auto target_tmpl = TypeRef::ForKindCheck(*target_kind, func_scope).Template();
@@ -194,18 +242,34 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
       continue;
     }
 
-    // A non-generic overload wins outright; a generic one only if
-    // none does.
-    auto found = FnValueMatch{
-      .Proto = proto, .FnScope = ext_scope, .Bindings = bindings};
-    if (own_params.empty()) { return found; }
-    if (not match.has_value()) { match = std::move(found); }
+    // The pack takes what the parameters before it, the last, leave.
+    auto pack = Opt<packs::GivenPack>();
+    if (proto->FnParamGroup->GetVariadicParam() != nullptr) {
+      pack = packs::GivenPack{.Open = type_compare::IsOpenTuple(given, func_scope)};
+      for (auto const &arg : args | genex::views::drop(proto->FnParamGroup->Params.size() - 1)) {
+        pack->Elems.emplace_back(arg.WithoutConvention().AstIn(func_scope));
+      }
+    }
+    matches.emplace_back(proto, ext_scope, bindings, std::move(pack));
   }
-  return match;
+  if (matches.size() < 2) { return matches; }
+
+  // A non-generic overload wins outright: a call only binds a
+  // generic from its arguments, so never one only returned.
+  const auto is_generic = [](FnValueMatch const &match) {
+    return genex::any_of(match.Proto->GnParamGroup->Params, [](auto const &param) { return not param->IsInherited; });
+  };
+  if (not genex::all_of(matches, is_generic)) { std::erase_if(matches, is_generic); }
+
+  auto ranked = Vec<overload_resolution::RankedOverload>();
+  for (auto const &match : matches) { ranked.emplace_back(RankFnValue(match, args, func_scope)); }
+  auto best = Vec<FnValueMatch>();
+  for (const auto i : overload_resolution::BestRanked(ranked)) { best.emplace_back(std::move(matches[i])); }
+  return best;
 }
 
 auto spp::analyse::utils::fn_values::InstantiateFnValue(
-  TypeRef const &value, TypeRef const &target,
+  const asts::Site at, TypeRef const &value, TypeRef const &target,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
 
   // A borrow coerced into a borrow of a "dyn" type needs the value's type's
@@ -222,32 +286,69 @@ auto spp::analyse::utils::fn_values::InstantiateFnValue(
       const auto target_args = target.Symbol->TypeArgRefs();
       if (value_args.size() == target_args.size()) {
         for (auto i = 0uz; i < value_args.size(); ++i) {
-          InstantiateFnValue(value_args[i], target_args[i], sm, meta);
+          InstantiateFnValue(at, value_args[i], target_args[i], sm, meta);
         }
       }
       return;
     }
     if (type_predicates::IsTypeArray(value, scope) and type_predicates::IsTypeArray(target, scope)) {
-      InstantiateFnValue(value.Symbol->TypeArgRef("T"), target.Symbol->TypeArgRef("T"), sm, meta);
+      InstantiateFnValue(at, value.Symbol->TypeArgRef("T"), target.Symbol->TypeArgRef("T"), sm, meta);
       return;
     }
   }
 
-  const auto match = MatchFnValue(value, target, *sm.CurrentScope);
-  const auto args_id = match.has_value() ? scopes::ArgsIdOfBindings(match->Bindings, *sm.CurrentScope) : nullptr;
+  const auto matches = MatchFnValue(value, target, scope);
+  if (matches.size() > 1) {
+    const auto protos = matches
+      | genex::views::transform([](auto const &match) -> FunctionPrototypeAst const* { return match.Proto; })
+      | genex::to<Vec>();
+    const auto wanted = target.Symbol->FqName()->ToString();
+    overload_resolution::RaiseAmbiguous(at, "function value", protos, wanted);
+  }
+  const auto args_id = not matches.empty() ? scopes::ArgsIdOfBindings(matches[0].Bindings, scope) : nullptr;
   if (args_id == nullptr) { return; }
-  auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(match->FnScope)));
-  monomorphization::RequireFnInstance(*match->Proto, *match->FnScope, args_id, tm, meta);
+  monomorphization::RequireFnInstance(
+    *matches[0].Proto, *matches[0].FnScope, args_id, PackOf(matches[0]), sm, meta);
 }
 
 auto spp::analyse::utils::fn_values::FindFnValue(
   TypeRef const &value, TypeRef const &target,
   ScopeManager const &sm) -> FunctionPrototypeAst* {
-  const auto match = MatchFnValue(value, target, *sm.CurrentScope);
-  if (not match.has_value()) { return nullptr; }
-  const auto args_id = scopes::ArgsIdOfBindings(match->Bindings, *sm.CurrentScope);
-  if (args_id == nullptr) { return match->Proto; }
-  return monomorphization::FindRequiredFnInstance(*match->Proto, args_id);
+  const auto matches = MatchFnValue(value, target, *sm.CurrentScope);
+  if (matches.size() != 1) { return nullptr; }
+  const auto args_id = scopes::ArgsIdOfBindings(matches[0].Bindings, *sm.CurrentScope);
+  if (args_id == nullptr) { return matches[0].Proto; }
+  return monomorphization::FindRequiredFnInstance(*matches[0].Proto, args_id, PackOf(matches[0]), *sm.CurrentScope);
+}
+
+auto spp::analyse::utils::fn_values::IsFunctor(
+  TypeRef const &type, Scope const &scope) -> bool {
+  // A parameter not bound yet has no class, so is called through its
+  // constraint.
+  if (type.Symbol == nullptr) { return false; }
+  auto const &sym = *type.Symbol->AsBound();
+  if (sym.Kind != TypeKind::Cls or sym.LinkedScope == nullptr or sym.IsMock()) { return false; }
+  return not type_predicates::IsTypeFunction(TypeRef::ForKindCheck(sym, scope), scope)
+    and marker_sups::FindFnSup(*sym.FqName(), scope).Symbol != nullptr;
+}
+
+auto spp::analyse::utils::fn_values::CallConvOf(
+  TypeAst const &fn_type, Scope const &scope) -> ConventionTag {
+  using asts::generate::common_types_precompiled::FUN_MUT;
+  using asts::generate::common_types_precompiled::FUN_REF;
+  const auto head = TypeRef::ForKindCheck(fn_type, scope);
+  if (head.KindSymbol() == nullptr) { return ConventionTag::MOV; }
+  if (head.IsA(*FUN_MUT, scope)) { return ConventionTag::MUT; }
+  return head.IsA(*FUN_REF, scope) ? ConventionTag::REF : ConventionTag::MOV;
+}
+
+auto spp::analyse::utils::fn_values::CallMethodOf(
+  const ConventionTag conv) -> Str {
+  switch (conv) {
+    case ConventionTag::REF: { return "call_ref"; }
+    case ConventionTag::MUT: { return "call_mut"; }
+    default: { return "call_mov"; }
+  }
 }
 
 /// [CHECKED]

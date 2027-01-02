@@ -5,6 +5,7 @@ export module spp.asts.function_parameter_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -16,37 +17,36 @@ use(spp::asts, struct FunctionParameterOptionalAst);
 use(spp::asts, struct FunctionParameterRequiredAst);
 use(spp::asts, struct FunctionParameterSelfAst);
 use(spp::asts, struct FunctionParameterVariadicAst);
-use(spp::asts, struct TokenAst);
 
 /// A group of function parameters in a function prototype.
 SPP_EXP_CLS struct spp::asts::FunctionParameterGroupAst final : Ast {
   SPP_AST_KEY_FUNCTIONS(FunctionParameterGroupAst);
 
   /// The "(" token that opens the parameter group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The parameters in the group. This can contain self,
   /// required, optional and variadic parameters.
   Vec<Unique<FunctionParameterAst>> Params;
 
   /// The ")" token that closes the parameter group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   FunctionParameterGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Params) &&params,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~FunctionParameterGroupAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Bind each parameter's storage to its incoming argument, in declaration order, from llvm argument "first_arg"
-  /// (a closure's 1: its env is 0). "Stage11_CodeGen" binds from 0.
+  /// (a closure's 1: its env is 0). "CodeGen" binds from 0.
   auto CodeGenParams(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, unsigned first_arg) -> void;
 
   SPP_ATTR_NODISCARD auto GetAllParams() const -> Vec<FunctionParameterAst*>;

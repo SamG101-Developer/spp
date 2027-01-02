@@ -912,3 +912,88 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let k = g[Bool]()
   }
 )");
+
+// Todo (red): a generic owner's method mock keeps its bare name ("$get"),
+// which the generic function it is bound into can't find (E26): see
+// "TypeSymbol::FqName". Both instances' "pick" also mangle "[F=$get]", so
+// once found, they may clash in "MangleFnName".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorStaticMemberAccessAst,
+  DISABLED_test_valid_method_as_value_on_two_instances_of_a_generic_owner_bound_to_a_generic, R"(
+  cls W[T] {
+    val: T
+  }
+
+  sup [T] W[T] {
+    !public fun get(&self) -> S32 { ret 1_s32 }
+  }
+
+  fun pick[F](f: F) -> USize { ret 0_uz }
+
+  fun f() -> Void {
+    let a = pick(W[S32]::get)
+    let b = pick(W[Bool]::get)
+  }
+)");
+
+// The left of "::" names a namespace, whatever values have its name.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNamespacePath,
+  test_valid_function_by_the_full_path_of_its_own_module, R"(
+  fun g() -> U32 { ret 2_u32 }
+  fun f() -> U32 { ret main::g() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNamespacePath,
+  test_valid_beside_a_variable_of_its_name, R"(
+  fun f() -> USize {
+    let std = Str::from("a")
+    let moved = std
+    ret std::mem::ops::size_of[U32]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNamespacePath,
+  test_valid_beside_a_parameter_of_its_name, R"(
+  fun f(std: USize) -> USize { ret std + std::mem::ops::size_of[U32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNamespacePath,
+  test_valid_beside_a_function_of_its_name, R"(
+  fun std() -> USize { ret 1_uz }
+  fun f() -> USize { ret std() + std::mem::ops::size_of[U32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNamespacePath,
+  test_valid_value_with_the_name_of_a_namespace, R"(
+  cls A { !public v: U32 }
+  fun f(std: A) -> U32 { ret std.v }
+)");
+
+// Each part of a path is in the one before it, not in what is around that.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNamespacePath,
+  test_invalid_namespace_beside_the_one_named,
+  SppIdentifierUnknownError, R"(
+  fun f(a: main::std::string::Str) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNamespacePath,
+  test_invalid_type_around_the_namespace_named,
+  SppIdentifierUnknownError, R"(
+  cls A { }
+  sup A { !public fun new() -> A { ret A() } }
+  fun f() -> Void { let a = std::A::new() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNamespacePath,
+  test_invalid_function_of_a_namespace_beside_the_one_named,
+  SppIdentifierUnknownError, R"(
+  fun f() -> USize { ret main::std::mem::ops::size_of[U32]() }
+)");

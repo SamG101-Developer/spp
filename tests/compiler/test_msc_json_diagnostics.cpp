@@ -155,8 +155,9 @@ fun third() -> Void {
     }
   }
 
-  // One per function, wherever in the file they sit; the order they were raised in follows stage 1's lowering
-  // rather than the source, so the lines are compared as a set.
+  // One per function, wherever in the file they sit; the order they were raised
+  // in follows pre-processing's lowering rather than the source, so the lines
+  // are compared as a set.
   lines |= genex::actions::sort;
   ASSERT_EQ(lines.size(), 3u);
   EXPECT_EQ(lines[0], 3u);
@@ -179,6 +180,42 @@ fun only_one() -> Void {
   EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
 }
 
+TEST(MscJsonDiagnostics, test_recovery_reports_a_type_read_early_once) {
+  const auto recovering = RecoveringCompile();
+
+  // The first constant asks for the second's type, which fails there and again on its own turn: one mistake.
+  build_temp_project(R"(
+cmp early: U32 = late + 1_u32
+cmp late: Unknown = 3_u32
+)");
+  EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
+}
+
+TEST(MscJsonDiagnostics, test_recovery_reports_an_unknown_import_once) {
+  const auto recovering = RecoveringCompile();
+
+  // Read above and below the "use" that names nothing.
+  build_temp_project(R"(
+fun above() -> Void { unknown_function() }
+use std::abort::unknown_function
+fun below() -> Void { unknown_function() }
+)");
+  EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
+}
+
+TEST(MscJsonDiagnostics, test_recovery_reports_an_unknown_alias_target_once) {
+  const auto recovering = RecoveringCompile();
+
+  // Read by two bodies and another alias, above and below it.
+  build_temp_project(R"(
+fun above() -> Void { let a: Missing = 1 }
+type Missing = Unknown
+type Other = Missing
+fun below() -> Void { let a: Other = 1 }
+)");
+  EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
+}
+
 TEST(MscJsonDiagnostics, test_a_clean_module_recovers_nothing) {
   const auto recovering = RecoveringCompile();
   build_temp_project(R"(
@@ -192,8 +229,10 @@ fun fine() -> Void {
 TEST(MscJsonDiagnostics, test_recovery_reports_pre_analysis_errors_per_member) {
   const auto recovering = RecoveringCompile();
 
-  // Stage 6 recovers per member too: two signatures naming an abstract type, and an extension method that overrides
-  // nothing (checked before stage 6 starts). Without recovery there, the first raised would be the only one reported.
+  // What a member declares recovers per member too: two signatures
+  // naming an abstract type, and an extension method that overrides
+  // nothing. Without recovery, the first raised would be the only
+  // one reported.
   build_temp_project(R"(
 cls Abs { }
 
@@ -235,6 +274,103 @@ sup Derived ext Base {
   EXPECT_EQ(found[0], spp::MakePair(spp::Str("E45"), 10uz));
   EXPECT_EQ(found[1], spp::MakePair(spp::Str("E45"), 12uz));
   EXPECT_EQ(found[2], spp::MakePair(spp::Str("E62"), 25uz));
+}
+
+// "NeedsDrop" walks the attributes of a class whose E15 was reported.
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_class_holding_itself) {
+  const auto recovering = RecoveringCompile();
+  build_temp_project(R"(
+fun use_it() -> Void { let n: Opt[A] = Some(val=make()) }
+fun make() -> A { ret make() }
+cls A { !public b: B }
+cls B { !public a: A }
+)");
+  EXPECT_TRUE(spp::analyse::errors::diagnostic_sink::HasErrors());
+}
+
+// The code of each error collected, sorted.
+static auto CollectedCodes() -> spp::Vec<spp::Str> {
+  auto codes = spp::Vec<spp::Str>();
+  for (auto const &error : spp::analyse::errors::diagnostic_sink::Collected()) {
+    codes.emplace_back(spp::lsp::DiagnosticFrom(error).Code);
+  }
+  codes |= genex::actions::sort;
+  return codes;
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_bad_sup_header) {
+  const auto recovering = RecoveringCompile();
+
+  // A bad header is its block's error: "A" keeps its other block, and what else
+  // is wrong is reported.
+  build_temp_project(R"(
+cls A { }
+sup A ext Nope { !public fun gone(&self) -> U32 { ret 1_u32 } }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E26"}));
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_sup_header_failing_in_a_value) {
+  const auto recovering = RecoveringCompile();
+
+  // Put off as it names a value, so it fails while blocks are matched.
+  build_temp_project(R"(
+cmp fun bad(a: U32) -> U32 { ret nope }
+cls A { }
+cls G[cmp n: U32] { }
+sup A ext G[bad(1_u32)] { }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E26"}));
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_double_extension) {
+  const auto recovering = RecoveringCompile();
+
+  // Two blocks clash over "A", which keeps the third.
+  build_temp_project(R"(
+cls A { }
+cls B { }
+sup A ext B { }
+sup A ext B { }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E60"}));
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_cycle_of_extensions) {
+  const auto recovering = RecoveringCompile();
+
+  // Raised as a block is matched: the blocks after it still are.
+  build_temp_project(R"(
+cls A { }
+cls B { }
+sup A ext B { }
+sup B ext A { }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E59"}));
 }
 
 TEST(MscJsonDiagnostics, test_recovery_does_not_repeat_a_failed_override_as_abstract_uses) {
@@ -512,6 +648,40 @@ fun probe() -> Void {
   const auto ops_members = list_for(owner_of("ops"));
   ASSERT_NE(ops_members, lists.end()) << "no member list for the namespace";
   EXPECT_TRUE(holds(ops_members, "drop"));
+}
+
+// Asked for by the first use, in a function above the block: the error is the
+// block's, so the function is not skipped for it, and it is reported once.
+TEST(MscJsonDiagnostics, test_recovery_reports_a_failed_override_against_its_block) {
+  const auto recovering = RecoveringCompile();
+  build_temp_project(R"(
+fun use_it(h: Holder) -> Void {
+  let a = undefined_one
+}
+
+cls Getter { }
+
+sup Getter {
+  !abstract_method
+  !public
+  fun get(&self) -> S32 { }
+}
+
+cls Holder { }
+
+sup Holder ext Getter {
+  fun got(&self) -> S32 { ret 1 }
+}
+)");
+
+  auto codes = spp::Vec<spp::Str>();
+  for (auto const &error : spp::analyse::errors::diagnostic_sink::Collected()) {
+    codes.emplace_back(spp::lsp::DiagnosticFrom(error).Code);
+  }
+  codes |= genex::actions::sort;
+  ASSERT_EQ(codes.size(), 2u);
+  EXPECT_EQ(codes[0], "E26");
+  EXPECT_EQ(codes[1], "E62");
 }
 
 TEST(MscJsonDiagnostics, test_the_index_lists_what_an_extension_can_still_override) {

@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 module spp.codegen.llvm_ctx;
-import spp.codegen.llvm_coros;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_target;
 import spp.utils.ice;

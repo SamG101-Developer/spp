@@ -3,9 +3,7 @@ module;
 
 module spp.asts.object_initializer_argument_keyword_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.utils.ast_utils;
-import spp.lex.tokens;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -15,10 +13,8 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::ObjectInitializerArgumentKeywordAst::ObjectInitializerArgumentKeywordAst(
   decltype(Name) name,
-  decltype(TokAssign) &&tok_assign,
   decltype(Val) &&val) :
-  ObjectInitializerArgumentAst(std::move(name), std::move(val)),
-  TokAssign(std::move(tok_assign)) {
+  ObjectInitializerArgumentAst(std::move(name), std::move(val)) {
 }
 
 spp::asts::ObjectInitializerArgumentKeywordAst::~ObjectInitializerArgumentKeywordAst() = default;
@@ -37,9 +33,7 @@ auto spp::asts::ObjectInitializerArgumentKeywordAst::Clone() const -> Unique<Ast
   // Clone all the members of the ast.
   auto ast = MakeUnique<ObjectInitializerArgumentKeywordAst>(
     AstCloneShared(Name),
-    AstClone(TokAssign),
     AstClone(Val));
-  ast->IsCompilerGenerated = IsCompilerGenerated;
   ast->AttrIndex = AttrIndex;
   return ast;
 }

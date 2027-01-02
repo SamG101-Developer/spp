@@ -8,7 +8,6 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -29,18 +28,16 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::FloatLiteralAst::FloatLiteralAst(
-  decltype(TokSign) &&tok_sign,
-  decltype(IntVal) &&int_val,
-  decltype(TokDot) &&tok_dot,
-  decltype(FracVal) &&frac_val,
+  const lex::Token tok_sign,
+  LiteralText int_val,
+  LiteralText frac_val,
   Str &&type,
-  decltype(TokSuffix) &&tok_suffix) :
-  TokSign(std::move(tok_sign)),
+  const Opt<std::size_t> end) :
+  TokSign(tok_sign),
   IntVal(std::move(int_val)),
-  TokDot(std::move(tok_dot)),
   FracVal(std::move(frac_val)),
   Type(std::move(type)),
-  TokSuffix(std::move(tok_suffix)) {
+  End(end.value_or(FracVal.PosEnd())) {
 }
 
 spp::asts::FloatLiteralAst::~FloatLiteralAst() = default;
@@ -65,38 +62,35 @@ auto spp::asts::FloatLiteralAst::Equals(
 
 auto spp::asts::FloatLiteralAst::PosStart() const -> std::size_t {
   // Use the sign token or the integer part.
-  return TokSign ? TokSign->PosStart() : IntVal->PosStart();
+  return TokSign ? TokSign.PosStart() : IntVal.PosStart();
 }
 
 auto spp::asts::FloatLiteralAst::PosEnd() const -> std::size_t {
-  // Use the suffix as written, else the fractional part.
-  return TokSuffix != nullptr ? TokSuffix->PosEnd() : FracVal->PosEnd();
+  // Use the end as parsed.
+  return End;
 }
 
 auto spp::asts::FloatLiteralAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<FloatLiteralAst>(
-    AstClone(TokSign),
-    AstClone(IntVal),
-    AstClone(TokDot),
-    AstClone(FracVal),
+    TokSign,
+    LiteralText(IntVal),
+    LiteralText(FracVal),
     Str(Type),
-    AstClone(TokSuffix));
+    End);
   ast->NonFinite = NonFinite;
   return ast;
 }
 
 auto spp::asts::FloatLiteralAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokSign);
-  SPP_STRING_APPEND(IntVal);
-  SPP_STRING_APPEND(TokDot);
-  SPP_STRING_APPEND(FracVal);
+  SPP_STRING_APPEND_RAW(TokSign.Text());
+  SPP_STRING_APPEND_RAW(IntVal.Text).append(".").append(FracVal.Text);
   if (not Type.empty()) { raw_string.append("_").append(Type); }
   SPP_STRING_END;
 }
 
-auto spp::asts::FloatLiteralAst::Stage7_AnalyseSemantics(
+auto spp::asts::FloatLiteralAst::Analyse(
   ScopeManager &sm, CompilerMetaData &) -> void {
   using namespace spp::analyse::errors;
 
@@ -119,7 +113,7 @@ auto spp::asts::FloatLiteralAst::TypeOrDefault() const -> Str {
 }
 
 auto spp::asts::FloatLiteralAst::IsNegative() const -> bool {
-  return TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB;
+  return TokSign.Kind() == lex::SppTokenType::TK_SUB;
 }
 
 auto spp::asts::FloatLiteralAst::ApVal(
@@ -173,15 +167,12 @@ auto spp::asts::FloatLiteralAst::FromApVal(
   auto int_part = point == Str::npos ? digits : digits.substr(0, point);
   auto frac_part = point == Str::npos ? Str("0") : digits.substr(point + 1);
 
-  auto sign_tok = is_negative
-    ? MakeUnique<TokenAst>(0uz, lex::SppTokenType::TK_SUB, spp::lex::TokToString(lex::SppTokenType::TK_SUB))
-    : nullptr;
+  const auto tok_sign = is_negative ? lex::Token(lex::SppTokenType::TK_SUB) : nullptr;
   auto ast = MakeUnique<FloatLiteralAst>(
-    std::move(sign_tok),
-    MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, std::move(int_part)),
-    MakeUnique<TokenAst>(0uz, lex::SppTokenType::TK_DOT, "."),
-    MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, std::move(frac_part)),
-    Str(type), nullptr);
+    tok_sign,
+    LiteralText(0uz, std::move(int_part)),
+    LiteralText(0uz, std::move(frac_part)),
+    Str(type));
 
   if (not written.has_value()) {
     ast->NonFinite = value.isNaN() ? NonFiniteKind::NaN : NonFiniteKind::Infinity;
@@ -189,7 +180,7 @@ auto spp::asts::FloatLiteralAst::FromApVal(
   return ast;
 }
 
-auto spp::asts::FloatLiteralAst::Stage11_CodeGen(
+auto spp::asts::FloatLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
   const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
@@ -224,7 +215,7 @@ auto spp::asts::FloatLiteralAst::_PrecompiledType(
 auto spp::asts::FloatLiteralAst::_SignedText() const -> Str {
   // The integer and fractional parts joined, and the sign, a separate token.
   using spp::utils::strings::NormaliseFloatString;
-  return (IsNegative() ? "-" : "") + NormaliseFloatString(IntVal->TokenData, FracVal->TokenData);
+  return (IsNegative() ? "-" : "") + NormaliseFloatString(IntVal.Text, FracVal.Text);
 }
 
 auto spp::asts::FloatLiteralAst::InferType(

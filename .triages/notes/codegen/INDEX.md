@@ -1,7 +1,6 @@
 - [Codegen coercion sites](codegen-coercion-sites.md) — one CoerceToSlot (llvm_coerce); site list; check-coercions.sh sees wrong values
 - [Variant widening in generic args](spp-variant-widening-in-generic-args.md) — codegen rebuilds (llvm_variant)
 - [Cross-module globals + inherited self](spp-codegen-cross-module-and-inherited.md) — mirror globals; bodies emit into ctx->Module; inherited methods compiled per receiver
-- [Stand-ins lose the field map](llvm-info-standins-lose-field-map.md) — LlvmType + FieldIndexMap together
 - [cls layout reorders fields](spp-cls-layout-reorders-fields.md) — unless !ffi or !conv("C"); C structs need one
 - [Convention table (!conv)](abi-conventions-table.md) — codegen::Abi entries spp/C: layout + call hooks; !ffi implies C; "Abi" as Convention means &/&mut
 - [NonNull and Ptr lower to ptr](nonnull-lowers-to-ptr.md) — is(*NON_NULL) / is(*PTR) special case; Ptr has no fields since O14
@@ -9,10 +8,10 @@
 - [noalias on &mut params](noalias-unsound-on-mut-params.md) — on since 2026-10-13, sound only via the checker (M7); history of the miscompile
 - [readonly excludes Atom holders](readonly-excludes-atom-holders.md) — & params readonly for fns and closures, not self or a pointee holding an Atom (BorrowParamAttrs)
 - [No CoroElideSafe](coro-elide-safe-unsound.md) — it put a coroutine's generators from one call site in one slot of its frame; rel miscompiled; CoroElide still elides
+- [retcon.once: split at pipeline start](retcon-once-split-at-pipeline-start.md) — prepare.retcon (IPSCCP); split bottom-up, split ramps inlined into ramps and callers, else heap frames, lost arg promotion
 - [GetAllParams includes self](getallparams-includes-self.md) — [0] on a method is `self`
 - [llvm.expect at the call site](expect-lowered-before-inlining.md) — hints via CallSiteImpl; expect in the branch's own block, else dropped
-- [rel miscompiles with intrinsics](rel-profile-miscompiles-with-intrinsics.md) — strip inliner lifetime markers
-- [Symbol mangling](spp-symbol-mangling.md) — path + $h<fnv64>; closures {closure#N}
+- [Symbol mangling](spp-symbol-mangling.md) — path::Owner::name[gns]$h<fnv64>; constants by sup header; a taken name is an ICE (LLVM renames .1); check-symbol-names
 - [Stack protector heuristics](stack-protector-heuristics.md) — canaries everywhere; sspstrong = all
 - [ELF section hardening](spp-elf-section-hardening.md) — full RELRO + BIND_NOW; no nodlopen
 - [Link flags per object format](link-flags-per-object-format.md) — ELF -z + $ORIGIN; Mach-O @loader_path, no -z; COFF link unwired; MSVC refuses protect+split (U15)
@@ -25,7 +24,8 @@
 - [Float literal bounds are exact](float-literal-bounds-exact.md) — E16 on the exact written value, not rounding; ApFloatToStr writes integers exactly
 - [ARM narrow atomics miscompare](arm-narrow-atomics-sync-libcall-extension.md) — pre-v6: LLVM assumes __sync_* results zero-extended, libgcc sign-extends; U8 > 127 fails
 - [musl programs need libgcc_s](musl-programs-need-libgcc-s.md) — __gcc_personality_v0; bare Alpine needs `apk add libgcc`, not an sppc gap
-- [ffi params in the C ABI](ffi-struct-params-c-abi.md) — structs byval/by pointer on ppc32, m68k, s390x; small ints signext/zeroext per target; one-field structs are scalars, params and returns
+- [External symbol surface](external-symbol-surface.md) — what a linked program needs: libm, builtins per target, libgcc_s personality, libatomic, crt files, sppc's 168 libc imports
+- [C ABI of !ffi calls](ffi-struct-params-c-abi.md) — PassCStruct per target, from the whole signature; EmitAbiCall makes every call; transparent=true for one-field wrappers; check-ffi-abi.sh
 - [MSVC target: link and SEH](msvc-target-link-and-seh.md) — lld-link, import .lib + DLL beside the .exe, static CRT; FFI guard as SEH cleanuppads; no probe-stack attr (__chkstk); Win64 C structs by pointer
 - [Variant phis hide tags and pointers](variant-phis-hide-pointer-payloads.md) — merged rets make `phi %Var`; InstCombine won't split it; llvm_pass_aggregate_phis splits per field (fixed 2026-12-20)
 - [Direct closure calls](indirect-closure-calls-block-nested-coro-elide.md) — DirectClosureCalls after linking lets nested adapter frames elide (iter_adapters -90%); sound as a closure type accepts only itself
@@ -42,10 +42,11 @@
 - [Source-line table](source-line-table.md) — crash-report lines: llvm_lines builds a table from spp.o's DWARF, keyed by name hash; no IR refs (BTI); LoadedObjectInfo for sections at 0
 - [Opaque struct layout cache](opaque-struct-layout-cache.md) — never size a registered-but-unfilled struct: LLVM caches an empty layout per module; Opt[BigInt] had a [0 x i8] payload
 - [Special lowering, matching layout](special-lowering-needs-matching-layout.md) — lowering, layout, debug info switch over ShapeOf (TypeShape); drift mismeasured Ptr[T], int24, Generated
-- [Builtin coroutine bodies](builtin-coroutine-bodies.md) — mock gens are never analysed: SetOwnedAtSuspend per gen; a by-move self slot holds the value, no load
+- [Builtin coroutine bodies](builtin-coroutine-bodies.md) — mock gens are never analysed: tell YieldWith what the frame owns; a by-move self slot holds the value, no load
 - [Float checks shape](float-checks-shape.md) — one hot uno(r-r) branch, cold classifier; deferral reads only the hot flag (0x23); +-* checks elided into their checked users
 - [Hash-table intrinsics](hash-table-intrinsics.md) — *mul_wide is (low, high); byte masks bit i = byte i; unaligned index in bytes, prefetch index in Ts; lanes 1-64, locality 0-3
 - [LLVM optimisation hints](llvm-optimisation-hints.md) — index GEPs inbounds (not MemOpsAddress: prefetch), tag loads !range; no lifetime/mustprogress/willreturn/TBAA on purpose
 - [LLVM large aggregate values crash](llvm-large-aggregate-values-crash.md) — >= 65536-element first-class load/store/arg segfaults llc; spp emits arrays as SSA values
 - [Comp args kept](comp-time-intrinsic-comp-args-kept.md) — CompTimeCtx::GnCompArgs unused but kept for future builtins; not dead code
 - [IR value names](ir-value-names.md) — name every Name-taking LLVM call, plain literal, no uid; void results excepted; locals discarded unless --emit-ir
+- [Alias instances share the layout record](alias-instances-share-the-layout-record.md) — read a layout through `LayoutOf`/`GetLlvmTypeOf`, never `LlvmInfo`; stand-ins are followed, not copied

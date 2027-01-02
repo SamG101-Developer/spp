@@ -55,7 +55,7 @@ namespace spp::analyse::scopes {
   SPP_EXP_CLS SPP_ATTR_HOT auto BareOf(
     TypeKey const *id) -> TypeKey const*;
 
-  /// The arguments an instantiation's arguments key lists, in order. Extract per part and
+  /// The arguments an instantiation's arguments key lists, in order.
   SPP_EXP_CLS auto ArgsOf(TypeKey const *args) -> TypeIdArgs;
 
   /// The argument an instantiation's arguments key holds for the
@@ -113,6 +113,10 @@ namespace spp::analyse::scopes {
     /// it (its enclosing type) or a binding of 0. Not one of the parameters a key names ("ParamsNamedBy").
     bool HasSelf = false;
 
+    /// Whether any part was keyed before it could be read ("CompKey::IsUnread"): it keys as its value once
+    /// they can, so what this names is not settled.
+    bool HasUnevaluated = false;
+
     /// What "HeaderOf", "ParamsNamedBy" and "BareOf" read off an interned key, kept on it: an interned
     /// key never changes, so each is worked out once. Not part of the key; written only by those functions.
     ///   - the "head" of this type key (the template for this type, "Vec" for "Vec[S32]" etc);
@@ -149,6 +153,7 @@ namespace spp::analyse::scopes {
     /// makes equal keys one address.
     auto PushTypeId(const TypeId id) -> void {
       HasSelf = HasSelf or id->HasSelf;
+      HasUnevaluated = HasUnevaluated or id->HasUnevaluated;
       Push(Tag::TypeId);
       _Append(reinterpret_cast<std::uintptr_t>(id));
     }
@@ -165,7 +170,7 @@ namespace spp::analyse::scopes {
     /// first, so where it ends is part of the key.
     auto PushKey(TypeKey const &that) -> void {
       Push(Tag::Len, that.Words.size());
-      _AppendKey(that);
+      PushSpliced(that);
     }
 
     /// Push another key spliced in: its words in place, with no
@@ -173,7 +178,7 @@ namespace spp::analyse::scopes {
     /// this key continues as that one ("&" then the type it
     /// borrows; a key that is an existing type's, then more).
     auto PushSpliced(TypeKey const &that) -> void {
-      _AppendKey(that);
+      _AppendPartOf(that, that.ViewWords());
     }
 
     /// Use push key for an unresolved part, or push type id
@@ -214,21 +219,14 @@ namespace spp::analyse::scopes {
       Hash ^= Hash >> 29;
     }
 
-    /// Append words already laid out as a key's, one part of
-    /// another key copied as it stands: "unresolved" says whether
-    /// they name something that did not resolve. Loop and append.
-    auto _AppendWords(const Span<const Word> words, const bool unresolved, const bool self) -> void {
-      HasUnresolved = HasUnresolved or unresolved;
-      HasSelf = HasSelf or self;
-      for (const auto word : words) { _Append(word); }
-    }
-
-    /// Continue this key with another's words, as though they
-    /// had been pushed here: the key of what a type stands for.
-    auto _AppendKey(TypeKey const &that) -> void {
+    /// Append "words", some or all of "that" key's, as though
+    /// they had been pushed here, with every flag it carries: the
+    /// one place a key's flags are copied to another.
+    auto _AppendPartOf(TypeKey const &that, const Span<const Word> words) -> void {
       HasUnresolved = HasUnresolved or that.HasUnresolved;
       HasSelf = HasSelf or that.HasSelf;
-      for (const auto word : that.Words) { _Append(word); }
+      HasUnevaluated = HasUnevaluated or that.HasUnevaluated;
+      for (const auto word : words) { _Append(word); }
     }
 
     /// Extract some part of this type key's "words" into its
@@ -424,16 +422,10 @@ namespace spp::analyse::scopes {
   SPP_EXP_FUN auto IsClosedTypeId(
     TypeId id) -> bool;
 
-  /// One argument of an instantiation's identity
-  /// ("TypeKeyHeader::Args"): for a parameter (by its "ParamId",
-  /// "Arg"), or positional (by its index, "Pos": a pack's element,
-  /// or one past the parameters), then a type or a comp value's
-  /// interned identity. A variadic parameter's argument is its pack's
-  /// list ("PackIdOf"), under the parameter, as any other's.
+  /// What a generic parameter is bound to: a type's identity or a
+  /// comp value's, whichever its parameter's kind is. Null is
+  /// neither, and binds nothing.
   SPP_EXP_CLS struct GnId {
-    /// What a generic parameter is bound to: a type's identity or a
-    /// comp value's, whichever its parameter's kind is. Null is
-    /// neither, and binds nothing.
     TypeId Type = nullptr;
     CompId Comp = nullptr;
 
@@ -447,6 +439,12 @@ namespace spp::analyse::scopes {
     auto operator==(GnId const &) const -> bool = default;
   };
 
+  /// One argument of an instantiation's identity
+  /// ("TypeKeyHeader::Args"): for a parameter (by its "ParamId",
+  /// "Arg"), or positional (by its index, "Pos": a pack's element,
+  /// or one past the parameters), then a type or a comp value's
+  /// interned identity. A variadic parameter's argument is its pack's
+  /// list ("PackIdOf"), under the parameter, as any other's.
   SPP_EXP_CLS struct TypeIdArg {
     /// For a parameter: not positional.
     bool Named = false;

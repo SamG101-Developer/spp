@@ -38,17 +38,16 @@ auto spp::analyse::utils::self_type::SubstituteSelf(
   BindSelf(bindings, *self, scope);
   auto out = type_resolution::ReadType(type, ExprSubst::In(scope, std::move(bindings)));
   if (not sm.has_value() or not meta.has_value()) { return out; }
-  out->Stage7_AnalyseSemantics(*sm, *meta);
+  out->Analyse(*sm, *meta);
   return out;
 }
 
 auto spp::analyse::utils::self_type::TypeIdWithSelf(
-  const TypeId instance_id, TypeAst const &written, Opt<Scope const&> written_in,
+  asts::utils::DeclaredType const &type, Opt<Scope const&> declared_in,
   const TypeId self) -> TypeId {
-  auto id = instance_id;
-  if (id == nullptr and written_in.has_value() and self != nullptr and type_predicates::DoesTypeNameSelf(written)) {
-    id = written_in->TypeIdOf(written);
-  }
+  auto id = type.InstanceId();
+  if (id == nullptr and declared_in.has_value() and self != nullptr
+    and type_predicates::DoesTypeNameSelf(*type.Get())) { id = declared_in->TypeIdOf(*type.Get()); }
   return SubstituteSelfId(id, self);
 }
 
@@ -56,7 +55,7 @@ auto spp::analyse::utils::self_type::MakeSelfTypeSymbol(
   Opt<Scope&> linked_scope, Scope &defined_in, const std::size_t pos) -> Shared<TypeSymbol> {
   // Create a "Self" symbol with a provided set of scopes.
   return MakeShared<TypeSymbol>(
-    MakeUnique<TypeIdentifierAst>(pos, "Self", nullptr),
+    MakeUnique<TypeIdentifierAst>(pos, TypeIdentifierAst::SelfNameId(), nullptr),
     nullptr, ToPtr(linked_scope), &defined_in, TypeKind::Self);
 }
 
@@ -78,12 +77,4 @@ auto spp::analyse::utils::self_type::RegisterSelf(
   auto *sym = sm.CurrentScope->FindTypeSymbol(name);
   if (sym->Alias != nullptr) { sym = sym->AliasTarget(*sm.CurrentScope); }
   AddSelfTypeSymbol(*sm.CurrentScope, FromPtr(sym->LinkedScope), name.PosStart());
-}
-
-auto spp::analyse::utils::self_type::RegisterProvisionalSelf(
-  TypeAst const &name, ScopeManager &sm) -> void {
-  if (name.IsCompilerGeneratedType()) { return; }
-  if (const auto base_sym = sm.CurrentScope->FindHeadSymbol(name)) {
-    AddSelfTypeSymbol(*sm.CurrentScope, FromPtr(base_sym->LinkedScope), name.PosStart());
-  }
 }

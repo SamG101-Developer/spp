@@ -719,3 +719,151 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_yield_rebound_to_another_generator_then_the_first_resumed, R"(
+  cls H { !public s: Str }
+  sup H { !public cor it(&self) -> Gen[&Str] { gen &self.s } }
+
+  fun f() -> Void {
+    let h1 = H(s=Str::from("first"))
+    let h2 = H(s=Str::from("second"))
+    let mut g1 = h1.it()
+    let mut g2 = h2.it()
+    let mut x = g1.res()
+    x = g2.res()
+    let y = g1.res()
+    case x of {
+      is &Str(..) { let n = x.to_uppercase() }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_yield_rebound_to_another_generator_then_the_first_owner_moved, R"(
+  cls H { !public s: Str }
+  sup H { !public cor it(&self) -> Gen[&Str] { gen &self.s } }
+
+  fun f() -> Void {
+    let h1 = H(s=Str::from("first"))
+    let h2 = H(s=Str::from("second"))
+    let mut g1 = h1.it()
+    let mut g2 = h2.it()
+    let mut x = g1.res()
+    x = g2.res()
+    std::mem::ops::drop(g1)
+    std::mem::ops::drop(h1)
+    case x of {
+      is &Str(..) { let n = x.to_uppercase() }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_yield_ended_by_a_resume_then_rebound_then_the_first_owner_moved, R"(
+  cls H { !public s: Str }
+  sup H { !public cor it(&self) -> Gen[&Str] { gen &self.s } }
+
+  fun f() -> Void {
+    let h1 = H(s=Str::from("first"))
+    let h2 = H(s=Str::from("second"))
+    let mut g1 = h1.it()
+    let mut g2 = h2.it()
+    let mut x = g1.res()
+    std::mem::ops::drop(g1.res())
+    x = g2.res()
+    std::mem::ops::drop(g1)
+    std::mem::ops::drop(h1)
+    case x of {
+      is &Str(..) { let n = x.to_uppercase() }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_invalid_memory_move_owner_after_its_generator_while_its_yield_is_used,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cls H { !public s: Str }
+  sup H { !public cor it(&self) -> Gen[&Str] { gen &self.s } }
+
+  fun f() -> Void {
+    let h = H(s=Str::from("owner"))
+    let mut g = h.it()
+    let x = g.res()
+    std::mem::ops::drop(g)
+    std::mem::ops::drop(h)
+    case x of {
+      is &Str(..) { let n = x.to_uppercase() }
+      else { }
+    }
+  }
+)");
+
+// A yield rebound by name is still the yield: the next "res" ends it, and the
+// new name is moved there, as the first was.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_memory_yield_rebound_by_a_let_then_resumed, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r = a.res()
+    let y = r
+    let s = a.res()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_invalid_memory_yield_rebound_by_a_let_used_after_the_next_resume,
+  SppUninitializedMemoryUseError, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r = a.res()
+    let y = r
+    let s = a.res()
+    let z = y
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_memory_yield_rebound_by_an_assignment_then_resumed, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let mut b = g()
+    let r = a.res()
+    let mut y = b.res()
+    y = r
+    let s = a.res()
+  }
+)");
+
+// A yield moved into a closure is held by the closure, which may be called
+// after any later "res": resuming while the closure holds it is refused.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_invalid_memory_yield_moved_into_a_closure_then_resumed,
+  SppMemoryOverlapUsageError, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r = a.res()
+    let c = |caps r| -> Void { let z = r }
+    let s = a.res()
+    c()
+  }
+)");

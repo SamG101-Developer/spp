@@ -1,21 +1,25 @@
 ---
 name: folded-template-body-reads-bindings
-description: "A cmp call folds the template's body, not the instantiation's: nested calls read Self and type args through the folded call's template bindings"
-updated: 2026-11-17
+description: "A cmp call folds the template's body: every generic it names is read through CompTimeGns, what the call binds"
+updated: 2026-12-30
 ---
 
-`PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime` runs `fn_proto->Impl` where `fn_proto` is
-`GetNonGnImpl()`, the template. A call inside that body was analysed in the template's scope, so its `SelfId` and type
-arguments are in the template's terms: `Self::zero()` in `sup [cmp w: U32] SizedFloatingPoint[w]` names
-`SizedFloatingPoint[w]`, whose `w` has no value, and a builtin reading the width (`SizedNumericLiteralTypeName`) ICEd
-("no numeric bounds for this type", open-bugs #64). Since 2026-11-17 the folding call unifies the template's `Self`
-(`FindEnclosingSelfType` of the template scope) with its concrete `Self` (`UnifyTypeIds`) and keeps the bindings in a
-thread-local for the duration of the body; each nested call substitutes its `SelfId` and type arguments with them
-(`SubstituteTypeId`). The previous fold's bindings are restored on the way out.
+`PostfixExpressionOperatorFunctionCallAst::QueryCompTime` runs the body of `Template()`, not the instance's, and that
+body was analysed in the template's terms: `n`, `T`, `Self::zero()`, `Fr[n]`. What they are for the call is in
+`CompilerMetaData::CompTimeGns`, a `GenericSubst` of the function's own generics, those of the `sup` block it is in, and
+`Self` (id 0), read off the chosen overload's scope (`overload_resolution::BoundGnsOf`). One the overload does not bind
+keeps the caller's binding: a method calling another of its block stays in the template, over the same `n`.
 
-**Why:** `F64::zero()` folded fine (the call names `F64` directly); only a call reaching a builtin through a generic
-body (`F64::nan()` -> `Self::zero()`) saw the template's `Self`.
+The readers: `IdentifierAst` (a comp parameter), the call (its type and comp arguments, `SelfId`),
+`PostfixExpressionOperatorStaticMemberAccessAst` (`Self::k`), `type_resolution::ReadCompTimeType` (the type of an object,
+array or tuple the body makes, analysed, as that instance may not exist yet), an array's repeat count, and
+`case_utils::ResolvePatternChecks` (the members a pattern names).
 
-**How to apply:** a new comp-time builtin that reads a type off `GnTypeArgs` gets the concrete type through this; a
-nested call whose types come from somewhere else than `SelfId`/type args (a parameter's declared type, say) is still in
-template terms. Related: [[evaluators-only-read-their-ast]], [[stage-9-walk-removed]].
+**Why:** only the function's own comp parameters and nested calls' types were bound, each its own way, so a method of
+`sup [cmp n: U32] Fr[n]` folded to the name `n` (open-bugs #117; #64 before it). The bindings are not written into the
+parameters' symbols: a callee analysed during the fold (`QueryBody`) would read its template as if `n` had that value.
+It runs with a fresh metadata, so with no bindings.
+
+**How to apply:** anything that evaluates a type or a comp name in `QueryCompTime` reads it through `CompTimeGns`. Match
+nothing against `Self` to find them: a method of a super class has the subclass as `Self`. Related:
+[[evaluators-only-read-their-ast]], [[stage-9-walk-removed]].

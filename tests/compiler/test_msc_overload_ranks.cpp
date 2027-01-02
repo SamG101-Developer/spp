@@ -865,3 +865,236 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let b: Bool = r
   }
 )");
+
+// --- A pattern inside another ----------------------------------------------------------------------------------------
+
+// Everything "Mk[T]" takes, "T" does too, so it is the narrower, wherever it is declared.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanks,
+  test_valid_pattern_beats_bare_parameter, R"(
+  cls Mk[T] { !public t: T }
+  fun g[T](a: Mk[T]) -> Bool { ret true }
+  fun g[T](a: T) -> U32 { ret 1_u32 }
+  fun f(a: Mk[S32]) -> Void {
+    let r = g(a)
+    let b: Bool = r
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanks,
+  test_valid_pattern_beats_bare_parameter_declared_second, R"(
+  cls Mk[T] { !public t: T }
+  fun g[T](a: T) -> U32 { ret 1_u32 }
+  fun g[T](a: Mk[T]) -> Bool { ret true }
+  fun f(a: Mk[S32]) -> Void {
+    let r = g(a)
+    let b: Bool = r
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanks,
+  test_invalid_pattern_outside_the_constraint_is_ambiguous,
+  SppFunctionCallOverloadAmbiguousError, R"(
+  cls Mark { }
+  cls Mk[T] { !public t: T }
+  sup Mk[S32] ext Mark { }
+  fun g[T](a: Mk[T]) -> U32 { ret 1_u32 }
+  fun g[T: Mark](a: T) -> U32 { ret 2_u32 }
+  fun f(a: Mk[S32]) -> U32 { ret g(a) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanks,
+  test_invalid_overlapping_patterns_are_ambiguous,
+  SppFunctionCallOverloadAmbiguousError, R"(
+  cls Two[A, B] {
+    !public a: A
+    !public b: B
+  }
+  fun g[T](a: Two[T, U32]) -> U32 { ret 1_u32 }
+  fun g[T](a: Two[U32, T]) -> U32 { ret 2_u32 }
+  fun f(a: Two[U32, U32]) -> U32 { ret g(a) }
+)");
+
+// --- A function value -----------------------------------------------------------------------------------------------
+
+// Named as a value, a function is the overload a call with the function type's arguments makes, whatever order they are
+// declared in; several that fit alike are ambiguous, wherever the value goes (open bug 157). Which one runs is
+// checked by "check-fn-values.sh".
+#define AMBIGUOUS_G R"(
+  fun g[T: Copy](a: T, b: U32) -> U32 { ret 1_u32 }
+  fun g[T: Copy](a: U32, b: T) -> U32 { ret 2_u32 }
+)"
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_ambiguous_as_an_argument,
+  SppFunctionCallOverloadAmbiguousError, AMBIGUOUS_G R"(
+  fun apply(f: FunRef[(U32, U32), U32]) -> U32 { ret f(5_u32, 6_u32) }
+  fun h() -> U32 { ret apply(g) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_ambiguous_declared_the_other_way_round,
+  SppFunctionCallOverloadAmbiguousError, R"(
+  fun g[T: Copy](a: U32, b: T) -> U32 { ret 2_u32 }
+  fun g[T: Copy](a: T, b: U32) -> U32 { ret 1_u32 }
+  fun apply(f: FunRef[(U32, U32), U32]) -> U32 { ret f(5_u32, 6_u32) }
+  fun h() -> U32 { ret apply(g) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_ambiguous_in_a_let,
+  SppFunctionCallOverloadAmbiguousError, AMBIGUOUS_G R"(
+  fun h() -> U32 {
+    let f: FunRef[(U32, U32), U32] = g
+    ret f(5_u32, 6_u32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_ambiguous_as_a_returned_value,
+  SppFunctionCallOverloadAmbiguousError, AMBIGUOUS_G R"(
+  fun h() -> FunRef[(U32, U32), U32] { ret g }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_ambiguous_in_a_tuple,
+  SppFunctionCallOverloadAmbiguousError, AMBIGUOUS_G R"(
+  fun h() -> Void {
+    let f: (FunRef[(U32, U32), U32], U32) = (g, 1_u32)
+    std::mem::ops::drop(f)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_ambiguous_method,
+  SppFunctionCallOverloadAmbiguousError, R"(
+  cls C { }
+  sup C {
+    !public fun m[T: Copy](&self, a: T, b: U32) -> U32 { ret 1_u32 }
+    !public fun m[T: Copy](&self, a: U32, b: T) -> U32 { ret 2_u32 }
+  }
+  fun h() -> Void {
+    let f: FunRef[(&C, U32, U32), U32] = C::m
+    std::mem::ops::drop(f)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_valid_only_one_fits, AMBIGUOUS_G R"(
+  fun h() -> U32 {
+    let first: FunRef[(Bool, U32), U32] = g
+    let second: FunRef[(U32, Bool), U32] = g
+    ret first(true, 1_u32) + second(1_u32, true)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_valid_narrower_wins, R"(
+  cls Mark { }
+  sup U32 ext Mark { }
+  fun g[T: Copy](a: T) -> U32 { ret 1_u32 }
+  fun g[T: Copy and Mark](a: T) -> U32 { ret 2_u32 }
+  fun h() -> U32 {
+    let f: FunRef[(U32,), U32] = g
+    ret f(1_u32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_valid_pattern_beats_bare_parameter, R"(
+  cls Mk[T] { !public t: T }
+  fun g[T](a: Mk[T]) -> U32 { ret 1_u32 }
+  fun g[T](a: T) -> U32 { ret 2_u32 }
+  fun h() -> U32 {
+    let f: FunRef[(Mk[S32],), U32] = g
+    ret f(Mk(t=1_s32))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_valid_pattern_beats_bare_parameter_declared_second, R"(
+  cls Mk[T] { !public t: T }
+  fun g[T](a: T) -> U32 { ret 1_u32 }
+  fun g[T](a: Mk[T]) -> U32 { ret 2_u32 }
+  fun h() -> U32 {
+    let f: FunRef[(Mk[S32],), U32] = g
+    ret f(Mk(t=1_s32))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_overlapping_patterns_are_ambiguous,
+  SppFunctionCallOverloadAmbiguousError, R"(
+  cls Two[A, B] {
+    !public a: A
+    !public b: B
+  }
+  fun g[T](a: Two[T, U32]) -> U32 { ret 1_u32 }
+  fun g[T](a: Two[U32, T]) -> U32 { ret 2_u32 }
+  fun h() -> U32 {
+    let f: FunRef[(Two[U32, U32],), U32] = g
+    ret f(Two(a=1_u32, b=2_u32))
+  }
+)");
+
+#undef AMBIGUOUS_G
+
+// A generic pack takes what the function type lists, after the parameters before it (open bug 158).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_valid_generic_pack, R"(
+  fun g[..Ts](..a: Ts) -> U32 { ret 1_u32 }
+  fun k[T: Copy, ..Ts](x: T, ..a: Ts) -> T { ret x }
+  fun h() -> U32 {
+    let none: FunRef[(), U32] = g
+    let one: FunRef[(U32,), U32] = g
+    let two: FunRef[(U32, Bool), U32] = g
+    let rest: FunRef[(U32, Bool, Str), U32] = k
+    ret none() + one(1_u32) + two(1_u32, true) + rest(1_u32, true, Str::new())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_valid_generic_pack_from_a_template, R"(
+  fun g[..Ts](..a: Ts) -> U32 { ret 1_u32 }
+  fun pair[T: Copy](x: T) -> U32 {
+    let f: FunRef[(T, T), U32] = g
+    ret f(x, x)
+  }
+  fun h() -> U32 { ret pair(1_u32) + pair(true) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloadRanksFnValue,
+  test_invalid_generic_pack_too_few_arguments,
+  SppTypeMismatchError, R"(
+  fun k[..Ts](x: U32, ..a: Ts) -> U32 { ret x }
+  fun h() -> Void {
+    let f: FunRef[(), U32] = k
+  }
+)");
+
+// Open bug 159: a pack of borrows ("&Ts") is not seen as open.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloadRanksFnValue,
+  DISABLED_test_valid_borrowed_generic_pack, R"(
+  fun refs[..Ts](..xs: &Ts) -> U32 { ret 1_u32 }
+  fun h() -> Void {
+    let f: FunRef[(&Bool, &U32), U32] = refs
+  }
+)");

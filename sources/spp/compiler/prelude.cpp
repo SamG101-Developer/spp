@@ -1,11 +1,20 @@
 module spp.compiler.prelude;
+import spp.asts.ast;
+import spp.asts.expression_ast;
+import spp.asts.module_implementation_ast;
+import spp.asts.module_prototype_ast;
+import spp.asts.type_ast;
+import spp.asts.use_statement_ast;
+import spp.asts.use_statement_variable_ast;
+import spp.asts.utils.ast_utils;
 import spp.utils.types;
 import std;
 
 // Defined here, not inline in the interface: MSVC emits no definition
 // for an exported inline variable with a dynamic initialiser.
 // "F128" is compiled only where SPP-STL declares it (its "!cfg" in
-// "std/number.spp", float-upgrade L1): the two conditions must match.
+// "std/number.spp", float-upgrade L1): the two conditions must match. It names
+// "cfg" in full, as a module this is copied into may have a "cfg" of its own.
 const spp::Str spp::compiler::kPrelude = R"(
 use std::annotations::annotation
 use std::annotations::public
@@ -46,7 +55,7 @@ use std::number::F8
 use std::number::F16
 use std::number::F32
 use std::number::F64
-!cfg(os="linux", pointer_width="64") use std::number::F128
+!std::annotations::cfg(os="linux", pointer_width="64") use std::number::F128
 use std::void::Void
 use std::option::Opt
 use std::option::None
@@ -70,26 +79,26 @@ use std::future::Fut
 )";
 
 auto spp::compiler::PreludeFor(
-  Vec<Str> const &ns_parts) -> Str {
-  // The module's namespace as written in a "use", with the trailing "::" so
+  asts::ModulePrototypeAst const &prelude,
+  Vec<Str> const &ns_parts) -> Vec<Unique<asts::Ast>> {
+  // The module's namespace as a path is written, with the trailing "::" so
   // "std::str" does not match "std::string::Str".
-  auto own = Str("use ");
+  auto own = Str();
   for (auto const &part : ns_parts) { own += part + "::"; }
 
-  // Keep every line but a "use" of a name directly in that namespace; one in a
+  // Copy every line but a "use" of a name directly in that namespace; one in a
   // namespace nested below it is another module's.
-  auto prelude = Str();
-  auto rest = StrView(kPrelude);
-  while (not rest.empty()) {
-    const auto end = rest.find('\n');
-    const auto line = rest.substr(0, end);
-    rest = end == StrView::npos ? StrView() : rest.substr(end + 1);
+  auto lines = Vec<Unique<asts::Ast>>();
+  for (auto const &line : prelude.Impl->Members) {
+    // A type is imported by one node, and a function or annotation by another.
+    const auto type = line->To<asts::UseStatementAst>();
+    const auto path = type != nullptr
+      ? type->OldType->ToString()
+      : line->As<asts::UseStatementVariableAst>()->OldVar->ToString();
+    if (path.starts_with(own) and path.find("::", own.length()) == Str::npos) { continue; }
 
-    // A "use" behind an annotation ("!cfg(...) use ...") is read from the "use".
-    const auto use_at = line.find("use ");
-    const auto use = use_at == StrView::npos ? line : line.substr(use_at);
-    if (use.starts_with(own) and use.find("::", own.length()) == StrView::npos) { continue; }
-    prelude.append(line).push_back('\n');
+    // Each module's is a node of its own, not another view of the prelude's.
+    lines.emplace_back(asts::AstDuplicate(*line));
   }
-  return prelude;
+  return lines;
 }

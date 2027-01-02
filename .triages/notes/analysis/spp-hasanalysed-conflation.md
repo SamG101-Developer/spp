@@ -1,17 +1,21 @@
 ---
 name: spp-hasanalysed-conflation
 description: "_Resolved exists but is NOT carried by Clone; doing so perturbs diagnostics, because the visibility check is order-dependent"
-updated: 2026-09-04
+updated: 2026-12-30
 ---
 
-`TypeIdentifierAst::_HasAnalysed` means the stage checks have run (cleared by `ResetCache()`, which eight prototype
+**2026-12-30:** the two halves are now `TypeIdentifierAst::_State` (`kNew`, `kResolved`, `kChecked`): resolved once,
+checked once by `_Check`, at `TypeDepth::kCheck`. `Clone()` still starts at `kNew`, and the visibility check still runs as
+a name is resolved. What follows is the history, in the names of the time.
+
+`TypeIdentifierAst::_HasAnalysed` meant the stage checks have run (cleared by `ResetCache()`, which eight prototype
 sites use to force stage-7 analysis early for error ordering). `_Resolved` means the node's **value** has settled -
 generic args named and qualified, `Self` resolved, variants collapsed - and is never cleared. Only `ToView()` keys off
 it today.
 
 ## The settle/check split was built and then backed out (2026-09-04)
 
-Gating the settling half of `Stage7_AnalyseSemantics` on `not _Resolved`, and carrying `_Resolved` through `Clone()`,
+Gating the settling half of `Analyse` on `not _Resolved`, and carrying `_Resolved` through `Clone()`,
 works and is worth **~15% wall clock** (settle skipped on 88k of 260k eligible analyses, up from 12k without the clone
 propagation). It was still reverted, on the maintainer's call - *"this is too messy, this hooks into too much"*.
 
@@ -23,15 +27,15 @@ argument and a `sup ... ext` superclass. Whether it fires comes down to which co
 to hold.
 
 Root cause: a type symbol's visibility is only synced from its annotations in `ClassPrototypeAst::Stage5_LoadSupScopes`,
-so nothing before `kPreAnalyseSemantics` has an answer - while `FunctionParameterAst::Stage7_AnalyseSemantics`
+so nothing before `kPreAnalyseSemantics` has an answer - while `FunctionParameterAst::Analyse`
 (2387 calls at `kLoadSupScopes` vs 82 at stage 7) and `ClassAttributeAst::Stage5_LoadSupScopes` both replace the
 written occurrence with `FqName()` *during* stage 5. The check only ever fires because
-`FunctionPrototypeAst::Stage6_PreAnalyseSemantics` re-analyses `param->Type` and sometimes still finds a written node.
+`FunctionPrototypeAst::SettleSignature` (stage 6, then) re-analyses `param->Type` and sometimes still finds a written node.
 
 **Fixing the check properly is the prerequisite, and it is its own piece of work.** A full fix was built and reverted:
 `DecideVisibility` as the single implementation, a deferred `{symbol, occurrence, accessing scope}` list drained at the
 start of stage 6, `_VisibilityChecked`/`_VisibilityDeferred` carried by `Clone()`, and a recursive walk of
-`Source.OriginalOldType` for alias targets. It made all ten type positions report correctly with no false positives -
+the written target for aliases (`TypeStatementAst::OldType.Written` now). It made all ten type positions report correctly with no false positives -
 but it touches `visibility_utils`, `compiler_boot`, `type_statement_ast` and the `TypeIdentifierAst` flag set.
 
 **Four dead ends, do not retry:**

@@ -17,8 +17,6 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionOperatorAst : Ast {
 
   ~TypeUnaryExpressionOperatorAst() override;
 
-  auto operator<=>(TypeUnaryExpressionOperatorAst const &) const -> Ordering;
-
   auto operator==(TypeUnaryExpressionOperatorAst const &) const -> bool;
 
   SPP_ATTR_NODISCARD virtual auto EqualsOpBorrow(TypeUnaryExpressionOperatorBorrowAst const &) const -> Ordering;

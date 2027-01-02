@@ -5,12 +5,12 @@ export module spp.asts.postfix_expression_operator_keyword_not_ast;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorKeywordNotAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -18,24 +18,23 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordNotAst final : Pos
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorKeywordNotAst);
 
   /// The "." token that indicates a member access operation.
-  Unique<TokenAst> TokDot;
+  lex::Token TokDot;
 
   /// The "not" token that indicates a keyword not operation.
-  Unique<TokenAst> TokNot;
+  lex::Token TokNot;
 
   PostfixExpressionOperatorKeywordNotAst(
-    decltype(TokDot) &&tok_dot,
-    decltype(TokNot) &&tok_not);
+    lex::Token tok_dot,
+    lex::Token tok_not);
 
   ~PostfixExpressionOperatorKeywordNotAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };

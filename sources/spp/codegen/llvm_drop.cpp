@@ -5,7 +5,9 @@ module spp.codegen.llvm_drop;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -14,7 +16,6 @@ import spp.asts.identifier_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_coros;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_layout;
@@ -76,22 +77,7 @@ auto spp::codegen::EmitDrop(
   // one abandoned part-way is parked mid-body, and both hold their frame until someone destroys them. The
   // values the frame still owns are dropped by its own destroy edge, at the "gen" it is parked on.
   if (moved.empty() and analyse::utils::type_predicates::IsTypeGenerator(type, *sm.CurrentScope)) {
-    const auto ptr_ty = ctx.Builder.getPtrTy();
-    const auto handle = ctx.Builder.CreateLoad(ptr_ty, ptr, "drop.gen.handle");
-
-    // A handle is null only if it was never assigned one; destroying that would fault.
-    const auto func = ctx.Builder.GetInsertBlock()->getParent();
-    const auto live_bb = llvm::BasicBlock::Create(*ctx.Context, "drop.gen.live", func);
-    const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, "drop.gen.done", func);
-    ctx.Builder.CreateCondBr(ctx.Builder.CreateIsNotNull(handle, "drop.gen.ok"), live_bb, done_bb);
-
-    ctx.Builder.SetInsertPoint(live_bb);
-    const auto coro_destroy = llvm::Intrinsic::getOrInsertDeclaration(
-      ctx.Module.get(), llvm::Intrinsic::coro_destroy);
-    ctx.Builder.CreateCall(
-      coro_destroy, {handle}, CfiGenCallBundles(type, CoroEdge::Destroy, ctx));
-    ctx.Builder.CreateBr(done_bb);
-    ctx.Builder.SetInsertPoint(done_bb);
+    EmitGenDestroy(ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), ptr, "drop.gen.handle"), type, sm, ctx);
     return;
   }
 
@@ -102,6 +88,16 @@ auto spp::codegen::EmitDrop(
   if (const auto drop_proto = own_drop ? FindDropOverload(type_sym, sm, meta) : nullptr; drop_proto != nullptr) {
     if (not moved.empty()) {
       spp::Ice("a value of " + type_sym.FqName()->ToString() + ", with its own destructor, is destroyed with a part missing");
+    }
+
+    // A class superimposing a generator ("Indexed" over "GenOnce") carries its handle in its first field, and with
+    // no "drop" of its own is destroyed as that generator.
+    if (const auto gen = analyse::utils::marker_sups::GenSupOf(type, *sm.CurrentScope);
+      gen.Symbol != nullptr
+      and FindDropOverload(*gen.Symbol, sm, meta) == drop_proto) {
+      const auto slot = EmitPartPtr(type, ptr, 0, false, "drop.gen.slot", ctx);
+      EmitGenDestroy(ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), slot, "drop.gen.handle"), gen, sm, ctx);
+      return;
     }
 
     // A "drop" reached only through this path may not have been declared yet, because nothing in the source ever
@@ -175,7 +171,7 @@ auto spp::codegen::EmitDrop(
     // are separate fields, found through the layout's index map: the S++ layout re-orders a struct's fields to
     // minimise padding, and a tuple's leaves out its valueless ("Void") elements.
     const auto part_ptr = EmitPartPtr(
-      elem_ty, *type_sym.LlvmInfo, ptr, part.Index, is_arr, "drop.part." + part.Step->Val, ctx);
+      type, ptr, part.Index, is_arr, "drop.part." + part.Step->Val, ctx);
     EmitDrop(part.Ref, part_ptr, sm, meta, ctx, PathsUnder(moved, step), PathsUnder(taken_apart, step));
   }
 }
@@ -288,7 +284,7 @@ auto spp::codegen::PushTemporary(
   LlvmCtx &ctx)
   -> void {
   ctx.Pending->Held.push_back(
-    {.Ptr = ptr, .Type = MakeShared<analyse::scopes::TypeRef>(type), .Moved = std::move(moved)});
+    {.Ptr = ptr, .Type = type, .Moved = std::move(moved)});
 }
 
 auto spp::codegen::TemporaryDepth(
@@ -308,7 +304,7 @@ auto spp::codegen::EmitTemporaryDrops(
   for (auto i = held.size(); i > from; --i) {
     const auto block = ctx.Builder.GetInsertBlock();
     if (block == nullptr or block->hasTerminator()) { return; }
-    EmitDrop(*held[i - 1uz].Type, held[i - 1uz].Ptr, sm, meta, ctx, held[i - 1uz].Moved);
+    EmitDrop(held[i - 1uz].Type, held[i - 1uz].Ptr, sm, meta, ctx, held[i - 1uz].Moved);
   }
 }
 
@@ -332,3 +328,31 @@ auto spp::codegen::EndTemporaryRegion(
   PopTemporaries(from, ctx);
   EmitOwnedDrops(scope, named, at, sm, meta, ctx);
 }
+
+SPP_MOD_BEGIN
+spp::codegen::HeldParts::HeldParts(LlvmCtx &ctx) :
+  _Ctx(ctx) {
+}
+
+spp::codegen::HeldParts::~HeldParts() {
+  Release();
+}
+
+auto spp::codegen::HeldParts::Hold(
+  asts::Ast const &part, llvm::Value *const value,
+  asts::meta::CompilerMetaData const &meta)
+  -> llvm::Value* {
+  const auto type = meta.Facts->HeldParts.Find(part);
+  if (value == nullptr or not type.has_value()) { return value; }
+  _Slots.emplace_back(LlvmEntrySpill(value, "held.part", _Ctx));
+  PushTemporary(_Slots.back(), *type, {}, _Ctx);
+  return value;
+}
+
+auto spp::codegen::HeldParts::Release() -> void {
+  // By slot: a temporary a part borrows is held among them, and stays.
+  _Ctx.Pending->Held |= genex::actions::remove_if(
+    [&](auto const &held) { return genex::contains(_Slots, held.Ptr); });
+  _Slots.clear();
+}
+SPP_MOD_END

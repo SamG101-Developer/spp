@@ -46,6 +46,7 @@ Todo
 [Mm]onomorphis(e|es|ed|ing|ation)
 [Mm]ultiprecision
 [Mm]utex[es]?
+[Nn]amespaced?
 [Nn]amespaces?
 [Oo]ptionals
 [Pp]arameterization
@@ -72,6 +73,8 @@ Todo
 [Tt]oolchains?
 [Tt]uples?
 [Uu]nary
+[Uu]nstaged?
+[Uu]ntracked
 [Uu]ntaken
 [Uu]serspaces?
 [Uu]noptimised
@@ -154,6 +157,7 @@ errno
 qemu
 libpthread
 libdl
+libm
 recv
 repo
 Cfg

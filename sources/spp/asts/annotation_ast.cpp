@@ -1,7 +1,6 @@
 module;
 #include <spp/macros.hpp>
 #include <spp/analyse/macros.hpp>
-#include <spp/parse/macros.hpp>
 
 module spp.asts.annotation_ast;
 import spp.analyse.errors.semantic_error;
@@ -10,13 +9,17 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.sup_blocks;
+import spp.asts.boolean_literal_ast;
+import spp.asts.class_attribute_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
+import spp.asts.function_call_argument_positional_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
@@ -25,10 +28,10 @@ import spp.asts.module_prototype_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
+import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.string_literal_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -39,8 +42,6 @@ import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.ast_utils;
 import spp.asts.utils.visibility;
 import spp.codegen.llvm_abi;
-import spp.lex.lexer;
-import spp.parse.parser_spp;
 import spp.utils.strings;
 import std;
 
@@ -48,6 +49,7 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeSymbol);
+use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, Abi);
@@ -62,6 +64,13 @@ namespace spp::asts {
   /// function or class, or a unit test, is public.
   static auto _VisibilityOf(
     annotation_utils::BuiltinAnnotation builtin) -> Opt<Visibility>;
+
+  /// The "Annotation" flag of the kind of ast an annotation is on, or 0, which
+  /// no target allows. A function's, a type's and a constant's is by what it is
+  /// written in: one in an extension block overrides its super class's, whose
+  /// visibility it has.
+  static auto _KindOf(
+    Ast const &ctx) -> std::uint64_t;
 }
 
 /// [CHECKED]
@@ -77,18 +86,35 @@ auto spp::asts::_VisibilityOf(
   return static_cast<Visibility>(std::to_underlying(builtin));
 }
 
+auto spp::asts::_KindOf(
+  Ast const &ctx) -> std::uint64_t {
+  using annotation_utils::AnnotationInfo;
+  if (ctx.To<ClassPrototypeAst>()) { return AnnotationInfo::kClassCtx; }
+  if (ctx.To<ClassAttributeAst>()) { return AnnotationInfo::kAttributeCtx; }
+  const auto in_ext = ctx.GetAstCtx() != nullptr and ctx.GetAstCtx()->To<SupPrototypeExtensionAst>() != nullptr;
+  if (ctx.To<TypeStatementAst>()) { return in_ext ? AnnotationInfo::kExtTypeStmtCtx : AnnotationInfo::kTypeStmtCtx; }
+  if (ctx.To<CmpStatementAst>()) { return in_ext ? AnnotationInfo::kExtCmpStmtCtx : AnnotationInfo::kCmpStmtCtx; }
+  if (sup_blocks::IsSupBlock(ctx)) { return AnnotationInfo::kSupCtx; }
+  if (ctx.To<FunctionPrototypeAst>()) {
+    auto const &outer = *ctx.GetAstCtx();
+    if (outer.To<ModulePrototypeAst>()) { return AnnotationInfo::kFunctionCtx; }
+    if (outer.To<SupPrototypeFunctionsAst>()) { return AnnotationInfo::kMethodCtx; }
+    if (in_ext) { return AnnotationInfo::kExtMethodCtx; }
+  }
+  return 0;
+}
+
 SPP_MOD_BEGIN
 /// [CHECKED]
 spp::asts::AnnotationAst::AnnotationAst(
-  decltype(TokExclamationMark) &&tok_exclamation_mark,
+  const lex::Token tok_exclamation_mark,
   decltype(Name) &&name,
   decltype(GnArgGroup) &&gn_arg_group,
   decltype(FnArgGroup) &&fn_arg_group) :
-  TokExclamationMark(std::move(tok_exclamation_mark)),
+  TokExclamationMark(tok_exclamation_mark),
   Name(std::move(name)),
   GnArgGroup(std::move(gn_arg_group)),
-  FnArgGroup(std::move(fn_arg_group)),
-  _Target(nullptr) {
+  FnArgGroup(std::move(fn_arg_group)) {
   // Default the two optional argument groups.
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnArgGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->FnArgGroup);
@@ -100,7 +126,7 @@ spp::asts::AnnotationAst::~AnnotationAst() = default;
 /// [CHECKED]
 auto spp::asts::AnnotationAst::PosStart() const -> std::size_t {
   // Use the "!" token.
-  return TokExclamationMark->PosStart();
+  return TokExclamationMark.PosStart();
 }
 
 /// [CHECKED]
@@ -111,107 +137,61 @@ auto spp::asts::AnnotationAst::PosEnd() const -> std::size_t {
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  auto ast = MakeUnique<AnnotationAst>(
-    AstClone(TokExclamationMark),
+  return MakeUnique<AnnotationAst>(
+    TokExclamationMark,
     AstClone(Name),
     AstClone(GnArgGroup),
     AstClone(FnArgGroup));
-  ast->Builtin = Builtin;
-  ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
-  ast->_Target = _Target;
-  ast->_BuiltinResolved = _BuiltinResolved;
-  return ast;
 }
 
-/// [CHECKED]
-auto spp::asts::AnnotationAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_APPEND(TokExclamationMark);
-  SPP_STRING_APPEND(Name);
-  SPP_STRING_APPEND(GnArgGroup);
-  SPP_STRING_APPEND(FnArgGroup);
-  SPP_STRING_END;
+auto spp::asts::AnnotationAst::ApplyAllIn(
+  Ast &body, Scope const &scope) -> void {
+  for (auto *const member : AstBody(body)) {
+    if (auto const *const annotations = AstAnnotations(*member); annotations != nullptr) {
+      for (auto const &a : *annotations) { a->ApplyBuiltin(scope); }
+    }
+    if (auto const *const fun = member->To<FunctionPrototypeAst>()) { fun->CheckOverloadVisibility(); }
+    if (AstNameOrNull(*member) != nullptr) { ApplyAllIn(*member, scope); }
+  }
 }
 
-/// [CHECKED]
-auto spp::asts::AnnotationAst::operator==(
-  AnnotationAst const &that) const -> bool {
-  // Annotation equality is based on the name.
-  return *Name == *that.Name;
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage1_PreProcess(
-  Opt<Ast&> ctx) -> void {
-  // Default AST processing (sets context).
-  Ast::Stage1_PreProcess(ctx);
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage2_GenTopLvlScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Default AST processing (sets scope).
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &) -> void {
+auto spp::asts::AnnotationAst::ApplyBuiltin(
+  Scope const &scope) -> void {
   IMPORT_UTILS;
-  // Get the fully qualified name of the annotation, to bypass "use"-imports
-  // annotations. Needed to check if we are currently analysing a "!annotation"
-  // annotation.
-  if (not _ResolveBuiltin(sm)) { return; }
-  const auto func_ctx = _Ctx->To<FunctionPrototypeAst>();
+  // An unknown one is raised in analysis.
+  auto const *const sym = _DefinitionIn(scope);
+  if (sym == nullptr) { return; }
+  Builtin = annotation_utils::BuiltinAnnotationOf(sym->FqName()->ToString());
 
-  // Early-apply the visibility annotations as some stage 5 mechanics need it in
-  // asts that can have visibility.
-  _ApplyVisibility();
+  // The visibility, for the asts that have one: a symbol reads its
+  // declaration's ("VisibilityFrom").
+  if (const auto vis = _VisibilityOf(Builtin)) {
+    if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
+      vis_ctx->Visibility = {*vis, this};
+    }
+  }
 
   // If this is a "!annotation" annotation, check that it is a valid target
   // (unique for this ast), as a cmp function, so future steps can read off it
   // properly. Root of all annotations.
   if (Builtin == annotation_utils::BuiltinAnnotation::kAnnotation) {
+    const auto func_ctx = _Ctx->To<FunctionPrototypeAst>();
     RaiseIf<SppAnnotationTargetNotACmpFunctionError>(
       not(func_ctx and func_ctx->TokCmp),
       ERR_ARGS(*this, *_Ctx));
     func_ctx->MarkAsAnnotation(*this);
   }
-}
 
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-
-  // Analyse the target identifier to ensure that it is valid (the "()" call is
-  // held apart, in "FnArgGroup").
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.IgnoreAccessModifierViolations = true;
-    Name->Stage7_AnalyseSemantics(sm, meta);
-  }
-
-  // Resolved in stage 4, unless its function was not found yet. Todo: Work out
-  // why this might be so we can simplify.
-  if (not _BuiltinResolved) { _ResolveBuiltin(sm); }
-
-  // For the known builtin annotations, they will attempt to modify their
-  // contextual objects if possible, for required behaviour like virtual and
-  // abstract tags on function prototypes. If the context is incorrect, nothing
-  // happens, and a later stage will pick up the error.
-  _ApplyVisibility();
-  if (const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>()) {
-    _MarkFun(*fun_ctx);
-  }
+  // What the other builtins set on the function or class they are on, like
+  // virtual and abstract. On anything else nothing happens, and analysis raises
+  // the error.
+  if (const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>()) { _MarkFun(*fun_ctx); }
   if (const auto cls_ctx = _Ctx->To<ClassPrototypeAst>()) {
-    _MarkCls(*cls_ctx, *sm.CurrentScope->FindHeadSymbol(*cls_ctx->Name));
+    _MarkCls(*cls_ctx, *cls_ctx->GetAstScope()->LinkedTypeSymbol);
   }
 }
 
-auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
+auto spp::asts::AnnotationAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Todo: Validate "Void" return type on annotation + test.
@@ -220,39 +200,61 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // compiled at all. They are moved onto the "type" or "cmp" statement it is
   // converted to, but keep the "use" as their context, so the statement they
   // were written on is the one checked, not the conversion.
-  if (not _BuiltinResolved) { _ResolveBuiltin(sm); }
+  const auto on_use = _Ctx->To<UseStatementAst>() != nullptr or _Ctx->To<UseStatementVariableAst>() != nullptr;
   RaiseIf<SppAnnotationOnUseStatementError>(
-    Builtin != annotation_utils::BuiltinAnnotation::kCfg and
-    (_Ctx->To<UseStatementAst>() != nullptr or _Ctx->To<UseStatementVariableAst>() != nullptr),
-    ERR_ARGS(*this, *_Ctx));
+    on_use and Builtin != annotation_utils::BuiltinAnnotation::kCfg, ERR_ARGS(*this, *_Ctx));
 
   // Convert the target into a function call to ensure it exists a function
   // (previous checks were just for the identifier part).
   auto [op, op_ptr] = MakeUniqueAndRaw<
     PostfixExpressionOperatorFunctionCallAst>(
-    std::move(GnArgGroup), std::move(FnArgGroup), nullptr);
+    AstClone(GnArgGroup), AstClone(FnArgGroup), nullptr);
   op->Source.OriginalExpr = this;
   const auto pf = MakeUnique<PostfixExpressionAst>(
-    AstClone(Name), std::move(op));
-  pf->Stage7_AnalyseSemantics(sm, meta);
+    _DefinitionName(*sm.CurrentScope), std::move(op));
+  pf->Analyse(sm, meta);
 
-  // Restore the function and generic arguments off of the transformed function
-  // call.
-  GnArgGroup = std::move(op_ptr->GnArgGroup);
-  FnArgGroup = std::move(op_ptr->FnArgGroup);
+  _Passed = AstClone(&op_ptr->Passed(meta));
 
   // Check the target function is an annotation (via the "!annotation"
   // annotation). The target function is shown from its own scope, which can be
   // another file than the annotation.
-  const auto overload = op_ptr->ResolvedProto();
+  const auto overload = op_ptr->ResolvedProto(meta);
+  auto *const definition = overload->GetAnnotationInfo();
   RaiseIf<SppAnnotationTargetNotAnAnnotationError>(
-    not overload->GetAnnotationInfo(),
-    ERR_ARGS(*this, *overload));
+    definition == nullptr, ERR_ARGS(*this, *overload));
 
-  // Stamp the overload as the "target" of this annotation. Run the checks on
-  // the target of the annotation vs the allowlist for it.
-  _Target = overload;
-  _CheckTarget(sm, meta);
+  // Check what this is on against what the annotation allows. A "use" is not
+  // one of its kinds, and was checked above.
+  if (not on_use) { _CheckTarget(*definition, sm, meta); }
+}
+
+auto spp::asts::AnnotationAst::_DefinitionIn(
+  Scope const &scope) const -> VariableSymbol const* {
+  auto const *const module = scope.GetParentModule();
+  return (module != nullptr ? *module : scope).FindVarSymbolOutermost(*Name).first;
+}
+
+auto spp::asts::AnnotationAst::_DefinitionName(
+  Scope const &scope) const -> Unique<ExpressionAst> {
+  IMPORT_UTILS;
+  auto const *const name = Name->To<IdentifierAst>();
+  if (name == nullptr) { return AstClone(Name); }
+
+  // An unknown one is raised here, as a member of its name would be found.
+  auto const *const sym = _DefinitionIn(scope);
+  if (sym == nullptr) {
+    member_lookup::RaiseMissingIdentifierAndClosestOptions(*name, scope.GetParentModule()->GetAllVarSymbols(), {});
+  }
+  if (scope.FindVarSymbol(*name) == sym) { return AstClone(Name); }
+
+  // Its last part is the one written here, for an error to point at.
+  // cppcheck-suppress nullPointerRedundantCheck
+  auto full = Unique<ExpressionAst>(AstClone(sym->UseTarget()->FqName()));
+  if (auto const *const path = full->To<PostfixExpressionAst>(); path != nullptr) {
+    path->Op->As<PostfixExpressionOperatorStaticMemberAccessAst>()->Name->TakeSpanOf(*Name);
+  }
+  return full;
 }
 
 /// [CHECKED]
@@ -267,27 +269,22 @@ auto spp::asts::AnnotationAst::ConvName() const -> Str {
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::_CheckTarget(
-  ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  analyse::utils::annotation_utils::AnnotationInfo &annotation_info, ScopeManager const &sm,
+  CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  using annotation_utils::AnnotationInfo;
-
-  // Load up different asts casts that an annotation may apply to. These can
-  // receive the property fine-tune updates based on the annotation.
-  const auto annotation_info = _Target->GetAnnotationInfo();
-  const auto outer_mod_ctx = _Ctx->GetAstCtx()->To<ModulePrototypeAst>();
-  const auto outer_sup_ctx = _Ctx->GetAstCtx()->To<SupPrototypeFunctionsAst>();
-  const auto outer_ext_ctx = _Ctx->GetAstCtx()->To<SupPrototypeExtensionAst>();
 
   // The mask is a constant of the definition, so it is worked out once and
-  // stamped onto this ast.
-  const auto allowed_ctx = annotation_info->AllowedMask.has_value() ? *annotation_info->AllowedMask : [&] {
-    const auto scope_name = INJECT_CODE("std::annotations", ParseExpression);
+  // kept with it.
+  const auto allowed_ctx = annotation_info.AllowedMask.has_value() ? *annotation_info.AllowedMask : [&] {
+    const auto scope_name = MakeUnique<PostfixExpressionAst>(
+      MakeUnique<IdentifierAst>(0uz, "std"), MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
+        nullptr, MakeUnique<IdentifierAst>(0uz, "annotations")));
     const auto scope = const_cast<Scope*>(sm.CurrentScope->FindNsScope(*scope_name));
     auto tm = sm.NewManagerAt(FromPtr(scope));
 
     // The mask is constants combined by "|", which its key folds without
     // calling anything ("FoldCompValues").
-    auto const &mask = *annotation_info->Definition->FnArgGroup->At("target")->Val;
+    auto const &mask = *annotation_info.Definition->Arg("target", 0uz)->Val;
     if (const auto folded = scope->FoldedCompAstOf(mask); folded != nullptr) {
       return folded->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
     }
@@ -295,79 +292,22 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     // Get the "target" argument and evaluate it, running any comptime logic,
     // and returning the evaluation result.
     const auto _meta_guard = MetaGuard(meta);
-    annotation_info->Definition->FnArgGroup->At("target")->Val->Stage7_AnalyseSemantics(tm, meta);
-    annotation_info->Definition->FnArgGroup->At("target")->Val->EvaluateCompTime(tm, meta);
+    annotation_info.Definition->Arg("target", 0uz)->Val->Analyse(tm, meta);
+    annotation_info.Definition->Arg("target", 0uz)->Val->QueryCompTime(tm, meta);
     const auto result = std::move(meta.CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   }();
-  annotation_info->AllowedMask = allowed_ctx;
+  annotation_info.AllowedMask = allowed_ctx;
 
-  const auto target = annotation_info->Definition->FnArgGroup->At("target");
-
-  // Error for incompatible asts when classes are not valid targets.
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<ClassPrototypeAst>() and not(allowed_ctx & AnnotationInfo::kClassContext),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when free functions are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<FunctionPrototypeAst>() and outer_mod_ctx and not(allowed_ctx & AnnotationInfo::kFunctionCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when methods are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<FunctionPrototypeAst>() and outer_sup_ctx and not(allowed_ctx & AnnotationInfo::kMethodCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when overriding methods are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<FunctionPrototypeAst>() and outer_ext_ctx and not(allowed_ctx & AnnotationInfo::kExtensionContext),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when type statements are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<TypeStatementAst>() and not(allowed_ctx & AnnotationInfo::kTypeStmtCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when cmp statements are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<CmpStatementAst>() and not(allowed_ctx & AnnotationInfo::kCmpStmtCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when sup blocks are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    sup_blocks::IsSupBlock(FromPtr(_Ctx)) and not(allowed_ctx & AnnotationInfo::kSupCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::_ResolveBuiltin(ScopeManager const &sm) -> bool {
-  // Use the outermost searcher to backtrack the namespace for the correct scope
-  // of the annotation name, to get the symbol. For "std::annotations::public",
-  // the "public" symbol is found in scopes "std" -> "annotations".
-  const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*Name).first;
-  if (sym == nullptr) { return false; }
-
-  // Parse the symbols name into the annotation util that gets the fixed enum
-  // value for it, writing it into the class field. Cached for all stages.
-  Builtin = analyse::utils::annotation_utils::BuiltinAnnotationOf(
-    sym->FqName()->ToString());
-  _BuiltinResolved = true;
-  return true;
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::_ApplyVisibility() -> void {
-  // Only the asts that hold a visibility take one.
-  if (const auto vis = _VisibilityOf(Builtin)) {
-    if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
-      vis_ctx->Visibility = {*vis, this};
-    }
-  }
+    not(allowed_ctx & _KindOf(*_Ctx)),
+    ERR_ARGS(*_Ctx, *this, *annotation_info.Definition->Arg("target", 0uz)));
 }
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::_MarkFun(FunctionPrototypeAst &fun) -> void {
+  IMPORT_UTILS;
+
   using A = annotation_utils::BuiltinAnnotation;
   switch (Builtin) {
     // Set the "builtin" flag on the function prototype.
@@ -392,6 +332,7 @@ auto spp::asts::AnnotationAst::_MarkFun(FunctionPrototypeAst &fun) -> void {
 
     // Set the fii annotation and mark the abi as "C" ("!conv" can override).
     case A::kFfi:
+      RaiseIf<SppFfiTransparentError>(_IsTransparent(), ERR_ARGS(*this, *fun.Name, "a function"));
       fun.FfiAnnotation = this;
       fun.DeclaredAbi = &codegen::GetCAbi();
       break;
@@ -431,6 +372,7 @@ auto spp::asts::AnnotationAst::_MarkCls(
     case A::kFfi:
       cls.FfiAnnotation = this;
       cls_sym.Markers.DeclaredAbi = &codegen::GetCAbi();
+      cls_sym.Markers.Transparent = _IsTransparent();
       break;
 
     // Set the conv annotation and mark the abi from the argument.
@@ -458,7 +400,7 @@ auto spp::asts::AnnotationAst::_MarkCls(
       break;
 
     // Set the smart-pointer annotation, so one "T" behind one "NonNull[T]"
-    // (checked in stage 7),means "P[Label]" coerces into "P[dyn W]" and
+    // (checked in analysis),means "P[Label]" coerces into "P[dyn W]" and
     // "P[dyn W]" carries the vtable.
     case A::kSmartPointer:
       cls.SmartPointerAnnotation = this;
@@ -471,21 +413,23 @@ auto spp::asts::AnnotationAst::_MarkCls(
   }
 }
 
-/// [CHECKED]
-auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
-  // For "!conv" annotations, pull out the name argument, via either the keyword
-  // or position. Nullptr for no-args. This is only called for "!conv"
-  // annotations. Otherwise, nullptr. Todo: This might need to be more robust /
-  // future proofed.
-  const auto keyword = FnArgGroup->At("name");
-  const auto arg = keyword != nullptr
-    ? keyword
-    : FnArgGroup->Args.empty()
-    ? nullptr
-    : FnArgGroup->Args.front().get();
+auto spp::asts::AnnotationAst::Arg(
+  const char *name, const std::size_t position) const -> FunctionCallArgumentAst const* {
+  auto const &group = _Passed != nullptr ? *_Passed : *FnArgGroup;
+  if (const auto keyword = group.At(name); keyword != nullptr) { return keyword; }
+  auto const *const arg = position < group.Args.size() ? group.Args[position].get() : nullptr;
+  return arg != nullptr and arg->To<FunctionCallArgumentPositionalAst>() != nullptr ? arg : nullptr;
+}
 
-  // Pull the value off of the argument. Keep it in the expression ast form.
+auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
+  const auto arg = Arg("name", 0uz);
   return arg != nullptr ? arg->Val.get() : nullptr;
+}
+
+auto spp::asts::AnnotationAst::_IsTransparent() const -> bool {
+  const auto arg = Arg("transparent", 1uz);
+  const auto literal = arg != nullptr ? arg->Val->To<BooleanLiteralAst>() : nullptr;
+  return literal != nullptr and literal->CppVal();
 }
 
 /// [CHECKED]

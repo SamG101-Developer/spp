@@ -45,16 +45,32 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+// A closure holding a borrow can be moved into a call, which hands the borrow on to whatever may keep the closure.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   ClosureExpressionAst,
-  test_invalid_closure_move_pinned_by_mut,
-  SppMovingEscapingBorrowedMemoryError, R"(
+  test_valid_closure_holding_mut_moved_into_a_call, R"(
   fun g(func: FunMut[(), U32]) -> Void { }
 
   fun f() -> Void {
     let mut a = 5_u32
     let x = |caps &mut a| 123_u32
     g(x)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_moving_what_a_closure_given_back_by_a_call_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun g(func: FunMut[(), U32]) -> FunMut[(), U32] { ret func }
+  fun h(a: Str) -> Void { }
+
+  fun f() -> Void {
+    let mut a = Str::from("a")
+    let x = |caps &mut a| 123_u32
+    let mut k = g(x)
+    h(a)
+    let y = k()
   }
 )");
 
@@ -981,5 +997,65 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let s = Str::from("abc")
     let c = |caps s| { walk(&s) }
     let g = c()
+  }
+)");
+
+// "&B::X" borrows "B::X", rather than naming the "X" of "&B".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_closure_parameter_borrowing_a_nested_type, R"(
+  cls W { }
+  cls B { }
+  sup B { !public type X = W }
+  fun f() -> Void {
+    let c = |a: &B::X| 1_u32
+    let w = W()
+    let n = c(&w)
+  }
+)");
+
+// A closure's own names hide the generics it inherits, rather than the reverse.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_parameter_named_as_a_comp_generic, R"(
+  fun f[cmp n: U32]() -> U32 { ret (|n: U32| n)(9_u32) }
+
+  fun g() -> Void {
+    let a = f[4_u32]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_capture_named_as_a_comp_generic, R"(
+  fun f[cmp n: U32]() -> U32 {
+    let n = 9_u32
+    let c = |x: U32 caps n| x + n
+    ret c(1_u32)
+  }
+
+  fun g() -> Void {
+    let a = f[4_u32]()
+  }
+)");
+
+// It was read as the generic, in silence.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_uncaptured_local_named_as_a_comp_generic,
+  SppIdentifierUnknownError, R"(
+  fun f[cmp n: U32]() -> U32 {
+    let n = 9_u32
+    let c = |x: U32| x + n
+    ret c(1_u32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_body_value_for_a_declared_array_of_variants, R"(
+  fun f() -> Void {
+    let c = || -> [Opt[U32]; 2_uz] { [Some(val=1_u32), None] }
+    let a = c()
   }
 )");

@@ -11,8 +11,6 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.monomorphization;
-import spp.analyse.utils.type_resolution;
 import spp.asts.ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.identifier_ast;
@@ -33,7 +31,7 @@ import std;
 
 namespace spp::compiler {
   /// A stage's progress label as a phase name for the stats report: "Generating
-  /// Code (2)....... " is "generating-code-2".
+  /// Code....... " is "generating-code".
   static auto PhaseName(const spp::StrView label) -> spp::Str;
 
   /// The counters that mirror what the analysis keeps itself: how many
@@ -44,7 +42,7 @@ namespace spp::compiler {
 auto spp::compiler::PhaseName(const spp::StrView label) -> spp::Str {
   auto out = spp::Str();
   for (const auto c : label) {
-    if (c == '.' or c == '(' or c == ')') { continue; }
+    if (c == '.') { continue; }
     if (c == ' ') {
       if (not out.empty() and out.back() != '-') { out += '-'; }
       continue;
@@ -130,7 +128,7 @@ auto spp::compiler::Compiler::Compile() -> bool {
   if (not _Modules->CheckNamespaces()) { return false; }
 
   // Determine some useful variables for progress bar visuals and if this
-  // compilation is an exe or library; stage 7 has extra analysis for exe entry
+  // compilation is an exe or library; analysis does more for exe entry
   // points.
   const auto is_exe = _BuildType == BuildType::EXE;
   auto num_modules = static_cast<std::uint32_t>(
@@ -175,43 +173,27 @@ auto spp::compiler::Compiler::Compile() -> bool {
     _ScopeManager = nullptr;
     _ScopeTree = MakeUnique<analyse::scopes::ScopeTree>(
       analyse::scopes::Scope::NewGlobal(*_Modules->ViewModules()[0]));
-    _ScopeManager = MakeUnique<analyse::scopes::ScopeManager>(
-      analyse::scopes::ScopeManager::ForTree(*_ScopeTree));
+    _ScopeManager = MakeUnique<analyse::scopes::ScopeManager>(*_ScopeTree);
     asts::generate::common_types_precompiled::InitTypes();
 
-    /// Run the first three stages, which pre-process the asts, generate type
-    /// scopes, and then the type-alias scopes. At this point, all core type
-    /// information (non-monomorphized) is known.
-    _Boot->Stage1_PreProcess(
+    /// Run the first two stages, which pre-process the asts, and declare every
+    /// name. What a name stands for is worked out when it is first read.
+    _Boot->PreProcess(
       next_bar(), *_Modules, Nullopt);
-    _Boot->Stage2_GenTopLvlScopes(
+    _Boot->Declare(
       next_bar(), *_Modules, *_ScopeManager);
-    analyse::utils::type_resolution::StampPrecompiledTemplates(
-      *_ScopeManager->GlobalScope());
-    _Boot->Stage3_GenTopLvlAliases(
-      next_bar(), *_Modules, *_ScopeManager);
-    analyse::utils::type_resolution::StampPrecompiledTypes(
-      *_ScopeManager->GlobalScope());
 
     // Run all the future analysis stages, all the way through to the memory
     // checker. After this stage, no more semantic errors can be raised, and
     // provided bug-free codegen, IR should execute safely.
-    _Boot->Stage4_ResolveDeclarations(
-      next_bar(), *_Modules, *_ScopeManager);
-    _Boot->Stage5_LoadSupScopes(
-      next_bar(), *_Modules, *_ScopeManager);
-    _Boot->Stage5_5_AttachSupScopes(
-      next_bar(), *_ScopeManager);
-    _Boot->Stage6_PreAnalyseSemantics(
-      next_bar(), *_Modules, *_ScopeManager);
-    _Boot->Stage7_AnalyseSemantics(
+    _Boot->Analyse(
       next_bar(), *_Modules, is_exe, *_ScopeManager);
-    _Boot->Stage8_CheckMemory(
+    _Boot->CheckMemory(
       next_bar(), *_Modules, *_ScopeManager);
     CollectCompTimeConstants();
 
     // Builds that are "analyse only" (IDEA indexing), or have errors, stop
-    // after stage 8.
+    // after the memory check.
     if (_AnalyseOnly or analyse::errors::diagnostic_sink::HasErrors()) {
       built = not analyse::errors::diagnostic_sink::HasErrors();
     }
@@ -220,11 +202,11 @@ auto spp::compiler::Compiler::Compile() -> bool {
     // monomorphization engine, and the codegen. Successful codegen is
     // determined by the state of the LTO.
     else {
-      _Boot->Stage9_5_Monomorphise(
+      _Boot->Monomorphise(
         next_bar(), *_Modules, *_ScopeManager);
-      _Boot->Stage10_PreCodeGen(
+      _Boot->PreCodeGen(
         next_bar(), *_Modules, *_ScopeManager);
-      built = _Boot->Stage11_CodeGen(
+      built = _Boot->CodeGen(
         next_bar(), *_Modules, *_ScopeManager,
         _Mode == BuildMode::REL ? 3u : 0u);
     }
@@ -296,17 +278,17 @@ auto spp::compiler::Compiler::CollectCompTimeConstants() -> void {
     });
   if (main_module == modules.end()) { return; }
 
-  // Comp-time resolution replaces a "cmp" statement's value with the literal it
-  // resolved to, so the module's own ast is the record of what was computed.
+  // A "cmp" statement's value settles as the literal it folds to, so the
+  // module's own ast is the record of what was computed.
   for (const auto member : asts::AstBody(FromPtr((*main_module)->ModuleAst.get()))) {
     const auto cmp = member->To<asts::CmpStatementAst>();
-    if (cmp == nullptr or cmp->Value == nullptr) { continue; }
+    if (cmp == nullptr or cmp->Value.Get() == nullptr) { continue; }
 
     // Don't keep "use" aliased constants, or compiler-generated mock function
     // values like from "cmp func = $func()".
     if (cmp->IsFromUseStatement()) { continue; }
-    if (cmp->Type->IsCompilerGeneratedType()) { continue; }
-    _CompTimeConstants[cmp->Name->Val] = cmp->Value->ToString();
+    if (cmp->Type.Get()->IsCompilerGeneratedType()) { continue; }
+    _CompTimeConstants[cmp->Name->Val] = cmp->Value.Get()->ToString();
   }
 }
 
@@ -321,9 +303,8 @@ auto spp::compiler::Compiler::CompTimeConstants() const
 /// [CHECKED]
 auto spp::compiler::Compiler::Cleanup() -> void {
   // The compiler's cleanup steps clears the common precompiled type's static
-  // list, and the monomorphization's instantiation cache.
+  // list.
   asts::generate::common_types_precompiled::ClearTypes();
-  analyse::utils::monomorphization::ClearInstantiations();
 }
 
 SPP_MOD_END

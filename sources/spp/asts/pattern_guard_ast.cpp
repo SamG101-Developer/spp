@@ -14,7 +14,6 @@ import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -29,18 +28,17 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PatternGuardAst::PatternGuardAst(
-  decltype(TokAnd) &&tok_and,
+  const lex::Token tok_and,
   decltype(Expr) &&expression) :
-  TokAnd(std::move(tok_and)),
+  TokAnd(tok_and.Or(lex::SppTokenType::KW_AND, expression ? expression->PosStart() : 0)),
   Expr(std::move(expression)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAnd, lex::SppTokenType::KW_AND, "and", Expr ? Expr->PosStart() : 0);
 }
 
 spp::asts::PatternGuardAst::~PatternGuardAst() = default;
 
 auto spp::asts::PatternGuardAst::PosStart() const -> std::size_t {
   // Use the "and" token.
-  return TokAnd->PosStart();
+  return TokAnd.PosStart();
 }
 
 auto spp::asts::PatternGuardAst::PosEnd() const -> std::size_t {
@@ -51,30 +49,30 @@ auto spp::asts::PatternGuardAst::PosEnd() const -> std::size_t {
 auto spp::asts::PatternGuardAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PatternGuardAst>(
-    AstClone(TokAnd),
+    TokAnd,
     AstClone(Expr));
 }
 
 auto spp::asts::PatternGuardAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokAnd).append(" ");
+  SPP_STRING_APPEND_RAW(TokAnd.Text()).append(" ");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }
 
-auto spp::asts::PatternGuardAst::Stage7_AnalyseSemantics(
+auto spp::asts::PatternGuardAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Check the expression in the pattern guard.
-  Expr->Stage7_AnalyseSemantics(sm, meta);
+  Expr->Analyse(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
 
   common_errors::RequireBool(*Expr, "pattern guard", sm, meta);
 }
 
-auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
+auto spp::asts::PatternGuardAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -89,8 +87,8 @@ auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
   // comparison pattern after this branch reads it without a check
   // of its own. A borrow binding takes nothing.
   const auto before = memory_state::SnapshotFlow(*sm.CurrentScope);
-  Expr->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+  Expr->CheckMemory(sm, meta);
+  mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, mem_utils::kRead);
   auto bindings = sm.CurrentScope->GetOwners();
   if (sm.CurrentScope->Parent != nullptr) { bindings.append_range(sm.CurrentScope->Parent->GetOwners()); }
   if (meta.CaseSubject != nullptr) { bindings.emplace_back(meta.CaseSubject); }
@@ -103,16 +101,16 @@ auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::PatternGuardAst::Stage11_CodeGen(
+auto spp::asts::PatternGuardAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the expression.
-  return Expr->Stage11_CodeGen(sm, meta, ctx);
+  return Expr->CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::PatternGuardAst::EvaluateCompTime(
+auto spp::asts::PatternGuardAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Resolve the expression at compile-time.
-  Expr->EvaluateCompTime(sm, meta);
+  Expr->QueryCompTime(sm, meta);
 }
 
 SPP_MOD_END

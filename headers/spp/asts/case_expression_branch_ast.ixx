@@ -3,22 +3,24 @@ module;
 
 export module spp.asts.case_expression_branch_ast;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.memory_state;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.mixins.type_inferrable_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(CaseExpressionBranchAst);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
+use(spp::analyse::utils::pattern_solver, struct BranchPlan);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 use(spp::asts, struct BinaryExpressionAst);
 use(spp::asts, struct CasePatternVariantAst);
 use(spp::asts, struct InnerScopeExpressionAst);
 use(spp::asts, struct PatternGuardAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TypeAst);
 
@@ -31,7 +33,7 @@ SPP_EXP_CLS struct
 
   /// The optional comparison operator, for pattern matching
   /// branches like "== 123 { ... }".
-  Unique<TokenAst> Op;
+  lex::Token Op;
 
   /// The patterns this branch matches against. There can be
   /// more than 1 for non-destructuring operations.
@@ -44,18 +46,8 @@ SPP_EXP_CLS struct
   /// The statements executed if the branch matches.
   Unique<InnerScopeExpressionAst> Body;
 
-  /// There are 3 ways out of a case branch: either the pattern never matched
-  /// (but bindings may have been introduced); the guard after the matched
-  /// patterns is false (again pattern bindings could exist); or the end of the
-  /// branch is reached normally.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> End;
-    Vec<analyse::utils::drop_utils::OwnedValue> BadMatch;
-    Vec<analyse::utils::drop_utils::OwnedValue> BadGuard;
-  } _Drops;
-
   CaseExpressionBranchAst(
-    decltype(Op) &&op,
+    lex::Token op,
     decltype(Patterns) &&patterns,
     decltype(Guard) &&guard,
     decltype(Body) &&body);
@@ -64,20 +56,58 @@ SPP_EXP_CLS struct
 
   /// An "else" branch running "body", as a lowering makes one; "op"
   /// (if not null) gives it a position of its own to be named by.
-  static auto Else(decltype(Body) &&body, decltype(Op) &&op) -> Unique<CaseExpressionBranchAst>;
+  static auto Else(decltype(Body) &&body, lex::Token op) -> Unique<CaseExpressionBranchAst>;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// What checking the branch told its "case", which joins its paths:
+  /// the states just before and just after the guard ran (the patterns'
+  /// own effects are in both; none without a guard), and whether the
+  /// body diverges.
+  struct Checked {
+    Opt<ScopeSnapshot> BeforeGuard, AfterGuard;
+    bool Diverges = false;
+  };
 
-  auto Stage11_CodeGen(
-    ScopeManager &sm, CompilerMetaData &meta,
-    LlvmCtx &ctx) -> llvm::Value* override;
+  /// The memory check, called by the "case" alone. "drops_bindings": whether
+  /// the patterns' bindings are dropped at the branch's end. A lowered "is"'s
+  /// are not, being views of its subject, handed on to the statement it is in.
+  auto CheckBranch(
+    bool drops_bindings, ScopeManager &sm, CompilerMetaData &meta) -> Checked;
 
-  auto EvaluateCompTime(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// What the "case" gives each of its branches to generate into.
+  struct Target {
+    /// The end of the "case", which each branch reaching its own end
+    /// jumps to.
+    llvm::BasicBlock *End = nullptr;
+
+    /// Where each branch puts its value. Null when there is none.
+    llvm::PHINode *Phi = nullptr;
+
+    /// The type the "case" yields, which a branch's value is coerced
+    /// into (a member into its variant, a named function into its
+    /// function value). None when it yields nothing.
+    Opt<TypeRef const&> Type;
+
+    /// The slot of the temporary the "case" is over and its type, when
+    /// a branch or the fall-through keeps it: one keeping it, not
+    /// taking it, drops it at its end.
+    llvm::Value *Temporary = nullptr;
+    Opt<TypeRef const&> TemporaryType;
+  };
+
+  /// Code generation, called by the "case" alone: "plan" is its plan,
+  /// and "tests" what this branch's patterns test.
+  auto GenerateInto(
+    MatchPlan const &plan, BranchPlan const &tests, Target const &target, ScopeManager &sm,
+    CompilerMetaData &meta, LlvmCtx &ctx) -> void;
+
+  /// Compile-time evaluation, called by the "case" alone: the body's
+  /// value if the branch matches, else no result.
+  auto QueryMatchCompTime(
+    MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   auto InferType(
     ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
@@ -85,9 +115,8 @@ SPP_EXP_CLS struct
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  /// The plan of the "case" this branch is in, and where this branch
-  /// is in it: the tests its patterns make are read from there.
-  auto UsePlan(MatchPlan const &plan, std::size_t index) -> void;
+  /// Whether its body never reaches its end.
+  SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool;
 
   /// Whether the branch tests the condition itself: the first branch of
   /// a "case" without "of", which has no operator and an expression
@@ -98,69 +127,25 @@ SPP_EXP_CLS struct
   /// matching it with "is".
   SPP_ATTR_NODISCARD auto ComparesSubject() const -> bool;
 
-  /// Whether this branch drops its patterns' bindings at its end,
-  /// set by its "case": not for a lowered "is", whose bindings are
-  /// views of its subject, handed on to the statement it is in.
-  auto SetDropsBindings(bool patterns) -> void;
-
-  /// The states just before and just after the guard ran, as stage
-  /// 8 last left them (the patterns' own effects are in both); none
-  /// without a guard.
-  SPP_ATTR_NODISCARD auto StateBeforeGuard() const
-    -> analyse::utils::memory_state::ScopeSnapshot const*;
-
-  SPP_ATTR_NODISCARD auto StateAfterGuard() const
-    -> analyse::utils::memory_state::ScopeSnapshot const*;
-
-  /// Whether the body diverges, as stage 8 last worked it out.
-  SPP_ATTR_NODISCARD auto BodyDiverges() const -> bool;
-
-  /// See "_KeepsTemporary".
-  auto SetKeepsTemporary(bool keeps) -> void;
-  SPP_ATTR_NODISCARD auto KeepsTemporary() const -> bool;
-
 private:
   /// The block an edge passing this branch over leads to: "next_bb",
-  /// or one dropping "drops" (the edge's, in "_Drops") first.
+  /// or one dropping "drops" (the edge's) first.
   auto _EdgeToNext(
     Vec<analyse::utils::drop_utils::OwnedValue> const &drops, llvm::Twine const &name,
     llvm::BasicBlock *next_bb, ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::BasicBlock*;
 
-  /// Save the generated combined pattern expressions for
-  /// codegen, without re-walking asts and scopes, which messes
-  /// up the scope manager's alignment.
-  Vec<Unique<BinaryExpressionAst>> _MappedPatFns;
-
-  /// See "UsePlan". Not carried by "Clone": a copy is analysed afresh.
-  MatchPlan const *_CasePlan = nullptr;
-  std::size_t _CaseIndex = 0;
-
-  /// See "SetDropsBindings". Not carried by "Clone": a copy's "case" sets them again.
-  bool _DropsPatternBindings = false;
-
-  /// See "StateAfterGuard". Not carried by "Clone": read only by the
-  /// "case" analysing this branch, straight after.
-  Shared<analyse::utils::memory_state::ScopeSnapshot> _StateBeforeGuard;
-  Shared<analyse::utils::memory_state::ScopeSnapshot> _StateAfterGuard;
-  bool _BodyDiverges = false;
-
-  /// The "case" is over a temporary this branch does not take: it
-  /// is dropped at the branch's end, or where the branch is left
-  /// early ("meta->LlvmCaseTemporary").
-  bool _KeepsTemporary = false;
-
   /// The pattern this branch binds only once its tags are checked: a
   /// single destructure of a borrowed member ("is &T(..)"), whose
   /// payload is a pointer that is null in another member. None when
   /// the branch binds eagerly ("_CodegenCombinePatterns").
-  SPP_ATTR_NODISCARD auto _LazyBindingPattern() const -> CasePatternVariantAst*;
+  SPP_ATTR_NODISCARD auto _LazyBindingPattern(BranchPlan const &tests) const -> CasePatternVariantAst*;
 
   /// With multiple patterns, the llvm value is a logical OR of
   /// all the pattern matches (analysis guarantees they are all
   /// boolean). With 1 pattern, such as case-of patterns, its
   /// codegen is returned directly.
   auto _CodegenCombinePatterns(
-    ScopeManager &sm, CompilerMetaData &meta,
-    LlvmCtx &ctx) const -> llvm::Value*;
+    MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
+    CompilerMetaData &meta, LlvmCtx &ctx) const -> llvm::Value*;
 };

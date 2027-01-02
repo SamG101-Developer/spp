@@ -82,6 +82,15 @@ new_project() {
         find "${dir}" -name libsppc.so -exec cp "${SPPC_LIB}" {} \;
     fi
 
+    # AArch64 Mach-O has no sls (LLVM's thunks do not link there), and a build
+    # with it on, as it is by default, is refused.
+    if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 && "${config}" != *"sls ="* ]]; then
+        local section="[binary.codegen]"
+        [[ "${config}" == *"${section}"* ]] || config+=$'\n'"${section}"
+        # Not "${config/.../...}": macOS's own bash (3.2) keeps the quotes in it.
+        config="${config%%"${section}"*}${section}"$'\nsls = false'"${config#*"${section}"}"
+    fi
+
     cat > "${dir}/spp.toml" <<EOF
 [project]
 name = "$(basename "${dir}")"

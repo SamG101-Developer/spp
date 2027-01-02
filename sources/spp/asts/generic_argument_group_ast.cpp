@@ -9,13 +9,13 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.order_utils;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -27,13 +27,6 @@ import spp.utils.ptr;
 import genex;
 
 namespace spp::asts {
-  /// The names given more than once among a group's keyword
-  /// arguments of one kind. Flag for if we are looking at type
-  /// or comp args.
-  static auto DuplicateNames(
-    Vec<GenericArgumentAst*> const &keyword_args,
-    const bool comp);
-
   /// The arguments "pred" holds for, in order.
   template <typename Pred>
   static auto ArgsWhere(
@@ -46,23 +39,6 @@ auto spp::asts::ArgsWhere(
   return args
     | genex::views::filter([&pred](auto const &arg) { return pred(*arg); })
     | genex::views::transform([](auto const &arg) { return arg.get(); })
-    | genex::to<Vec>();
-}
-
-auto spp::asts::DuplicateNames(
-  Vec<GenericArgumentAst*> const &keyword_args,
-  const bool comp) {
-  // Track all the generic arguments' names into a single
-  // vector.
-  auto names = Vec<TypeAst*>();
-  for (const auto x : keyword_args) {
-    if (x->IsCompArg() == comp) { names.emplace_back(x->KeywordName().get()); }
-  }
-
-  // Grab the first set of duplicate into a new vector
-  // that we can report as errors.
-  return names
-    | genex::views::duplicates({}, genex::meta::deref)
     | genex::to<Vec>();
 }
 
@@ -96,32 +72,32 @@ auto spp::asts::GenericArgumentGroupAst::FromParams(
 }
 
 spp::asts::GenericArgumentGroupAst::GenericArgumentGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Args) &&args,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Args(std::move(args)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::GenericArgumentGroupAst::~GenericArgumentGroupAst() = default;
 
 auto spp::asts::GenericArgumentGroupAst::PosStart() const -> std::size_t {
   // Use the "[" token.
-  return TokL != nullptr ? TokL->PosStart() : Args.empty() ? 0 : Args.front()->PosStart();
+  return TokL != nullptr ? TokL.PosStart() : Args.empty() ? 0 : Args.front()->PosStart();
 }
 
 auto spp::asts::GenericArgumentGroupAst::PosEnd() const -> std::size_t {
   // Use the "]" token.
-  return TokR != nullptr ? TokR->PosEnd() : Args.empty() ? 0 : Args.back()->PosEnd();
+  return TokR != nullptr ? TokR.PosEnd() : Args.empty() ? 0 : Args.back()->PosEnd();
 }
 
 auto spp::asts::GenericArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<GenericArgumentGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Args),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::GenericArgumentGroupAst::ToString() const -> Str {
@@ -144,22 +120,21 @@ auto spp::asts::GenericArgumentGroupAst::operator==(
   return genex::equals(Args, other.Args, {}, genex::meta::deref, genex::meta::deref);
 }
 
-auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenericArgumentGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Check there are no duplicate type or comp argument names.
   const auto keyword_args = GetKeywordArgs();
-  const auto type_arg_names = DuplicateNames(keyword_args, false);
-  RaiseIf<SppIdentifierDuplicateError>(
-    not type_arg_names.empty(),
-    ERR_ARGS(*type_arg_names[0], *type_arg_names[1], "keyword generic type argument"));
-
-  const auto comp_arg_names = DuplicateNames(keyword_args, true);
-  RaiseIf<SppIdentifierDuplicateError>(
-    not comp_arg_names.empty(),
-    ERR_ARGS(*comp_arg_names[0], *comp_arg_names[1], "keyword generic comp argument"));
+  const auto names_of = [&keyword_args](const bool comp) {
+    return keyword_args
+      | genex::views::filter([comp](auto const *x) { return x->IsCompArg() == comp; })
+      | genex::views::transform([](auto const *x) -> TypeAst const* { return x->KeywordName().get(); })
+      | genex::to<Vec>();
+  };
+  common_errors::RequireUniqueNames(names_of(false), "keyword generic type argument");
+  common_errors::RequireUniqueNames(names_of(true), "keyword generic comp argument");
 
   // Check the arguments are in the correct order.
   const auto unordered_args = order_utils::DoOrderArgs(Args
@@ -172,13 +147,7 @@ auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
     ERR_ARGS(unordered_args[0].first, *unordered_args[0].second, unordered_args[1].first, *unordered_args[1].second));
 
   // Analyse the arguments.
-  for (auto const &x : Args) { x->Stage7_AnalyseSemantics(sm, meta); }
-}
-
-auto spp::asts::GenericArgumentGroupAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check the arguments for memory issues.
-  for (auto const &x : Args) { x->Stage8_CheckMemory(sm, meta); }
+  for (auto const &x : Args) { x->Analyse(sm, meta); }
 }
 
 auto spp::asts::GenericArgumentGroupAst::At(

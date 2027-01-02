@@ -5,14 +5,13 @@ export module spp.asts.parenthesised_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(ParenthesisedExpressionAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
-use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TypeAst);
 
@@ -20,28 +19,28 @@ SPP_EXP_CLS struct spp::asts::ParenthesisedExpressionAst final : PrimaryExpressi
   SPP_AST_KEY_FUNCTIONS(ParenthesisedExpressionAst);
 
   /// The "(" token starting the parenthesised expression.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The expression enclosed in parentheses.
   Unique<ExpressionAst> Expr;
 
   /// The ")" token ending the parenthesised expression.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   explicit ParenthesisedExpressionAst(
-    decltype(TokL) &&tok_open_paren,
+    lex::Token tok_open_paren,
     decltype(Expr) &&expr,
-    decltype(TokR) &&tok_close_paren);
+    lex::Token tok_close_paren);
 
   ~ParenthesisedExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(
@@ -49,9 +48,4 @@ SPP_EXP_CLS struct spp::asts::ParenthesisedExpressionAst final : PrimaryExpressi
 
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };

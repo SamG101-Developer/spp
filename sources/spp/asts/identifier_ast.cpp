@@ -18,11 +18,11 @@ import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.cmp_statement_ast;
 import spp.asts.generic_argument_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_type;
@@ -34,7 +34,6 @@ import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, CompId);
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
@@ -45,7 +44,7 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 auto spp::asts::IdentifierAst::FromType(
   TypeAst const &val) -> Unique<IdentifierAst> {
-  return MakeUnique<IdentifierAst>(val.PosStart(), Str(val.LastTypePart()->Name));
+  return MakeUnique<IdentifierAst>(val.PosStart(), val.LastTypePart()->NameId());
 }
 
 spp::asts::IdentifierAst::IdentifierAst(
@@ -53,6 +52,7 @@ spp::asts::IdentifierAst::IdentifierAst(
   decltype(Val) val) :
   Val(std::move(val)),
   _Pos(pos),
+  _End(pos + Val.length()),
   _NameId(spp::utils::Intern(Val)) {
 }
 
@@ -62,39 +62,27 @@ spp::asts::IdentifierAst::IdentifierAst(
   const spp::utils::InternedId name_id) :
   Val(std::move(val)),
   _Pos(pos),
+  _End(pos + Val.length()),
   _NameId(name_id) {
 }
 
-auto spp::asts::IdentifierAst::OfNameId(
-  const spp::utils::InternedId name_id) -> Unique<IdentifierAst> {
-  return Unique<IdentifierAst>(new IdentifierAst(0uz, Str(spp::utils::InternedText(name_id)), name_id));
+spp::asts::IdentifierAst::IdentifierAst(
+  const std::size_t pos,
+  const spp::utils::InternedId name_id) :
+  IdentifierAst(pos, Str(spp::utils::InternedText(name_id)), name_id) {
 }
 
-auto spp::asts::IdentifierAst::MappedFromTok(
-  TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst> {
-  //
-  // As many raw tokens as the token covers, which is not always
-  // its length: a keyword ("self", "and") is one raw token.
-  auto id = MakeUnique<IdentifierAst>(tok.PosStart(), std::move(val));
-  id->_ForTok = tok.PosEnd() - tok.PosStart();
-  return id;
+auto spp::asts::IdentifierAst::TakeSpanOf(const Site written) -> void {
+  // A made-up node can end before it starts: it has no width.
+  _Pos = written.PosStart();
+  _End = std::max(_Pos, written.PosEnd());
 }
 
 spp::asts::IdentifierAst::~IdentifierAst() = default;
 
-auto spp::asts::IdentifierAst::operator<=>(
-  IdentifierAst const &that) const -> Ordering {
-  return Val <=> that.Val;
-}
-
 auto spp::asts::IdentifierAst::operator==(
   IdentifierAst const &that) const -> bool {
   return EqualsIdentifier(that) == Ordering::equal;
-}
-
-auto spp::asts::IdentifierAst::operator==(
-  ExpressionAst const &that) const -> bool {
-  return Equals(that) == Ordering::equal;
 }
 
 auto spp::asts::IdentifierAst::EqualsIdentifier(
@@ -117,16 +105,16 @@ auto spp::asts::IdentifierAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::IdentifierAst::PosEnd() const -> std::size_t {
-  // Raw position field incremented by the token data length.
-  return _ForTok ? _Pos + _ForTok : _Pos + Val.length();
+  // Raw position field.
+  return _End;
 }
 
 auto spp::asts::IdentifierAst::Clone() const -> Unique<Ast> {
   // The copy spells the same name, so it carries the
-  // id over rather than interning the string again. A
-  // name mapped from a token keeps that token's length.
+  // id over rather than interning the string again. One
+  // standing for something else keeps that span.
   auto id = Unique<IdentifierAst>(new IdentifierAst(_Pos, Str(Val), _NameId));
-  id->_ForTok = _ForTok;
+  id->_End = _End;
   id->_StampedCompId = _StampedCompId;
   return id;
 }
@@ -136,19 +124,7 @@ auto spp::asts::IdentifierAst::ToString() const -> Str {
   return Val;
 }
 
-auto spp::asts::IdentifierAst::operator+(
-  IdentifierAst const &that) const -> IdentifierAst {
-  // Append another identifier into this one.
-  return IdentifierAst(_Pos, Val + that.Val);
-}
-
-auto spp::asts::IdentifierAst::operator+(
-  Str const &that) const -> IdentifierAst {
-  // Append a raw string into this one.
-  return IdentifierAst(_Pos, Val + that);
-}
-
-auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
+auto spp::asts::IdentifierAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -162,17 +138,20 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   // there.
   if (sym != nullptr) { type_resolution::StampComp(*this, *sym); }
 
-  // A namespace is only named as the left-hand side of a static member access
-  // ("std::x"); anywhere else it is no value. Todo: Possibly change "allow ns"
-  // to "what are we looking for?" (var or ns -> compare).
-  if (sym == nullptr and not (meta.AllowNamespaceName and sm.CurrentScope->HasNsSymbol(*this))) {
+  // A namespace is no value: the member access it is the left side of reads it
+  // ("PostfixExpressionAst::Analyse").
+  if (sym == nullptr) {
     RaiseIf<SppSelfIdentifierInvalidContextError>(Val == "self", ERR_ARGS(*this));
     member_lookup::RaiseMissingIdentifierAndClosestOptions(*this, sm.CurrentScope->GetAllVarSymbols(), {});
   }
 
+  // One found as an import names nothing: its "use" is what raises that.
+  if (sym != nullptr and sym->IsImport()) { sym->QueryType(); }
+
   // A pack, a function's or a comp one, is no value: it is named whole only
   // where it is spread, folded or forwarded ("AllowPackWhole"), and "(..xs)"
   // is its tuple.
+  if (sym != nullptr and sym->IsVariadic) { sym->QueryType(); }
   RaiseIf<SppPackNotValueError>(
     sym != nullptr and sym->Pack.has_value() and
     not meta.AllowPackWhole,
@@ -182,8 +161,8 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   // in scope, but it is copied into the calls, where this name
   // would mean whatever the caller has under it.
   RaiseIf<SppDefaultValueNamesParameterError>(
-    meta.ParameterDefaultScope != nullptr and sym != nullptr and sym->Kind == VariableKind::Local
-    and meta.ParameterDefaultScope->HasVarSymbol(*this, true),
+    meta.DefaultValueScope != nullptr and sym != nullptr and sym->Kind == VariableKind::Local
+    and meta.DefaultValueScope->FindVarSymbol(*this, true) == sym,
     ERR_ARGS(*this));
 
   // Enforce module-level visibility on the accessed symbol.
@@ -196,7 +175,7 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   lsp::resolution_index::RecordIdentifier(*this, sm, meta, FromPtr(sym));
 }
 
-auto spp::asts::IdentifierAst::Stage8_CheckMemory(
+auto spp::asts::IdentifierAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   // A name evaluated as a value uses what it names: a holder
@@ -207,8 +186,8 @@ auto spp::asts::IdentifierAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::IdentifierAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
+auto spp::asts::IdentifierAst::CodeGen(
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
   // Get the allocation for the variable from the current
@@ -230,6 +209,17 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   if (var_sym->Type != nullptr
     and type_predicates::IsTypeVoid(var_sym->TypeRefIn(*sm.CurrentScope), *sm.CurrentScope)) {
     return codegen::VoidStructValue(ctx);
+  }
+
+  // A comp generic's global is made with its function, but a
+  // default naming one is run by the caller, which may be
+  // generated first: its value is used as it is.
+  if (var_sym->LlvmInfo->Alloca == nullptr and var_sym->IsBound()) {
+    QueryCompTime(sm, meta);
+    const auto value = std::move(meta.CompTimeResult);
+    return codegen::CoerceToSlot(
+      value->CodeGen(sm, meta, ctx), var_sym->TypeRefIn(*sm.CurrentScope),
+      value->To<ExpressionAst>()->InferTypeRef(sm, meta), sm, "comp.generic", ctx);
   }
 
   // A symbol with no address by this point is an internal
@@ -267,7 +257,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   return ctx.Builder.CreateLoad(llvm_type, var_sym->LlvmInfo->Alloca, "load.flow");
 }
 
-auto spp::asts::IdentifierAst::EvaluateCompTime(
+auto spp::asts::IdentifierAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -276,11 +266,16 @@ auto spp::asts::IdentifierAst::EvaluateCompTime(
   const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
   SPP_ASSERT(var_sym != nullptr);
 
-  // An unbound comp generic has no value yet, and stands for
-  // itself - as it does in a template's signature.
+  // A template's comp parameter is what the call being evaluated binds it to
+  // ("n" for "get[5]()", or for a method of "Fr[5]"). Bound to nothing, it
+  // stands for itself, as it does in a template's signature.
   if (var_sym->Kind == VariableKind::GnCompParam
     and var_sym->CompTimeValue == nullptr) {
-    meta.CompTimeResult = AstClone(this);
+    const auto bound = meta.CompTimeGns.CompOf(var_sym->ParamId());
+    auto value = bound != nullptr ? sm.CurrentScope->CompAstOf(bound) : nullptr;
+    if (value != nullptr) { comp_generics::SettleValueType(*value, *var_sym, *sm.CurrentScope); }
+    else { value = AstClone(this); }
+    meta.CompTimeResult = std::move(value);
     return;
   }
 
@@ -294,7 +289,9 @@ auto spp::asts::IdentifierAst::InferType(
   // Extract the symbol from the current scope, as a variable
   // symbol.
   const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
-  return var_sym ? var_sym->Type : nullptr;
+  if (var_sym == nullptr) { return nullptr; }
+  var_sym->QueryType();
+  return var_sym->Type;
 }
 
 auto spp::asts::IdentifierAst::InferTypeRef(
@@ -305,12 +302,8 @@ auto spp::asts::IdentifierAst::InferTypeRef(
   return var_sym ? var_sym->TypeRefIn(*sm.CurrentScope) : TypeRef{};
 }
 
-auto spp::asts::IdentifierAst::ToFnIdentifier() const -> Unique<IdentifierAst> {
-  // The name as written behind the compiler-only "$" prefix
-  // (the lexer has no "$" token, so it cannot be written):
-  // "func_name" becomes "$func_name". Kept verbatim, so each
-  // function name has its own mock.
-  return MakeUnique<IdentifierAst>(_Pos, "$" + Val);
+auto spp::asts::IdentifierAst::FnMockNameId() const -> spp::utils::InternedId {
+  return spp::utils::Intern("$" + Val);
 }
 
 auto spp::asts::IdentifierAst::AnkerlHash() const -> std::size_t {
@@ -322,23 +315,6 @@ auto spp::asts::IdentifierAst::AnkerlHash() const -> std::size_t {
 
 auto spp::asts::IdentifierAst::ExprParts() const -> Vec<IdentifierAst*> {
   return {const_cast<IdentifierAst*>(this)};
-}
-
-auto spp::asts::IdentifierAst::ReadExpr(
-  analyse::scopes::ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  IMPORT_UTILS;
-  // A comp parameter (or a binding of one) is read by its identity where it was written, with the bindings applied
-  // ("type_resolution::ReadComp"). Any other name - a local, a constant, a function - is opaque, and kept.
-  return type_resolution::ReadComp(*this, sub);
-}
-
-auto spp::asts::IdentifierAst::ToView() const noexcept -> StrView {
-  return Val;
-}
-
-auto spp::asts::IdentifierAst::IsAllowedInDefault() const -> bool {
-  // A name reads a value.
-  return true;
 }
 
 SPP_MOD_END

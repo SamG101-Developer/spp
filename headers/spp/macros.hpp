@@ -3,14 +3,8 @@
 #include <spp/macros-platforms.hpp>
 
 #define SPP_ATTR_NODISCARD [[nodiscard]]
-#define SPP_ATTR_DEPRECATED [[deprecated]]
 #define SPP_ATTR_MAYBE_UNUSED [[maybe_unused]]
 #define SPP_ATTR_NORETURN [[noreturn]]
-#define SPP_ATTR_FALLTHROUGH [[fallthrough]]
-#define SPP_ATTR_LIKELY [[likely]]
-#define SPP_ATTR_UNLIKELY [[unlikely]]
-#define SPP_ATTR_NO_UNIQUE_ADDRESS [[no_unique_address]]
-#define SPP_ATTR_ASSUME(x) [[assume(x)]]
 
 #if SPP_COMPILER_MSVC
   #define SPP_ATTR_ALWAYS_INLINE [[msvc::forceinline]]
@@ -32,20 +26,6 @@
   do {                                                    \
     if (not(x)) { ::spp::Ice("Assertion failed: " #x); }  \
   } while (0)
-
-#if SPP_DEBUG
-#define SPP_LOG(x)                                                                                        \
-  do {                                                                                                    \
-    std::cerr << "[SPP LOG] " << x << " (file " << __FILE__ << ", line " << __LINE__ << ")" << std::endl; \
-  } while (0)
-#else
-#define SPP_LOG(x) do {} while (0)
-#endif
-
-#define SPP_ASSERT_LLVM_TYPE_OPAQUE(llvm_type)                                \
-  if (auto st = llvm::dyn_cast<llvm::StructType>(llvm_type); st != nullptr) { \
-    SPP_ASSERT(st->isOpaque());                                               \
-  }
 
 #define SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(ast_attr, ...)                          \
   if ((ast_attr) == nullptr) {                                                    \
@@ -90,12 +70,20 @@
     return spp::asts::AstKind::k##cls;                                           \
   }
 
-#define SPP_AST_KEY_FUNCTIONS(cls)                                  \
+// Those of a declaration that is never copied ("Ast::Clone") or printed.
+#define SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(cls)                     \
   SPP_ATTR_NODISCARD auto PosStart() const -> std::size_t override; \
   SPP_ATTR_NODISCARD auto PosEnd() const -> std::size_t override;   \
-  SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override;    \
-  SPP_ATTR_NODISCARD auto ToString() const -> Str override;         \
   SPP_AST_KIND(cls)
+
+// Those of a declaration that is never printed ("Ast::ToString").
+#define SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(cls)                 \
+  SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override; \
+  SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(cls)
+
+#define SPP_AST_KEY_FUNCTIONS(cls)                          \
+  SPP_ATTR_NODISCARD auto ToString() const -> Str override; \
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(cls)
 
 #define SPP_AST_KEY_FUNCTIONS_DEFAULT_IMPL              \
   auto PosStart() const -> std::size_t override { return 0uz; }  \
@@ -134,9 +122,6 @@
 
 #define SPP_RETURN_TYPE_OVERLOAD_HELPER(expr) \
   if (auto pe = expr->To<PostfixExpressionAst>(); pe != nullptr and pe->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr)
-
-#define SPP_DEREF_ALLOW_MOVE_HELPER(expr) \
-  if (auto pe = expr->To<PostfixExpressionAst>(); pe != nullptr and pe->Op->To<PostfixExpressionOperatorDerefAst>() != nullptr)
 
 #define SPP_EXP_FUN export
 #define SPP_EXP_CMP export inline

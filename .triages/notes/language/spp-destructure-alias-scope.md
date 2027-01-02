@@ -1,10 +1,13 @@
 ---
 name: spp-destructure-alias-scope
 description: "`x as y` is only legal inside an object destructure; the grammar has a split single-identifier rule to enforce it"
+updated: 2027-01-02
 ---
 
 `LocalVariableSingleIdentifierAst::Alias` means "the name written is the *attribute's*, the alias is the binding" -
-every reader of it does `Alias != nullptr ? Alias->Name : Name` to pick the symbol name. Only an **object**
+`BoundName()` (and `BoundNames()`, for any pattern, at any depth) is the name declared, `ExtractName()` the attribute
+it is matched by. Use the former for symbols and for "no two alike"; reading `ExtractName` there crashed
+`let Q(x as a): Q` and refused two aliases of one attribute. Only an **object**
 destructure has an attribute name to rename. A tuple or array destructure binds by position, and a plain `let` or a
 function parameter binds the name it was given, so `let x as y = 5`, `fun f(p as q: T)` and `let (a as b) = t` name an
 attribute that does not exist.
@@ -25,15 +28,9 @@ rule body matters on the case side, where the plain rule is itself two conventio
 `test_ast_case_pattern_variant_destructure_object.cpp`. Verified after the split: `std` still builds and runs, the
 object forms parse, and the four invalid forms are rejected.
 
-**Multi-token operators name the whole operator, deliberately.** `::` is two raw `TK_COLON`s, `==` two
-`TK_EQUALS_TO`s, `..` two periods - `ParseTokenDoubleColon` etc. call `ParseTokenRaw(raw, mapped)` once per raw
-token, both times under the *whole* operator's `SppTokenType`. So a failure on the second half records
-`TK_DOUBLE_COLON`, and the message can read `Expected '::'` at a position just after a `:` the author already typed.
-
-That was changed once (a `TokenWantedHere(raw, mapped)` mapping the raw punctuation token to the `SppTokenType`
-spelling that single character) and **The maintainer reverted it on 2026-09-07** - "go back to allowing :: after : in the error".
-Naming the whole operator is the wanted behaviour: at the position where the operator is missing entirely it is the
-useful thing to print, and that is the common case. Do not re-fix this.
+**An error names the whole operator, deliberately.** The maintainer chose that on 2026-09-07 ("go back to allowing ::
+after : in the error"), when `::` was two tokens. Since the lexer rework (2026-12-31) an operator is one token, so it
+can no longer be expected halfway through.
 
 Note `TokenTypeForMessage` in `parser_error_builder.ixx` must stay in the *named* `spp::parse::errors` namespace, not
 an anonymous one: `SyntacticErrorBuilder::Raise` is an exported template, and gcc rejects a module exposing a TU-local

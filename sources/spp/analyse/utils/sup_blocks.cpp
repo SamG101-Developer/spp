@@ -3,6 +3,7 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.analyse.utils.sup_blocks;
+import spp.analyse.errors.diagnostic_sink;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
@@ -11,6 +12,7 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -19,8 +21,10 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
+import spp.asts.type_postfix_expression_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.utils.ice;
 import genex;
 import std;
 
@@ -28,12 +32,15 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, ScopeTree);
+use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, SupPrototypeFunctionsAst);
 use_alias(spp::asts, TypeAst);
+use_alias(spp::asts, TypePostfixExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::analyse::scopes, TypeId);
 
@@ -174,26 +181,96 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 }
 
 auto spp::analyse::utils::sup_blocks::LoadTarget(
-  Ast const &block, Shared<TypeAst> &name, const bool files_nested_mock,
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
-  name->Stage7_AnalyseSemantics(sm, meta);
+  Ast const &block, Shared<TypeAst> &name, ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
+  const auto written = name;
+  name->Analyse(sm, meta);
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
     ERR_ARGS(block, *name, "superimposition type"));
 
   // A "$" mock keeps its bare name: it is declared in the
   // module of the mock class it names.
-  name = sm.CurrentScope->FindTypeSymbol(FromPtr(name.get()))->FqName(true)->WithSourceSpanOf(*name);
+  name = TypeAst::WithSourceSpanOf(sm.CurrentScope->FindTypeSymbol(FromPtr(name.get()))->FqName(true), *name);
 
-  // A method's "$" mock block sits inside its "sup" block
-  // rather than the module, and still reaches its mock class.
   const auto base_sym = sm.CurrentScope->FindHeadSymbol(*name);
-  if (sm.CurrentScope->Parent == sm.CurrentScope->GetParentModule()
-    or (files_nested_mock and name->IsCompilerGeneratedType())) {
-    if (not base_sym->IsGn()) { sm.Tree().NormalSupBlocks[base_sym].emplace_back(sm.CurrentScope); }
-    else { sm.Tree().GnSupBlocks.emplace_back(sm.CurrentScope); }
+  auto const &over = base_sym->IsGn() ? sm.Tree().GnSupBlocks : sm.Tree().SupBlocksOf(*base_sym);
+  if (IsFiledBlock(*sm.CurrentScope) and not genex::contains(over, sm.CurrentScope)) {
+    // A nested type is found through its owner's blocks, which are only
+    // attached once every block is filed: written, or an alias's target.
+    auto const *const head = sm.CurrentScope->FindHeadSymbol(*written);
+    RaiseIf<errors::SppFeatureNotYetSupportedError>(
+      written->To<TypePostfixExpressionAst>() != nullptr or (head != nullptr and head->Alias != nullptr),
+      ERR_ARGS(errors::NotYetSupportedFeature::SupBlockOverNestedType, block, *written));
+    spp::Ice(*name, *sm.CurrentScope, "a sup block is not filed over the type its header names");
   }
 
   self_type::RegisterSelf(*name, sm);
   return base_sym;
+}
+
+auto spp::analyse::utils::sup_blocks::IsFiledBlock(
+  Scope const &scope) -> bool {
+  // A method's "$" mock block sits inside its "sup" block
+  // rather than the module, and still reaches its mock class.
+  return IsSupBlock(FromPtr(scope.AstNode))
+    and (scope.Parent == scope.GetParentModule() or AstName(*scope.AstNode)->IsCompilerGeneratedType());
+}
+
+auto spp::analyse::utils::sup_blocks::FileBlocks(
+  ScopeTree &tree) -> void {
+  const auto file = [&](auto const &self, Scope &scope) -> void {
+    if (IsFiledBlock(scope)) {
+      // An alias is linked to its target as it is found. A name that is not
+      // found is the header's error.
+      auto const *base = scope.FindHeadSymbol(*AstName(*scope.AstNode));
+      if (base != nullptr and base->Alias != nullptr) {
+        base = base->LinkedScope != nullptr ? TypeRef::ForKindCheck(*base->LinkedScope).Template() : nullptr;
+      }
+      if (base != nullptr) {
+        auto &blocks = base->IsGn() ? tree.GnSupBlocks : tree.NormalSupBlocks[const_cast<TypeSymbol*>(base)];
+        blocks.emplace_back(&scope);
+      }
+    }
+    for (auto const &child : scope.Children) { self(self, *child); }
+  };
+  file(file, *tree.Global);
+}
+
+auto spp::analyse::utils::sup_blocks::HeaderPartOf(
+  Scope const &block) -> on_demand::DeclPart const& {
+  auto const *const ext = AstAs<SupPrototypeExtensionAst>(block.AstNode);
+  return ext != nullptr ? ext->HeaderPart() : AstAs<SupPrototypeFunctionsAst>(block.AstNode)->HeaderPart();
+}
+
+auto spp::analyse::utils::sup_blocks::HasFailed(
+  Scope const &block) -> bool {
+  if (HeaderPartOf(block).HasFailed()) { return true; }
+  auto const *const outer = block.Parent;
+  return outer != nullptr and IsWrittenSupBlock(FromPtr(outer->AstNode)) and HeaderPartOf(*outer).HasFailed();
+}
+
+auto spp::analyse::utils::sup_blocks::QueryHeader(
+  Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (const auto ext = AstAs<SupPrototypeExtensionAst>(block.AstNode); ext != nullptr) { ext->QueryHeader(sm, meta); }
+  else { AstAs<SupPrototypeFunctionsAst>(block.AstNode)->QueryHeader(sm, meta); }
+}
+
+auto spp::analyse::utils::sup_blocks::QueryHeaders(
+  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // By index, as a header can make instances, which are added to the tree.
+  const auto query = [&](auto const &self, Scope const &scope) -> void {
+    // What is inside a block whose header failed has no "Self".
+    if (IsSupBlock(FromPtr(scope.AstNode)) and not errors::diagnostic_sink::Recover(
+      *scope.AstNode, [&] { QueryHeader(scope, sm, meta); })) { return; }
+    for (auto i = 0uz; i < scope.Children.size(); ++i) { self(self, *scope.Children[i]); }
+  };
+  query(query, *sm.GlobalScope());
+}
+
+auto spp::analyse::utils::sup_blocks::QueryEnclosingHeader(
+  Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  auto const &outer = *mock.Parent;
+  if (IsWrittenSupBlock(FromPtr(outer.AstNode)) and not HeaderPartOf(outer).HasBegun()) {
+    QueryHeader(outer, sm, meta);
+  }
 }

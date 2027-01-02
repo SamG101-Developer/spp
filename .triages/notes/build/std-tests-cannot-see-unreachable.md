@@ -1,7 +1,7 @@
 ---
 name: std-tests-cannot-see-unreachable
 description: "spp test defaults to rel+LTO: a std !test reaching an abstract method's `unreachable` passes; and an earlier direct call can mask a wrong instantiation"
-updated: 2026-11-07
+updated: 2026-12-22
 ---
 
 A std `!test` cannot catch a call that wrongly reaches an abstract method. An abstract body lowers to `unreachable`,
@@ -17,4 +17,4 @@ left an instantiation the faulty call reused, so it got the right answer by acci
 returning a sentinel), not `!abstract_method`; make only the call under test, with no earlier call of the same
 method in the module. Run it with `spp test -m dev` too, which keeps the path. Confirm red before the fix, and read
 `out/.../rel/llvm/**.ll` if a red test is green.
-See [[spp-probe-harness]], [[rel-profile-miscompiles-with-intrinsics]].
+See [[spp-probe-harness]].

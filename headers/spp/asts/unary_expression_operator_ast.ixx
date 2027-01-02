@@ -8,38 +8,34 @@ import spp.utils.types;
 import std;
 
 use_common(UnaryExpressionOperatorAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TypeAst);
+use(spp::asts, struct UnaryExpressionAst);
 
 SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAst : Ast, mixins::TypeInferrableAst {
-  /// The operand as written, taken before it is analysed; only
-  /// set for an operator that rebuilds its operand
-  /// ("RebuildsOperand").
-  Unique<ExpressionAst> WrittenOperand;
-
-  /// The operand the operator applies to: its expression's "Expr",
-  /// not owned, set when the expression is built.
-  ExpressionAst *Operand = nullptr;
+  /// The expression the operator is part of, set as that is built. Null for an
+  /// operator on its own, still to be given to one.
+  UnaryExpressionAst const *Of = nullptr;
 
   UnaryExpressionOperatorAst();
 
   ~UnaryExpressionOperatorAst() override;
 
+  /// The operand the operator applies to: its expression's, null if it is part
+  /// of none.
+  SPP_ATTR_NODISCARD auto Operand() const -> ExpressionAst*;
+
   /// Whether the operator builds its own form from its operand as
   /// written ("async" into a closure), which is what the later
   /// stages walk. The expression does not analyse the operand
-  /// then: it hands the written copy over in "WrittenOperand",
-  /// and the operator owns every analysis of it.
+  /// then, so "Operand" stays as written, and the operator analyses
+  /// copies of it.
   SPP_ATTR_NODISCARD virtual auto RebuildsOperand() const -> bool;
 
   /// Whether the operator walks its operand's later stages itself
   /// (through the call it maps to, or its own form), rather than
   /// the expression walking it first. An operator that rebuilds its
   /// operand always does.
-  SPP_ATTR_NODISCARD virtual auto WalksOperand() const -> bool;
-
-  SPP_ATTR_NODISCARD virtual auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<UnaryExpressionOperatorAst>;
+  SPP_ATTR_NODISCARD virtual auto WalksOperand(CompilerMetaData const &meta) const -> bool;
 };

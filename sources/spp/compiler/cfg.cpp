@@ -5,12 +5,12 @@ module;
 module spp.compiler.cfg;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
+import spp.analyse.utils.annotation_utils;
 import spp.asts.annotation_ast;
 import spp.asts.ast;
 import spp.asts.class_attribute_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
-import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
@@ -24,23 +24,27 @@ import spp.asts.string_literal_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.type_statement_ast;
-import spp.asts.use_statement_ast;
-import spp.asts.use_statement_variable_ast;
+import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_target;
 import spp.compiler.out_layout;
+import spp.utils.interner;
 import genex;
 import std;
 
-namespace spp::compiler::cfg {
-  /// The annotations an item carries, if it is one that can. These are then
-  /// filtered for "!cfg" and checked if they meet the system filter or not.
-  static auto AnnotationsOf(asts::Ast &item) -> Vec<Unique<asts::AnnotationAst>>*;
+using spp::analyse::utils::annotation_utils::BuiltinAnnotation;
+using spp::analyse::utils::annotation_utils::BuiltinAnnotationOf;
 
-  /// Whether an annotation is "!cfg", by the name it is written with: it is
-  /// decided before any name can be looked up. Todo: This will need to change
-  /// for custom annotations.
-  static auto IsCfg(asts::AnnotationAst const &annotation) -> bool;
+namespace spp::compiler::cfg {
+  /// The names of the functions a module declares.
+  static auto OwnNames(
+    Vec<Unique<asts::Ast>> const &members) -> Set<utils::InternedId>;
+
+  /// Set "Builtin" on a "!cfg" or "!extends", which are acted on before any name
+  /// can be looked up. What is written says enough: it is std's by its full name,
+  /// or by its bare one, which the prelude imports, unless the module declares
+  /// a function of that name ("own"). Anything else of that name is E14.
+  static auto MarkEarlyBuiltin(
+    asts::AnnotationAst &annotation, Set<utils::InternedId> const &own) -> void;
 
   /// Whether the target and build mode meet one "!cfg" condition: every key
   /// it gives. Raises for an unknown key or value.
@@ -49,7 +53,8 @@ namespace spp::compiler::cfg {
 
   /// Whether every "!cfg" an item carries is met. Gets all the annotations,
   /// filters to "!cfg", and then checks against the system filter.
-  static auto Kept(asts::Ast &item, const StrView mode) -> bool;
+  static auto Kept(
+    asts::Ast &item, const StrView mode, Set<utils::InternedId> const &own) -> bool;
 
   /// The span of an ast (including its annotations) that has been dropped
   /// because of a cfg mismatch. This is used for the IDEA plugin, to mark
@@ -59,49 +64,27 @@ namespace spp::compiler::cfg {
   /// Drop what is not kept from a body, recording where it was written, and
   /// filter what is kept that has a body of its own.
   static auto Filter(
-    Vec<Unique<asts::Ast>> &members, const StrView mode,
+    Vec<Unique<asts::Ast>> &members, const StrView mode, Set<utils::InternedId> const &own,
     Vec<Pair<std::size_t, std::size_t>> &dropped) -> void;
 }
 
-/// [CHECKED]
-auto spp::compiler::cfg::AnnotationsOf(asts::Ast &item) -> Vec<Unique<asts::AnnotationAst>>* {
-  using namespace spp::asts;
-  if (const auto f = item.To<FunctionPrototypeAst>()) {
-    return &f->Annotations;
+auto spp::compiler::cfg::OwnNames(
+  Vec<Unique<asts::Ast>> const &members) -> Set<utils::InternedId> {
+  // Before pre-processing, which turns each into a "$" block.
+  auto own = Set<utils::InternedId>();
+  for (auto const &member : members) {
+    if (auto const *const fun = member->To<asts::FunctionPrototypeAst>()) { own.insert(fun->Name->NameId()); }
   }
-  if (const auto c = item.To<ClassPrototypeAst>()) {
-    return &c->Annotations;
-  }
-  if (const auto a = item.To<ClassAttributeAst>()) {
-    return &a->Annotations;
-  }
-  if (const auto t = item.To<TypeStatementAst>()) {
-    return &t->Annotations;
-  }
-  if (const auto k = item.To<CmpStatementAst>()) {
-    return &k->Annotations;
-  }
-  if (const auto u = item.To<UseStatementAst>()) {
-    return &u->Annotations;
-  }
-  if (const auto v = item.To<UseStatementVariableAst>()) {
-    return &v->Annotations;
-  }
-  if (const auto s = item.To<SupPrototypeFunctionsAst>()) {
-    return &s->Annotations;
-  }
-  if (const auto e = item.To<SupPrototypeExtensionAst>()) {
-    return &e->Annotations;
-  }
-  return nullptr;
+  return own;
 }
 
-/// [CHECKED]
-auto spp::compiler::cfg::IsCfg(asts::AnnotationAst const &annotation) -> bool {
-  // Filter by the name on the ast, either imported or qualified from the
-  // full "std::annotations::cfg" name.
-  const auto name = annotation.Name->ToString();
-  return name == "cfg" or name.ends_with("::cfg");
+auto spp::compiler::cfg::MarkEarlyBuiltin(
+  asts::AnnotationAst &annotation, Set<utils::InternedId> const &own) -> void {
+  auto const *const bare = annotation.Name->To<asts::IdentifierAst>();
+  if (bare != nullptr and own.contains(bare->NameId())) { return; }
+  const auto builtin = BuiltinAnnotationOf(
+    bare != nullptr ? "std::annotations::" + bare->Val : annotation.Name->ToString());
+  if (builtin == BuiltinAnnotation::kCfg or builtin == BuiltinAnnotation::kExtends) { annotation.Builtin = builtin; }
 }
 
 /// [CHECKED]
@@ -169,12 +152,14 @@ auto spp::compiler::cfg::Meets(
 }
 
 /// [CHECKED]
-auto spp::compiler::cfg::Kept(asts::Ast &item, const StrView mode) -> bool {
-  const auto annotations = AnnotationsOf(item);
+auto spp::compiler::cfg::Kept(
+  asts::Ast &item, const StrView mode, Set<utils::InternedId> const &own) -> bool {
+  const auto annotations = asts::AstAnnotations(item);
   if (annotations == nullptr) { return true; }
   auto kept = true;
   for (auto const &annotation : *annotations) {
-    if (IsCfg(*annotation)) { kept = Meets(*annotation, mode) and kept; }
+    MarkEarlyBuiltin(*annotation, own);
+    if (annotation->Builtin == BuiltinAnnotation::kCfg) { kept = Meets(*annotation, mode) and kept; }
   }
   return kept;
 }
@@ -190,7 +175,7 @@ auto spp::compiler::cfg::SpanOfDropped(asts::Ast &item) -> Pair<std::size_t, std
   // The start is updated to the first annotation over the ast, should any
   // asts be present ("!cfg" will).
   if (
-    const auto annotations = AnnotationsOf(item);
+    const auto annotations = asts::AstAnnotations(item);
     annotations != nullptr and not annotations->empty()) {
     start = std::min(start, annotations->front()->PosStart());
   }
@@ -235,13 +220,13 @@ auto spp::compiler::cfg::SpanOfDropped(asts::Ast &item) -> Pair<std::size_t, std
 
 /// [CHECKED]
 auto spp::compiler::cfg::Filter(
-  Vec<Unique<asts::Ast>> &members, const StrView mode,
+  Vec<Unique<asts::Ast>> &members, const StrView mode, Set<utils::InternedId> const &own,
   Vec<Pair<std::size_t, std::size_t>> &dropped) -> void {
   using namespace spp::asts;
   // Skip any members that meet the system values for the "!cfg" specs, and
   // then record the token spans of member being dropped.
   std::erase_if(members, [&](Unique<Ast> const &member) {
-    if (Kept(*member, mode)) { return false; }
+    if (Kept(*member, mode, own)) { return false; }
     dropped.emplace_back(SpanOfDropped(*member));
     return true;
   });
@@ -253,17 +238,17 @@ auto spp::compiler::cfg::Filter(
     if (
       const auto c = member->To<ClassPrototypeAst>();
       c != nullptr and c->Impl != nullptr) {
-      Filter(c->Impl->Members, mode, dropped);
+      Filter(c->Impl->Members, mode, own, dropped);
     }
     else if (
       const auto f = member->To<SupPrototypeFunctionsAst>();
       f != nullptr and f->Impl != nullptr) {
-      Filter(f->Impl->Members, mode, dropped);
+      Filter(f->Impl->Members, mode, own, dropped);
     }
     else if (
       const auto e = member->To<SupPrototypeExtensionAst>();
       e != nullptr and e->Impl != nullptr) {
-      Filter(e->Impl->Members, mode, dropped);
+      Filter(e->Impl->Members, mode, own, dropped);
     }
   }
 }
@@ -308,7 +293,7 @@ auto spp::compiler::cfg::ApplyCfg(
   // removing functions/classes etc.
   auto dropped = Vec<Pair<std::size_t, std::size_t>>();
   if (mod.Impl != nullptr) {
-    Filter(mod.Impl->Members, ModeName(mode), dropped);
+    Filter(mod.Impl->Members, ModeName(mode), OwnNames(mod.Impl->Members), dropped);
   }
   return dropped;
 }

@@ -8,19 +8,19 @@ on entry and restores on exit, so anything a stage sets is unwound before the ne
 
 This is easy to get wrong when copying the keyword-operator pattern.
 `PostfixExpressionOperatorKeywordResAst` sets `IgnoreAccessModifierViolations` only in
-`Stage7_AnalyseSemantics`, which reads as "the operator sets its licence once" — but that is only because
-**visibility is checked in stage 7**. A licence needed by a stage-8 check has to be set in
-`Stage8_CheckMemory` as well, over the forwarded `_MappedFn` call.
+`Analyse`, which reads as "the operator sets its licence once" — but that is only because
+**visibility is checked in analysis**. A licence needed by the memory check has to be set in
+`CheckMemory` as well, over the forwarded `_MappedFn` call.
 
-Seen 2026-09-09 adding the `await` keyword: it needs `IgnoreAccessModifierViolations` in stage 7 to reach the private
-`Fut::await_`, and `ConsumptionJoinsEscapingBorrows` in stage 8, because moving a value that carries escaping borrows
-is checked in `mem_utils::ValidateSymbolMemory` during memory analysis. Setting the second one in stage 7 alone does
+Seen 2026-09-09 adding the `await` keyword: it needs `IgnoreAccessModifierViolations` in analysis to reach the private
+`Fut::await_`, and `ConsumptionJoinsEscapingBorrows` in the memory check, because moving a value that carries escaping borrows
+is checked in `mem_utils::ValidateSymbolMemory` during memory analysis. Setting the second one in analysis alone does
 nothing at all, silently.
 
-Adding a keyword touches more than it looks like: the `RawTokenType` **and** `SppTokenType` enums plus
+Adding a keyword touches more than it looks like: the `SppTokenType` enum plus
 `TokToString`, a parse rule and its alternation entry, the ast, `ast_kind.ixx` (forward declaration, enumerator
 placed so it stays inside its parent's `AstKindRange`), and `_all.ixx`. The **lexer needs no change** - it builds its
-keyword table from the `RawTokenType` enumerator names via `magic_enum`, lowercasing whatever follows `KW_`.
+keyword table from the `KW_` kinds of the enum (`magic_enum`) and their spellings in `TokToString`.
 
 And reserving a word breaks every existing identifier of that name. The convention already in the tree is a trailing
 underscore: `sppc::async_` was named that because `async` is a keyword, and `sppc::await` had to become

@@ -363,6 +363,88 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A fold is the tuple of its calls, which holds no borrow, as one written out does not.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_spread_moves_what_an_earlier_argument_read, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun k(a: S32, b: S32, c: S32) -> S32 { ret a + b + c }
+  fun f(d: D) -> S32 { ret k(d.n, ..eat(d)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_spread_reads_what_an_earlier_argument_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun two(n: S32) -> (S32, S32) { ret (n, 2) }
+  fun k(d: D, a: S32, b: S32) -> S32 { ret d.n + a + b }
+  fun f(d: D) -> S32 { ret k(d, ..two(d.n)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_spread_moves_what_an_earlier_element_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun f(d: D) -> (D, S32, S32) { ret (d, ..eat(d)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_tuple_element_moves_what_an_earlier_one_read, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun f(d: D) -> (S32, S32, S32) { ret (d.n, ..eat(d)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_tuple_element_reads_what_an_earlier_one_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun two(n: S32) -> (S32, S32) { ret (n, 2) }
+  fun f(d: D) -> (D, S32, S32) { ret (d, ..two(d.n)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_spread_of_a_temporary_by_borrow, R"(
+  fun two() -> (S32, S32) { ret (1, 2) }
+  fun k(a: S32, b: &S32, c: &S32) -> S32 { ret a + b@ + c@ }
+  fun f() -> S32 { ret k(3, &..two()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_spread_of_a_temporary_at_comp_time, R"(
+  cmp fun two() -> (S32, S32) { ret (1, 2) }
+  cmp fun k(a: S32, b: S32) -> S32 { ret a + b }
+  cmp x: S32 = k(..two())
+  cmp y: (S32, S32, S32) = (5, ..two())
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_postfix_function_folding_yielding_borrows,
+  SppSecondClassBorrowViolationError, R"(
+  cls B { !public n: S32 }
+
+  sup B {
+    !public
+    cor look(&self, x: S32) -> GenOnce[&S32] {
+      gen &self.n
+    }
+  }
+
+  fun f(b: &B) -> Void {
+    let r = b.look((1, 2))..
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
   test_invalid_postfix_function_folding_moving_objects,
@@ -666,6 +748,27 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// The frame of a GenOnce method is declared over the analysed receiver: one
+// that opens scopes (a case, a block) is not analysed a second time.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_postfix_func_call_genonce_auto_resume_on_a_case_receiver, R"(
+  cls A { }
+  sup A {
+    !public
+    cor items(&self) -> GenOnce[S32] { gen 1 }
+  }
+
+  fun f(c: Bool) -> S32 {
+    let a = A()
+    let b = A()
+    let v: S32 = (case c { a } else { b }).items()
+    let w: S32 = { let x = A()
+      x }.items()
+    ret v + w
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
   test_invalid_postfix_func_call_non_cmp_in_cmp_context,
@@ -697,6 +800,67 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun t() -> (S32, S32, S32) { ret (1, 2, 3) }
   fun g() -> Void {
     let r = f(t(), 0_uz)..
+  }
+)");
+
+// An argument that is not folded over is analysed once too, whether it is evaluated into a temporary (a call, an
+// operator, an array) or left in each call (an index).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_postfix_function_folding_with_a_call_argument, R"(
+  fun f(a: S32, b: S32) -> S32 { ret a }
+  fun n() -> S32 { ret 1 }
+  fun g(t: (S32, S32)) -> Void {
+    let r = f(t, n())..
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_postfix_function_folding_with_an_operator_argument, R"(
+  fun f(a: S32, b: S32) -> S32 { ret a }
+  fun g(t: (S32, S32), x: S32) -> Void {
+    let r = f(t, x + 1)..
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_postfix_function_folding_with_an_index_argument, R"(
+  fun f(a: S32, b: &S32) -> S32 { ret a }
+  fun g(t: (S32, S32), xs: [S32; 2_uz]) -> Void {
+    let r = f(t, &xs[0_uz])..
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_postfix_function_folding_with_an_array_argument, R"(
+  fun f(a: S32, b: [S32; 2_uz]) -> S32 { ret a }
+  fun n() -> S32 { ret 1 }
+  fun g(t: (S32, S32)) -> Void {
+    let r = f(t, [n(), 2])..
+    let s = f(t, [3; 2_uz])..
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_postfix_function_folding_nested_in_its_own_arguments, R"(
+  fun f(a: S32, b: S32) -> S32 { ret a + b }
+  fun g(t: (S32, S32)) -> Void {
+    let r = f(f(f(t, 1).., 2).., 3)..
+  }
+)");
+
+// An array is evaluated once, as any other argument, so the second call has nothing left to take.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_postfix_function_folding_taking_an_array_element_twice,
+  SppUninitializedMemoryUseError, R"(
+  fun f(a: S32, b: [Str; 1_uz]) -> S32 { ret a }
+  fun g(t: (S32, S32)) -> Void {
+    let r = f(t, [Str::from("a")])..
   }
 )");
 
@@ -787,4 +951,23 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let x = 1_u64
     ret x.add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64)
   }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_named_argument_moves_what_an_earlier_one_read, R"(
+  cls D { !public n: S32 }
+  fun k(a: D, b: S32) -> S32 { ret a.n + b }
+  fun q(a: S32, b: D) -> S32 { ret a + b.n }
+  fun f(d: D) -> S32 { ret k(b=d.n, a=d) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_named_argument_reads_what_an_earlier_one_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun k(a: D, b: S32) -> S32 { ret a.n + b }
+  fun q(a: S32, b: D) -> S32 { ret a + b.n }
+  fun f(d: D) -> S32 { ret q(b=d, a=d.n) }
 )");

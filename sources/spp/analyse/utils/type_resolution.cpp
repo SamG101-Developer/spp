@@ -11,7 +11,9 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.generic_inference;
+import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -25,6 +27,7 @@ import spp.asts.statement_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_ast;
+import spp.asts.type_statement_ast;
 import spp.asts.type_unary_expression_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
@@ -157,11 +160,11 @@ auto spp::analyse::utils::type_resolution::AnalyseWrittenType(
 
   // Substitute the Self type's legitimate type in, and if a
   // substitution was not done (ie "written" did not contained
-  // "Self"), then call the stage 7 analyse (substitution also
+  // "Self"), then call the analysis (substitution also
   // runs the analysis), for other callers.
   auto t = self_type::SubstituteSelf(written, FromPtr(self_type.get()), *sm.CurrentScope, sm, meta);
   if (self_type == nullptr or not type_predicates::DoesTypeNameSelf(written)) {
-    t->Stage7_AnalyseSemantics(sm, meta);
+    t->Analyse(sm, meta);
   }
   return t;
 }
@@ -175,7 +178,7 @@ auto spp::analyse::utils::type_resolution::AnalyseInferredType(
   if (not evidence.Equations.empty() or evidence.Subject != nullptr) {
     type->LastTypePart()->InferFrom(std::move(evidence));
   }
-  type->Stage7_AnalyseSemantics(sm, meta);
+  type->Analyse(sm, meta);
   return type;
 }
 
@@ -198,18 +201,33 @@ auto spp::analyse::utils::type_resolution::ReadType(
   return out != nullptr ? out : AstCloneShared(&written);
 }
 
+auto spp::analyse::utils::type_resolution::ReadCompTimeType(
+  Shared<TypeAst> const &written, ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
+  if (written == nullptr or meta.CompTimeGns.IsEmpty()) { return written; }
+  auto type = ReadType(*written, ExprSubst::In(*sm.CurrentScope, meta.CompTimeGns));
+  type->Analyse(sm, meta);
+  return type;
+}
+
 auto spp::analyse::utils::type_resolution::ReadCompDefault(
   GenericParameterAst const &param, GenericSubst bindings,
   Scope const &written_in, Scope const &read_in) -> Shared<ExpressionAst> {
-  if (param.WrittenCompDefault == nullptr) { Ice(param, "optional comp parameter has no written default"); }
-  return ReadComp(*param.WrittenCompDefault, ExprSubst::Across(written_in, std::move(bindings), read_in));
+  if (param.CompDefault == nullptr) { Ice(param, "optional comp parameter has no written default"); }
+  return ReadComp(*param.CompDefault, ExprSubst::Across(written_in, std::move(bindings), read_in));
 }
 
 auto spp::analyse::utils::type_resolution::ReadComp(
   ExpressionAst const &written, ExprSubst const &sub) -> Shared<ExpressionAst> {
   if (auto value = ReadCompId(written, sub); value != nullptr) { return value; }
-  if (written.To<IdentifierAst>() != nullptr) { return AstCloneShared(&written); }
-  return written.ReadExpr(sub);
+  if (auto const *const name = written.To<IdentifierAst>(); name != nullptr) {
+    // A function's name means what it does where it was written, so is qualified where it would not be found.
+    auto const *const sym = sub.Written->FindVarSymbol(*name);
+    if (sym != nullptr and sym->Kind == scopes::VariableKind::FnMock and sub.Reading->FindVarSymbol(*name) != sym) {
+      return AstCloneShared(sym->FqName());
+    }
+    return AstCloneShared(&written);
+  }
+  return expr_parts::ReadExpr(written, sub);
 }
 
 auto spp::analyse::utils::type_resolution::StampType(
@@ -259,22 +277,31 @@ auto spp::analyse::utils::type_resolution::StampTypeParts(
   // through.
   for (auto const &arg : part->GnArgGroup->Args) {
     if (arg->IsTypeArg()) { StampTypeParts(*arg->TypeVal, scope); }
-    else { StampCompParts(*arg->CompVal, scope); }
+    else { StampCompParts(*arg->CompVal.Get(), scope); }
   }
 }
 
 auto spp::analyse::utils::type_resolution::StampPrecompiledTypes(
-  Scope const &global) -> void {
+  ScopeManager &sm) -> void {
   // Only the concrete ones: a template ("Tup", "Var") is not a
   // type until its arguments are filled, so records nothing.
+  auto const &global = *sm.GlobalScope();
+  auto meta = CompilerMetaData();
+  meta.Depth = asts::meta::TypeDepth::kResolve;
   using namespace asts::generate::common_types_precompiled;
-  for (auto const &type : {
+  for (auto const &type : { // Todo: An "All" method to prevent drift with common types.
          BOOL, VOID, NEVER, COPY, DROP, THREAD_SAFE, CHAR, STR_VIEW,
          S8, S16, S32, S64, S128, S256, SSIZE,
          U8, U16, U32, U64, U128, U256, USIZE,
          F8, F16, F32, F64, F128
        }) {
-    if (type != nullptr) { StampTypeParts(*type, global); }
+    if (type == nullptr) { continue; }
+    StampTypeParts(*type, global);
+
+    // Named here, so linked here: the source need never name one.
+    if (auto const *const sym = global.FindHeadSymbol(*type); sym != nullptr and sym->Alias != nullptr) {
+      sym->Alias->Stmt->QueryTarget(*sym, *type, sm, meta);
+    }
   }
 }
 
@@ -293,7 +320,7 @@ auto spp::analyse::utils::type_resolution::StampPrecompiledTemplates(
 
 auto spp::analyse::utils::type_resolution::StampCompParts(
   ExpressionAst const &value, Scope const &scope) -> void {
-  ignore = type_predicates::AnyCompPart(
+  ignore = expr_parts::AnyCompPart(
     value,
     [&scope](IdentifierAst const &name) {
       if (auto const *const sym = scope.FindVarSymbol(name); sym != nullptr) { StampComp(name, *sym); }
@@ -322,7 +349,7 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
         if (targets[i] != pack) { continue; }
         out.emplace_back(all_args[i]->IsTypeArg()
           ? GenericArgumentAst::NewType(nullptr, all_args[i]->TypeVal)
-          : GenericArgumentAst::NewComp(nullptr, AstCloneShared(all_args[i]->CompVal)));
+          : GenericArgumentAst::NewComp(nullptr, AstCloneShared(all_args[i]->CompVal.Get())));
       }
       continue;
     }
@@ -333,7 +360,7 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
       continue;
     }
     if (given != nullptr and given->IsCompArg()) {
-      out.emplace_back(GenericArgumentAst::NewComp(param->Name, AstCloneShared(given->CompVal)));
+      out.emplace_back(GenericArgumentAst::NewComp(param->Name, AstCloneShared(given->CompVal.Get())));
       continue;
     }
 
@@ -346,6 +373,8 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
       out.emplace_back(GenericArgumentAst::NewType(param->Name, std::move(type)));
     }
     else {
+      // Keying one can come back to it ("cls A[T, cmp n: A[T] = A[T]()]").
+      const auto _depth = monomorphization::InstantiationDepth(*param->Name);
       out.emplace_back(GenericArgumentAst::NewComp(
         param->Name, ReadCompDefault(*param, std::move(bindings), decl_scope, scope)));
     }

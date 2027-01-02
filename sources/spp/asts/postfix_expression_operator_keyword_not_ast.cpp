@@ -11,11 +11,11 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.asts.boolean_literal_ast;
 import spp.asts.expression_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.lex.tokens;
 import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -26,53 +26,53 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorKeywordNotAst::PostfixExpressionOperatorKeywordNotAst(
-  decltype(TokDot) &&tok_dot,
-  decltype(TokNot) &&tok_not) :
-  TokDot(std::move(tok_dot)),
-  TokNot(std::move(tok_not)) {
+  const lex::Token tok_dot,
+  const lex::Token tok_not) :
+  TokDot(tok_dot),
+  TokNot(tok_not) {
 }
 
 spp::asts::PostfixExpressionOperatorKeywordNotAst::~PostfixExpressionOperatorKeywordNotAst() = default;
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::PosStart() const -> std::size_t {
   // Use the "." token.
-  return TokDot->PosStart();
+  return TokDot.PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::PosEnd() const -> std::size_t {
   // Use the "not" token.
-  return TokNot->PosEnd();
+  return TokNot.PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<PostfixExpressionOperatorKeywordNotAst>(
-    AstClone(TokDot),
-    AstClone(TokNot));
+    TokDot,
+    TokNot);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokDot);
-  SPP_STRING_APPEND(TokNot);
+  SPP_STRING_APPEND_RAW(TokDot.Text());
+  SPP_STRING_APPEND_RAW(TokNot.Text());
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Check the left-hand-side is an owned boolean expression.
-  common_errors::RequireBool(*Lhs, "not expression", sm, meta);
+  common_errors::RequireBool(*Lhs(), "not expression", sm, meta);
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorKeywordNotAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Generate the left-hand-side expression, which analysis has
   // guaranteed is a boolean, owned or borrowed.
-  const auto lhs_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
+  const auto lhs_val = Lhs()->CodeGen(sm, meta, ctx);
   SPP_ASSERT(lhs_val != nullptr);
 
   // Analysis has required an owned boolean, so this generates
@@ -84,10 +84,10 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage11_CodeGen(
   return ctx.Builder.CreateNot(lhs_val, "not");
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::EvaluateCompTime(
+auto spp::asts::PostfixExpressionOperatorKeywordNotAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The "lhs" will be boolean based on previous analysis.
-  Lhs->EvaluateCompTime(sm, meta);
+  Lhs()->QueryCompTime(sm, meta);
   const auto cmp_lhs_bool = meta.CompTimeResult->To<BooleanLiteralAst>();
 
   // Extract the value inside the boolean and invert it.
@@ -98,12 +98,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::EvaluateCompTime(
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   return TypeRef::Of(*generate::common_types_precompiled::BOOL, *sm.CurrentScope);
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::IsAllowedInDefault() const -> bool {
-  // Reads what it is applied to, and holds nothing of
-  // its own.
-  return true;
 }
 
 SPP_MOD_END

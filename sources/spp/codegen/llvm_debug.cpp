@@ -407,7 +407,8 @@ auto spp::codegen::AttachSubprogram(
   // The S++ name is the mangled one without its hash ("main::bump$h..."), as
   // the crash report prints it. No linkage name: line tables only carry none,
   // and a name index listing one would disagree with the entry it indexes.
-  const auto name = fn.getName().substr(0, fn.getName().find("$h"));
+  // The hash is the last "$h": a comp value in the readable part may hold one.
+  const auto name = fn.getName().substr(0, fn.getName().rfind("$h"));
   const auto type = ctx.DiBuilder->createSubroutineType(
     ctx.DiBuilder->getOrCreateTypeArray({}));
 
@@ -627,7 +628,7 @@ auto spp::codegen::DebugTypeOf(
       auto const *const layout = dl.getStructLayout(structure);
       auto fields = Vec<llvm::Metadata*>();
       const auto add = [&](const StrView field_name, std::size_t logical, llvm::DIType *type) {
-        const auto physical = GetPhysicalFieldIndex(*sym->LlvmInfo, logical);
+        const auto physical = LayoutOf(ref, ctx).FieldIndex(logical);
         if (type == nullptr or physical >= structure->getNumElements()) { return; }
         fields.push_back(MemberOf(
           ctx, owner, field_name, type, structure->getElementType(physical), layout->getElementOffsetInBits(physical)));
@@ -648,12 +649,8 @@ auto spp::codegen::DebugTypeOf(
         return fields;
       }
 
-      const auto prefix = analyse::utils::type_members::GetSuperimposedFatPointerFieldCount(*sym);
-      if (prefix > 0) {
-        const auto void_ptr = di.createPointerType(nullptr, ptr_bits, ptr_align);
-        add("fn", 0, void_ptr);
-        if (prefix > 1) { add("env", 1, void_ptr); }
-      }
+      const auto prefix = analyse::utils::type_members::GenHandleCountOf(*sym);
+      if (prefix > 0) { add("handle", 0, di.createPointerType(nullptr, ptr_bits, ptr_align)); }
       auto index = prefix;
       for (auto const &[attr_name, attr_ref, attr_scope] : analyse::utils::type_members::GetAllAttrs(*sym)) {
         static_cast<void>(attr_scope);

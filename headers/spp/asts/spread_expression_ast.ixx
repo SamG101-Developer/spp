@@ -5,14 +5,13 @@ export module spp.asts.spread_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(SpreadExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct ExprSubst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// An element of a tuple literal spreading a tuple, or a template's pack, into
@@ -25,24 +24,24 @@ SPP_EXP_CLS struct spp::asts::SpreadExpressionAst final : ExpressionAst {
   SPP_AST_KEY_FUNCTIONS(SpreadExpressionAst);
 
   /// The ".." token.
-  Unique<TokenAst> TokUnpack;
+  lex::Token TokUnpack;
 
   /// The tuple, or pack, spread.
   Unique<ExpressionAst> Expr;
 
   SpreadExpressionAst(
-    decltype(TokUnpack) &&tok_unpack,
+    lex::Token tok_unpack,
     decltype(Expr) &&expr);
 
   ~SpreadExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
@@ -51,9 +50,6 @@ SPP_EXP_CLS struct spp::asts::SpreadExpressionAst final : ExpressionAst {
 
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::SpreadExpressionAst)

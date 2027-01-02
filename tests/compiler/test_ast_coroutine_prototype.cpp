@@ -300,3 +300,58 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+// A bare "ret" before the "gen" finishes without yielding too: "Diverges" counts a "ret" as leaving, so the body's
+// check misses it ("f(true)" read a yield never written).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CoroutinePrototypeAst,
+  test_invalid_gen_once_returns_before_yielding,
+  SppGenOnceFinishesWithoutYieldingError, R"(
+  cor f(c: Bool) -> GenOnce[S32] {
+    case c of {
+      == true { ret }
+    }
+    gen 1
+  }
+)");
+
+// A closure in a "GenOnce" returns from the closure, not from the coroutine (its "ret" branched into the ramp's
+// final block, in another function).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CoroutinePrototypeAst,
+  test_valid_gen_once_with_a_returning_closure, R"(
+  cor f() -> GenOnce[S32] {
+    let g = |x: S32| -> S32 { ret x }
+    gen g(1)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CoroutinePrototypeAst,
+  test_valid_gen_with_a_returning_closure, R"(
+  cor f() -> Gen[S32] {
+    let g = |x: S32| -> S32 { ret x }
+    gen g(1)
+  }
+)");
+
+// Each run of the call finishes the frame the last run left live (see
+// check-drops.sh "gen-once-reassigned").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CoroutinePrototypeAst,
+  test_valid_gen_once_borrow_reassigned_in_a_loop, R"(
+  cor view(n: U64) -> GenOnce[&U64] {
+    let local = n
+    gen &local
+  }
+
+  fun f() -> Void {
+    let mut a = view(9_u64)
+    let mut i = 0_u64
+    loop i < 3_u64 {
+      a = view(i)
+      let c = a.clone()
+      i = i + 1_u64
+    }
+  }
+)");

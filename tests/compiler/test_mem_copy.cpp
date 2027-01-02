@@ -59,7 +59,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cls CopyableType { }
   sup CopyableType ext Copy { }
 
-  fun g[T: CopyableType](t: T) -> T {
+  fun g[T: CopyableType and Copy](t: T) -> T {
     let x = t
     ret t
   }
@@ -230,5 +230,165 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let r: &mut CopyBorrowedMut or None = c
     let a = r
     let b = r
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_copy_is_not_taken_from_a_super_class,
+  SppUninitializedMemoryUseError, R"(
+  cls Base { !public a: S32 }
+  sup Base ext Copy { }
+  cls Derived { !public b: S32 }
+  sup Derived ext Base { }
+
+  fun f(d: Derived) -> Void {
+    let a = d
+    let b = d
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstMemoryCopy,
+  test_valid_copy_written_again_on_the_derived_class, R"(
+  cls Base { !public a: S32 }
+  sup Base ext Copy { }
+  cls Derived { !public b: S32 }
+  sup Derived ext Base { }
+  sup Derived ext Copy { }
+
+  fun f(d: Derived) -> Void {
+    let a = d
+    let b = d
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_generic_class_does_not_take_copy_from_a_super_class,
+  SppUninitializedMemoryUseError, R"(
+  cls Base { !public a: S32 }
+  sup Base ext Copy { }
+  cls Derived[T] { !public b: T }
+  sup [T] Derived[T] ext Base { }
+
+  fun f(d: Derived[S32]) -> Void {
+    let a = d
+    let b = d
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_copy_constraint_met_through_a_super_class,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Base { !public a: S32 }
+  sup Base ext Copy { }
+  cls Derived { !public b: S32 }
+  sup Derived ext Base { }
+
+  fun needs_copy[T: Copy]() -> Void { }
+  fun f() -> Void { needs_copy[Derived]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_parameter_constrained_by_a_copy_class_moves,
+  SppUninitializedMemoryUseError, R"(
+  cls Base { }
+  sup Base ext Copy { }
+
+  fun f[T: Base](v: T) -> Void {
+    let a = v
+    let b = v
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstMemoryCopy,
+  test_valid_drop_on_a_class_over_a_copy_class, R"(
+  cls Base { !public a: S32 }
+  sup Base ext Copy { }
+  cls Derived { !public b: S32 }
+  sup Derived ext Base { }
+  sup Derived ext std::ops::drop::Drop { fun drop(self) -> Void { } }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstMemoryCopy,
+  test_valid_copy_read_by_a_value_in_a_signature, R"(
+  cls Sized[cmp n: S32] { }
+
+  fun f(s: Sized[count()]) -> Void { }
+
+  cmp fun count() -> S32 {
+    let a = [Point(x=4_s32); 2_uz]
+    ret 4_s32
+  }
+
+  cls Point { !public x: S32 }
+  sup Point ext Copy { }
+
+  fun g() -> Void { f(Sized[4_s32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_callback_passed_on_twice,
+  SppUninitializedMemoryUseError, R"(
+  fun once[F: FunRef[(S32,), S32]](f: F, x: S32) -> S32 { ret f(x) }
+  fun inc(x: S32) -> S32 { ret x + 1_s32 }
+
+  fun twice[F: FunRef[(S32,), S32]](f: F, x: S32) -> S32 {
+    let a = once(f, x)
+    ret once(f, a)
+  }
+
+  fun g() -> S32 { ret twice(inc, 1_s32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstMemoryCopy,
+  test_valid_copy_callback_passed_on_twice, R"(
+  fun once[F: FunRef[(S32,), S32]](f: F, x: S32) -> S32 { ret f(x) }
+  fun inc(x: S32) -> S32 { ret x + 1_s32 }
+
+  fun twice[F: FunRef[(S32,), S32] and Copy](f: F, x: S32) -> S32 {
+    let a = once(f, x)
+    ret once(f, a)
+  }
+
+  fun g() -> S32 {
+    let by_name = twice(inc, 1_s32)
+    ret twice(|x: S32| x + 2_s32, by_name)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstMemoryCopy,
+  test_valid_callback_called_twice_then_passed_on, R"(
+  fun once[F: FunRef[(S32,), S32]](f: F, x: S32) -> S32 { ret f(x) }
+  fun inc(x: S32) -> S32 { ret x + 1_s32 }
+
+  fun many[F: FunRef[(S32,), S32]](f: F, x: S32) -> S32 {
+    let a = f(x)
+    let b = f(a)
+    ret once(f, b)
+  }
+
+  fun g() -> S32 { ret many(inc, 1_s32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_copy_callback_given_a_closure_that_owns,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Owned { !public n: S32 }
+
+  fun take[F: FunMov[(S32,), S32] and Copy](f: F) -> Void { }
+
+  fun g() -> Void {
+    let o = Owned(n=1_s32)
+    take(|x: S32 caps o| x + o.n)
   }
 )");

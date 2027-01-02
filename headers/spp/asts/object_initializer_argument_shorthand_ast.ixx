@@ -4,12 +4,12 @@ module;
 export module spp.asts.object_initializer_argument_shorthand_ast;
 import spp.asts.ast_kind;
 import spp.asts.object_initializer_argument_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(ObjectInitializerArgumentShorthandAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 /// A shorthand argument in an object initializer. It forces
 /// the argument to be matched by shorthand value rather than
@@ -20,18 +20,13 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentShorthandAst final : Obje
   /// The optional ".." token indicating an "else" argument.
   /// This fills all the missing attributes in the object with
   /// the corresponding attributes from this argument.
-  Unique<TokenAst> TokEllipsis;
-
-  /// Create a shorthand argument with the provided expression,
-  /// used for "autofill", ie the "..arg" argument: fill all
-  /// missing fields from this object into the new initializer.
-  static auto CreateAutoFillArg(Unique<ExpressionAst> &&val) -> Unique<ObjectInitializerArgumentShorthandAst>;
+  lex::Token TokEllipsis;
 
   explicit ObjectInitializerArgumentShorthandAst(
-    decltype(TokEllipsis) &&tok_ellipsis,
+    lex::Token tok_ellipsis,
     decltype(Val) &&val);
 
   ~ObjectInitializerArgumentShorthandAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 };

@@ -4,12 +4,15 @@ module;
 module spp.analyse.scopes.symbols;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
+import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.type_members;
 import spp.asts.class_prototype_ast;
+import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
 import spp.asts.convention_mut_ast;
 import spp.asts.convention_ref_ast;
@@ -29,9 +32,11 @@ import spp.asts.type_statement_ast;
 import spp.asts.type_unary_expression_ast;
 import spp.asts.type_unary_expression_operator_namespace_ast;
 import spp.asts.generate.common_types_precompiled;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
+import spp.utils.per_compile;
 import spp.utils.ptr;
 import genex;
 
@@ -79,11 +84,15 @@ namespace spp::analyse::scopes {
       spp::Map<std::uint64_t, TypeSymbol*> TypeParams;
       spp::Map<std::uint64_t, VariableSymbol*> CompParams;
       spp::Map<void const*, std::uint64_t> PackIds;
-      spp::Map<std::uint64_t, spp::Str> PackNames;
+      spp::Map<std::uint64_t, spp::utils::InternedId> PackNames;
     };
   }
 
   static auto NextTypeSymbolSerial() -> std::uint64_t;
+
+  /// Have the parameter a symbol is or binds ("param", if any) resolve what it
+  /// declares ("GenericParameterAst::QueryHeader"), if it has not and can now.
+  static auto QueryParamHeader(asts::GenericParameterAst *param) -> void;
 
   /// The one place reading a type makes an instantiation: what "id" (already read where "scope" reads it) names,
   /// made there. Each reader decides when it may make.
@@ -161,6 +170,18 @@ namespace spp::analyse::scopes {
   /// or "use" chain, whose cycle is rejected where it is declared but can be followed before then.
   template <typename S, typename Next>
   static auto FollowChain(S *start, Next &&next) -> S*;
+
+  /// The super class's scope, if "scope" is an extension block's: what is
+  /// declared there overrides one of its members. Null for any other scope.
+  static auto SuperScopeOverriddenIn(Scope const *scope) -> Scope const*;
+}
+
+auto spp::analyse::scopes::SuperScopeOverriddenIn(
+  Scope const *const scope) -> Scope const* {
+  auto const *const ext = scope != nullptr ? asts::AstAs<SupPrototypeExtensionAst>(scope->AstNode) : nullptr;
+  if (ext == nullptr or ext->Name->IsCompilerGeneratedType()) { return nullptr; }
+  auto const *const super = scope->FindTypeSymbol(FromPtr(ext->SuperCls.get()));
+  return super != nullptr ? super->LinkedScope : nullptr;
 }
 
 auto spp::analyse::scopes::NextTypeSymbolSerial() -> std::uint64_t {
@@ -221,8 +242,7 @@ auto spp::analyse::scopes::FindOrMakeTypeSymbol(
   auto open = scope.FindTypeSymbolById(type.StampedTypeId());
   if (open == nullptr and last != &type) { open = scope.FindTypeSymbolById(last->StampedTypeId()); }
   if (open != nullptr) {
-    // An open instantiation of a class or an alias.
-    const auto makes = open->InstanceOf != nullptr and (open->Kind == TypeKind::Cls or open->Alias != nullptr);
+    const auto makes = open->InstanceOf != nullptr and open->Kind == TypeKind::Cls;
     return makes ? MakeOnRead(scope, scope.ReadIn(open->Id)) : nullptr;
   }
 
@@ -263,7 +283,7 @@ auto spp::analyse::scopes::HasThreadSafeConstraint(
 
   // A constraint naming the special "ThreadSafe" type (or an
   // alias of it), as the template it stands for.
-  return genex::any_of(sym.TypeConstraints, [&](auto const &c) {
+  return genex::any_of(sym.Constraints(), [&](auto const &c) {
     const auto head = TypeRef::ForKindCheck(*c, *scope);
     return head.KindSymbol() != nullptr and head.IsA(*THREAD_SAFE, *scope);
   });
@@ -364,8 +384,9 @@ auto spp::analyse::scopes::CanHoldBorrowsRec(
   if (not seen.insert(ToPtr(sym)).second) { return false; }
 
   // Borrows are second class: only a closure's environment (any function value, a "$" mock included), a coroutine's
-  // frame or a future can carry one.
+  // frame (a class extending a generator holds one: "Iterator") or a future can carry one.
   if (sym->IsMock() or IsCompilerKind(*sym, {FUN_MOV, FUN_MUT, FUN_REF, GEN, GEN_ONCE, FUT})) { return true; }
+  if (utils::type_members::GenHandleCountOf(*sym) != 0) { return true; }
 
   // A bound generic answers as what it is bound to; an unbound one could be a closure.
   if (sym->IsGn()) {
@@ -378,8 +399,8 @@ auto spp::analyse::scopes::CanHoldBorrowsRec(
 }
 
 auto spp::analyse::scopes::Gns() -> GnRegistry& {
-  static auto registry = GnRegistry();
-  return registry;
+  static auto registry = spp::utils::PerCompile<GnRegistry>();
+  return *registry;
 }
 
 template <typename S, typename Next>
@@ -391,6 +412,15 @@ auto spp::analyse::scopes::FollowChain(S *start, Next &&next) -> S* {
     s = n;
   }
   return s;
+}
+
+auto spp::analyse::scopes::QueryParamHeader(asts::GenericParameterAst *const param) -> void {
+  if (param == nullptr or param->HeaderPart().HasBegun()) { return; }
+  if (const auto tree = utils::on_demand::TreeToQuery(); tree.has_value()) {
+    auto meta = asts::meta::CompilerMetaData();
+    meta.Depth = asts::meta::TypeDepth::kResolve;
+    param->QueryHeader(*param, ScopeManager(*tree), meta);
+  }
 }
 
 SPP_MOD_BEGIN
@@ -417,12 +447,6 @@ spp::analyse::scopes::NamespaceSymbol::~NamespaceSymbol() = default;
 auto spp::analyse::scopes::NamespaceSymbol::NeedsDeepCopy() const -> bool {
   // Nothing about a namespace is per-instantiation.
   return false;
-}
-
-auto spp::analyse::scopes::NamespaceSymbol::operator==(
-  NamespaceSymbol const &that) const -> bool {
-  // Equality done by pointer.
-  return this == &that;
 }
 
 spp::analyse::scopes::VariableSymbol::VariableSymbol(
@@ -453,7 +477,7 @@ spp::analyse::scopes::VariableSymbol::VariableSymbol(
   BindsParamId(that.BindsParamId),
   IsVariadic(that.IsVariadic),
   Pack(that.Pack),
-  CompConstraints(that.CompConstraints),
+  Param(that.Param),
   IsMutable(that.IsMutable),
   AliasSymbol(that.AliasSymbol),
   ViewRoot(that.ViewRoot),
@@ -471,7 +495,7 @@ spp::analyse::scopes::VariableSymbol::VariableSymbol(
 
 spp::analyse::scopes::VariableSymbol::~VariableSymbol() = default;
 
-auto spp::analyse::scopes::VariableSymbol::OwnCompTimeValue() -> Ast* {
+auto spp::analyse::scopes::VariableSymbol::OwnCompTimeValue() -> ExpressionAst* {
   if (CompTimeValue != nullptr and CompTimeValue.use_count() > 1) {
     CompTimeValue = AstCloneShared(CompTimeValue.get());
   }
@@ -496,10 +520,6 @@ auto spp::analyse::scopes::FindGnCompParamById(const std::uint64_t id) -> Variab
   return hit != Gns().CompParams.end() ? hit->second : nullptr;
 }
 
-auto spp::analyse::scopes::ClearGnParams() -> void {
-  Gns() = GnRegistry();
-}
-
 auto spp::analyse::scopes::GnPackParamId(
   void const *pack, Str const &name) -> std::uint64_t {
   // Minted the first time a pack is asked for, and the same identity every time after.
@@ -507,24 +527,18 @@ auto spp::analyse::scopes::GnPackParamId(
   if (const auto hit = gns.PackIds.find(pack); hit != gns.PackIds.end()) { return hit->second; }
   const auto id = NextGnParamId();
   gns.PackIds.emplace(pack, id);
-  gns.PackNames.emplace(id, name);
+  gns.PackNames.emplace(id, spp::utils::Intern(name));
   return id;
 }
 
-auto spp::analyse::scopes::ArgNameOf(
-  TypeIdArg const &arg) -> Str {
-  SPP_ASSERT(arg.Named);
-  return ParamNameOf(arg.Slot);
-}
-
-auto spp::analyse::scopes::ParamNameOf(
-  const std::uint64_t id) -> Str {
+auto spp::analyse::scopes::ParamNameId(
+  const std::uint64_t id) -> spp::utils::InternedId {
   // "Self" is parameter 0; otherwise whichever registry holds the identity.
-  if (id == 0) { return "Self"; }
-  if (auto const *const type = FindGnTypeParamById(id); type != nullptr) { return Str(type->Name->ToView()); }
-  if (auto const *const comp = FindGnCompParamById(id); comp != nullptr) { return comp->Name->Val; }
+  if (id == 0) { return TypeIdentifierAst::SelfNameId(); }
+  if (auto const *const type = FindGnTypeParamById(id); type != nullptr) { return type->Name->NameId(); }
+  if (auto const *const comp = FindGnCompParamById(id); comp != nullptr) { return comp->Name->NameId(); }
   const auto hit = Gns().PackNames.find(id);
-  return hit != Gns().PackNames.end() ? hit->second : Str();
+  return hit != Gns().PackNames.end() ? hit->second : spp::utils::InternedId::Empty;
 }
 
 auto spp::analyse::scopes::NameTypeIdOf(
@@ -550,62 +564,65 @@ auto spp::analyse::scopes::VariableSymbol::NeedsDeepCopy() const -> bool {
   return true;
 }
 
-auto spp::analyse::scopes::VariableSymbol::operator==(
-  VariableSymbol const &that) const -> bool {
-  return this == &that;
-}
-
 auto spp::analyse::scopes::TypeSymbol::IsCopyable() const -> bool {
   auto settled = true;
   return _IsCopyable(settled);
 }
 
 auto spp::analyse::scopes::TypeSymbol::_IsCopyable(bool &settled) const -> bool {
-  // If this is a generic type, then check the copyable
-  // flag on this type, and the bound type.
+  // A named function's mock carries nothing at runtime (its type alone says
+  // which function it is), and a closure's captures decided it.
+  if (Kind == TypeKind::FnMock) { return true; }
+  if (Kind == TypeKind::ClosureMock) { return Markers.Copyable; }
+
+  // A generic parameter is what it is bound to.
   if (IsGn()) {
     if (const auto bound = AsBound(); bound != this) {
       settled = false;
-      return Markers.Copyable or bound->_IsCopyable(settled);
+      return bound->_IsCopyable(settled);
     }
   }
-
-  // An instantiation (one of a generic class's): its "Copy" may
-  // hold only for some arguments. Asked tens of thousands of times
-  // by the memory analysis, so a settled answer is kept while its
-  // inputs stand.
-  if (InstanceOf != nullptr and LinkedScope != nullptr) {
-    const auto sups = LinkedScope->GetSupScopes();
-    if (CopyableCache.has_value() and CopyableCache->Over == LinkedScope and CopyableCache->Sups == sups.Token()) {
-      return CopyableCache->Copyable;
-    }
-    auto own_settled = LinkedScope->SupsAttached;
-    const auto copyable = [&] {
-      for (auto const *sup_scope : sups) {
-        if (sup_scope->LinkedTypeSymbol == nullptr) { continue; }
-        if (not utils::marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_scope), *sup_scope)) { continue; }
-
-        // "Copy" superimposed over a generic class ("sup [T] P[T]
-        // ext Copy") only holds for an instance whose attributes
-        // are all copyable: copying "P[Str]" would copy the "Str",
-        // which is then destroyed twice. Such an instance moves.
-        return genex::all_of(utils::type_members::GetAllAttrs(*this), [&own_settled](auto const &attr) {
-          auto const *const attr_sym = get<1>(attr).Symbol;
-          return attr_sym == nullptr or attr_sym->_IsCopyable(own_settled);
-        });
-      }
-      return false;
-    }();
-    if (own_settled) { CopyableCache = CopyableAnswer{.Over = LinkedScope, .Sups = sups.Token(), .Copyable = copyable}; }
-    settled = settled and own_settled;
-    return copyable;
+  if (IsSelf() or LinkedScope == nullptr) {
+    return DerivesFromSymbol != nullptr and DerivesFromSymbol->_IsCopyable(settled);
   }
 
-  // Use the normal test of if this symbol is directly
-  // copyable, or if the symbol being derived from is
-  // directly copyable.
-  return Markers.Copyable
-    or (DerivesFromSymbol != nullptr and DerivesFromSymbol->_IsCopyable(settled));
+  // Asked tens of thousands of times by the memory analysis, so a settled
+  // answer is kept while its inputs stand. A class met again inside itself is
+  // taken to be copyable: its other attributes decide.
+  const auto sups = LinkedScope->GetSupScopes();
+  if (CopyableCache.has_value() and CopyableCache->Over == LinkedScope and CopyableCache->Sups == sups.Token()) {
+    return CopyableCache->Copyable;
+  }
+  CopyableCache = CopyableAnswer{.Over = LinkedScope, .Sups = sups.Token(), .Copyable = true};
+  auto own_settled = LinkedScope->Sups == Scope::SupsState::kSettled;
+
+  const auto copyable = [&] {
+    // "Copy" itself, or a type it is superimposed over directly: a class does
+    // not take it from a super class, so each says for itself whether it is
+    // copied. A parameter's direct super scopes are its constraints'.
+    const auto is_copy = [](Scope const *s) {
+      return s->LinkedTypeSymbol != nullptr and utils::marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*s), *s);
+    };
+    if (not is_copy(LinkedScope) and not genex::any_of(LinkedScope->GetDirectSupScopes(), is_copy)) { return false; }
+
+    // A parameter has no attributes, and a template's are judged in each of
+    // its instances: "Copy" over a generic class only holds for one whose
+    // attributes are all copyable, as copying "P[Str]" would copy the "Str",
+    // which is then destroyed twice. Such an instance moves.
+    auto const &cls = *LinkedSymbol();
+    if (Kind == TypeKind::GnTypeParam or (cls.InstanceOf == nullptr and not cls.IsConcrete)) { return true; }
+    return genex::all_of(utils::type_members::GetAllAttrs(*this), [&own_settled](auto const &attr) {
+      auto const *const attr_sym = get<1>(attr).Symbol;
+      return attr_sym == nullptr or attr_sym->_IsCopyable(own_settled);
+    });
+  }();
+
+  // Written whole: working it out can attach a scope, and start this again.
+  CopyableCache = own_settled
+    ? Opt<CopyableAnswer>(CopyableAnswer{.Over = LinkedScope, .Sups = sups.Token(), .Copyable = copyable})
+    : Nullopt;
+  settled = settled and own_settled;
+  return copyable;
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsZeroType() const -> bool {
@@ -618,6 +635,16 @@ auto spp::analyse::scopes::TypeSymbol::IsMustUse() const -> bool {
 
 auto spp::analyse::scopes::TypeSymbol::IsGn() const -> bool {
   return Kind == TypeKind::GnTypeParam or Kind == TypeKind::GnTypeArg;
+}
+
+auto spp::analyse::scopes::TypeSymbol::IsBound() const -> bool {
+  return Kind == TypeKind::GnTypeArg and (LinkedSymbol() != this or BoundTypeId != nullptr);
+}
+
+auto spp::analyse::scopes::TypeSymbol::IsBoundToSelf() const -> bool {
+  return Kind == TypeKind::GnTypeArg and LinkedSymbol() == this
+    and BoundTypeId != nullptr
+    and spp::analyse::scopes::BareOf(BoundTypeId) == spp::analyse::scopes::ParamTypeId(0);
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsMock() const -> bool {
@@ -646,6 +673,10 @@ auto spp::analyse::scopes::TypeSymbol::IsThreadSafe() const -> bool {
   return IsThreadSafeRec(*this, seen);
 }
 
+auto spp::analyse::scopes::TypeRef::CanHoldBorrows() const -> bool {
+  return Symbol != nullptr and Symbol->CanHoldBorrows();
+}
+
 auto spp::analyse::scopes::TypeSymbol::CanHoldBorrows() const -> bool {
   auto seen = Set<TypeSymbol const*>();
   return CanHoldBorrowsRec(*this, seen);
@@ -655,27 +686,29 @@ auto spp::analyse::scopes::VariableSymbol::IsGn() const -> bool {
   return Kind == VariableKind::GnCompParam or Kind == VariableKind::GnCompArg;
 }
 
+auto spp::analyse::scopes::VariableSymbol::IsBound() const -> bool {
+  return BoundCompVal() != nullptr;
+}
+
 auto spp::analyse::scopes::VariableSymbol::IsBorrow() const -> bool {
   return (MemInfo != nullptr and MemInfo->AstBorrowed != nullptr) or (Type != nullptr and Type->GetConvention() != nullptr);
 }
 
 auto spp::analyse::scopes::VariableSymbol::IsCompTime() const -> bool {
   // Everything with no runtime storage of its own: a "cmp"
-  // constant, a function's mock constant, and a comp generic.
-  return Kind == VariableKind::Constant or Kind == VariableKind::FnMock or IsGn();
+  // constant, a function's mock constant, an import (which only
+  // names one of them), and a comp generic.
+  return Kind == VariableKind::Constant or Kind == VariableKind::FnMock or IsImport() or IsGn();
 }
 
 auto spp::analyse::scopes::VariableSymbol::IsImport() const -> bool {
-  // Before stage 3 an import is marked by its kind; after, by the
-  // target it found (and it takes that target's kind).
-  return Kind == VariableKind::Import or AliasSymbol != nullptr;
+  return Kind == VariableKind::Import;
 }
 
 auto spp::analyse::scopes::VariableSymbol::BoundCompVal() const -> ExpressionAst* {
   // Only a comp generic carries a binding, and only once an
   // argument has been given for it.
-  if (Kind != VariableKind::GnCompArg or CompTimeValue == nullptr) { return nullptr; }
-  return CompTimeValue->To<ExpressionAst>();
+  return Kind == VariableKind::GnCompArg ? CompTimeValue.get() : nullptr;
 }
 
 auto spp::analyse::scopes::VariableSymbol::AsBound() const -> VariableSymbol const* {
@@ -694,7 +727,7 @@ auto spp::analyse::scopes::VariableSymbol::FqName() const -> Shared<ExpressionAs
   if (ns_path.empty()) { return Name; }
   Unique<ExpressionAst> qualified_name = AstClone(ns_path.front());
   for (auto const *const ns : ns_path | genex::views::drop(1)) {
-    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->Val);
+    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->NameId());
     auto ns_op = MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(nullptr, std::move(ns_name));
     qualified_name = MakeUnique<PostfixExpressionAst>(std::move(qualified_name), std::move(ns_op));
   }
@@ -713,7 +746,6 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(
   Scope *scope,
   Scope *scope_defined_in,
   const TypeKind kind,
-  const bool is_directly_copyable,
   const asts::utils::Visibility visibility,
   const ConventionTag convention,
   Vec<Shared<TypeAst>> const &generic_constraints) :
@@ -727,7 +759,6 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(
   Convention(convention),
   LlvmInfo(MakeShared<codegen::LlvmTypeSymbolInfo>()),
   Serial(NextTypeSymbolSerial()) {
-  Markers.Copyable = is_directly_copyable;
 }
 
 spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
@@ -742,8 +773,8 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
   InstanceOf(that.InstanceOf),
   Id(that.Id),
   TypeConstraints(that.TypeConstraints),
-  BoundTypeVal(that.BoundTypeVal),
-  BoundPack(that.BoundPack),
+  Param(that.Param),
+  BoundTypeId(that.BoundTypeId),
   DerivesFromSymbol(that.DerivesFromSymbol),
   VisibilityFallback(that.VisibilityFallback),
   VisibilityFrom(that.VisibilityFrom),
@@ -751,9 +782,9 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
   Markers(that.Markers),
   Serial(NextTypeSymbolSerial()) {
   // Shared rather than cloned: an alias's description is
-  // fixed once resolved, and an instantiation of a generic
-  // alias builds its own ("FindOrMakeClsInstance") rather
-  // than mutating one it was handed.
+  // fixed once resolved, and a copy in a block's instance
+  // builds its own ("MakeSupInstance") rather than mutating
+  // one it was handed.
   Alias = that.Alias;
   LlvmInfo = that.LlvmInfo;
 }
@@ -766,14 +797,14 @@ auto spp::analyse::scopes::TypeSymbol::NeedsDeepCopy() const -> bool {
   return Alias != nullptr or Kind == TypeKind::FnMock;
 }
 
-auto spp::analyse::scopes::TypeSymbol::operator==(
-  TypeSymbol const &that) const -> bool {
-  return this == &that;
-}
-
 auto spp::analyse::scopes::TypeSymbol::GnParams() const -> GenericParameterGroupAst* {
   if (Alias != nullptr) { return Alias->Params.get(); }
   return Type != nullptr ? Type->GnParamGroup.get() : nullptr;
+}
+
+auto spp::analyse::scopes::TypeSymbol::FirstGnParamId() const -> std::uint64_t {
+  if (Type == nullptr or Type->GnParamGroup == nullptr or Type->GnParamGroup->Params.empty()) { return 0; }
+  return Type->GnParamGroup->Params.front()->ParamId();
 }
 
 auto spp::analyse::scopes::TypeSymbol::LinkedSymbol() const -> TypeSymbol* {
@@ -787,6 +818,7 @@ auto spp::analyse::scopes::TypeSymbol::LinkTo(
   TypeSymbol const &target) -> void {
   Type = target.Type;
   LinkedScope = target.LinkedScope;
+  BoundTypeId = nullptr;
   DerivesFromSymbol = const_cast<TypeSymbol&>(target).SharedFromThis<TypeSymbol>();
   LlvmInfo = target.LlvmInfo;
   InvalidateFqNameCache();
@@ -796,8 +828,10 @@ auto spp::analyse::scopes::TypeSymbol::BindTo(
   TypeSymbol const &target) -> void {
   Type = target.Type;
   LinkedScope = target.LinkedScope;
+  BoundTypeId = nullptr;
   Markers = target.Markers;
   TypeConstraints = target.TypeConstraints;
+  Param = target.Param;
 }
 
 auto spp::analyse::scopes::TypeSymbol::AsBound() const -> TypeSymbol* {
@@ -821,13 +855,18 @@ auto spp::analyse::scopes::TypeSymbol::AsBound() const -> TypeSymbol* {
   return s;
 }
 
-auto spp::analyse::scopes::AliasInfo::DeclaredIn() const -> Scope* {
-  if (WrittenIn == nullptr) { Ice("alias has no scope it was written in"); }
-  return WrittenIn->AstNode != nullptr and WrittenIn->AstNode == Stmt ? WrittenIn->Parent : WrittenIn;
-}
-
 auto spp::analyse::scopes::VariableSymbol::UseTarget() const -> VariableSymbol* {
-  return FollowChain(const_cast<VariableSymbol*>(this), [](VariableSymbol const *s) { return s->AliasSymbol.get(); });
+  return FollowChain(const_cast<VariableSymbol*>(this), [](VariableSymbol const *s) -> VariableSymbol* {
+    // What the named namespace declares itself, as "ns::x" reaches nothing its
+    // parents declare. Kept once found, so not looked for until every name is
+    // declared: before then, a later declaration can still take the name.
+    if (s->IsImport() and s->AliasSymbol == nullptr and utils::on_demand::TreeToQuery().has_value()) {
+      auto const &path = *s->CompTimeValue->As<PostfixExpressionAst>();
+      auto const *const ns = s->ScopeDefinedIn->FindNsScope(*path.Lhs);
+      s->AliasSymbol = ns != nullptr ? ns->FindVarSymbol(FromPtr(s->Name.get()), true) : nullptr;
+    }
+    return s->AliasSymbol;
+  });
 }
 
 auto spp::analyse::scopes::TypeSymbol::AliasTarget(
@@ -925,9 +964,7 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
       ? bound->WithConvention(spp::analyse::scopes::ConventionAstOf(Convention))
       : bound;
   }
-  if (Kind == TypeKind::GnTypeArg and BoundTypeVal != nullptr) {
-    return BoundTypeVal;
-  }
+  if (IsBoundToSelf()) { return ScopeDefinedIn->TypeAstOf(BoundTypeId); }
 
   // If the type is generic (an unbound binding), or is "Self",
   // return the name as-is.
@@ -947,7 +984,10 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
     if (ignore_dollar or not in_sup_block or Kind == TypeKind::ClosureMock) { return Name; }
 
     // A generic owner ("sup [T] A[T]", or "sup Str" over a
-    // defaulted "Str[A]") keeps the bare name.
+    // defaulted "Str[A]") keeps the bare name. Todo: nothing
+    // outside the block finds that name, so "pick[F](f: F)"
+    // given "W[S32]::get" is E26 (red test in the static member
+    // access suite). Name it through the owner's instance.
     const auto owner_name = AstName(*sup_node);
     const auto owner_gn = owner_name->LastTypePart()->GnArgGroup.get();
     if (owner_gn != nullptr and not owner_gn->Args.empty()) { return Name; }
@@ -961,7 +1001,7 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
     // check).
     return MakeShared<TypePostfixExpressionAst>(
       AstCloneShared(owner_sym->FqName()),
-      MakeShared<TypePostfixExpressionOperatorNestedTypeAst>(nullptr, AstCloneShared(Name)));
+      MakeUnique<TypePostfixExpressionOperatorNestedTypeAst>(nullptr, AstCloneShared(Name)));
   }
 
   // Everything above returns a name that already exists. What
@@ -979,8 +1019,8 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
   const auto records_id = Kind == TypeKind::Cls and Alias == nullptr;
   auto qualified_name = records_id ? AstCloneShared(Name) : shared_cast<TypeAst>(Name);
   for (auto const *const ns : LinkedScope->Parent->NsPath() | genex::views::reverse) {
-    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->Val);
-    auto ns_op = MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(std::move(ns_name), nullptr);
+    auto ns_name = MakeShared<IdentifierAst>(ns->PosStart(), ns->NameId());
+    auto ns_op = MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(std::move(ns_name));
     qualified_name = MakeShared<TypeUnaryExpressionAst>(std::move(ns_op), std::move(qualified_name));
   }
 
@@ -1027,30 +1067,32 @@ auto spp::analyse::scopes::TypeSymbol::TypeArgRef(
     : TypeRef();
 }
 
+auto spp::analyse::scopes::SplicedArgsOf(const TypeId id) -> Vec<TypeIdArg> {
+  if (id == nullptr or spp::analyse::scopes::HeaderOf(id).Kind != TypeKey::Tag::Inst) { return {}; }
+  auto out = Vec<TypeIdArg>();
+  for (auto const &arg : spp::analyse::scopes::ArgsOf(spp::analyse::scopes::HeaderOf(id).Args)) {
+    if (spp::analyse::scopes::IsPackTypeId(arg.TypeVal)) {
+      for (const auto elem : spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements) {
+        out.push_back({.TypeVal = elem});
+      }
+    }
+    else if (spp::analyse::scopes::IsPackCompId(arg.CompVal)) {
+      for (const auto elem : arg.CompVal->Kids) { out.push_back({.CompVal = elem}); }
+    }
+    else { out.push_back(arg); }
+  }
+  return out;
+}
+
 /// [CHECKED]
 auto spp::analyse::scopes::TypeSymbol::TypeArgRefs() const -> Vec<TypeRef> {
-  // Get the linked symbol and create the empty type arg
-  // list.
+  // The instance's type arguments, by identity, as refs: a type pack's list as its elements ("Tup[S32, Bool]" is
+  // "S32", "Bool").
   auto const &inst = *LinkedSymbol();
   auto types = Vec<TypeRef>();
-
-  // If the instantiation is not a type key "Inst" tag
-  // type, then return the empty type list.
-  if (inst.Id == nullptr or inst.LinkedScope == nullptr or HeaderOf(inst.Id).Kind != TypeKey::Tag::Inst) {
-    return types;
-  }
-
-  // Otherwise, extract the args off of the head (all by
-  // identity), and keep the type args only, as refs: a type
-  // pack's list as its elements ("Tup[S32, Bool]" is "S32",
-  // "Bool").
-  for (auto const &arg : ArgsOf(HeaderOf(inst.Id).Args)) {
-    if (arg.TypeVal == nullptr) { continue; }
-    if (not IsPackTypeId(arg.TypeVal)) {
-      types.emplace_back(TypeRef::Of(arg.TypeVal, *inst.LinkedScope));
-      continue;
-    }
-    for (const auto elem : HeaderOf(arg.TypeVal).PackElements) { types.emplace_back(TypeRef::Of(elem, *inst.LinkedScope)); }
+  if (inst.LinkedScope == nullptr) { return types; }
+  for (auto const &arg : spp::analyse::scopes::SplicedArgsOf(inst.Id)) {
+    if (arg.TypeVal != nullptr) { types.emplace_back(TypeRef::Of(arg.TypeVal, *inst.LinkedScope)); }
   }
   return types;
 }
@@ -1070,9 +1112,8 @@ auto spp::analyse::scopes::TypeSymbol::GnSelfName() const -> Shared<TypeAst> {
 }
 
 auto spp::analyse::scopes::TypeSymbol::GnSelfId() const -> TypeId {
-  // An instantiation is the identity it is filed under (not an alias's, whose name keys as its target); anything
-  // else is keyed once it keys resolved.
-  if (InstanceOf != nullptr and Alias == nullptr and Id != nullptr) { return Id; }
+  // An instantiation is the identity it is filed under; anything else is keyed once it keys resolved.
+  if (InstanceOf != nullptr and Id != nullptr) { return Id; }
   if (_GnSelfId != nullptr) { return _GnSelfId; }
   if (ScopeDefinedIn == nullptr) { return nullptr; }
   const auto id = ScopeDefinedIn->TypeIdOf(*GnSelfName());
@@ -1099,11 +1140,14 @@ auto spp::analyse::scopes::TypeRef::FromId(
   const bool never, const OnMissing missing) -> TypeRef {
   // Find the type symbol by its id (as long as it doesn't
   // contain "Self"). Make the symbol if it's missing and
-  // the flag allows creation.
+  // the flag allows creation: from an open instantiation, or
+  // from an alias left as it is, its target not made yet.
   auto sym = id != nullptr and not id->HasSelf ? scope.FindTypeSymbolById(id) : nullptr;
+  const auto can_make = open.has_value() and (open->Alias != nullptr
+    ? IsClosedTypeId(id)
+    : open->InstanceOf != nullptr and open->Kind == TypeKind::Cls);
   if (missing == OnMissing::Make and sym == nullptr and id != nullptr
-    and not id->HasSelf and open.has_value() and open->Alias == nullptr and open->InstanceOf != nullptr
-    and open->Kind == TypeKind::Cls and HeaderOf(id).IsInstance()) {
+    and not id->HasSelf and can_make and HeaderOf(id).IsInstance()) {
     ignore = MakeOnRead(scope, id);
     sym = scope.FindTypeSymbolById(id);
   }
@@ -1250,7 +1294,7 @@ auto spp::analyse::scopes::TypeRef::Template() const -> TypeSymbol* {
   // it is not an instantiation (concrete like S32, or
   // template like Vec).
   // A class's instance names its template directly, as its identity's head does.
-  if (Symbol != nullptr and Symbol->InstanceOf != nullptr and Symbol->Kind == TypeKind::Cls and Symbol->Alias == nullptr) {
+  if (Symbol != nullptr and Symbol->InstanceOf != nullptr and Symbol->Kind == TypeKind::Cls) {
     return Symbol->InstanceOf;
   }
   auto named = Symbol;
@@ -1275,6 +1319,13 @@ auto spp::analyse::scopes::ConventionAstOf(
   if (tag == ConventionTag::MUT) { return MakeUnique<ConventionMutAst>(nullptr, nullptr); }
   if (tag == ConventionTag::REF) { return MakeUnique<ConventionRefAst>(nullptr); }
   return nullptr;
+}
+
+auto spp::analyse::scopes::ConventionFits(
+  const ConventionTag declared, const ConventionTag given) -> bool {
+  if (declared == given) { return true; }
+  if (declared == ConventionTag::MOV or given == ConventionTag::MOV) { return false; }
+  return not(declared == ConventionTag::MUT and given == ConventionTag::REF);
 }
 
 auto spp::analyse::scopes::PrecompiledTemplate(
@@ -1357,10 +1408,38 @@ auto spp::analyse::scopes::TypeRef::ViewIn(
 }
 
 /// [CHECKED]
+auto spp::analyse::scopes::VariableSymbol::QueryType() const -> void {
+  if (Kind == VariableKind::Attribute) {
+    utils::type_members::QueryFields(*this);
+    return;
+  }
+  if (Kind == VariableKind::GnCompParam) {
+    QueryParamHeader(Param);
+    return;
+  }
+  // A function's mock too: its statement holds its type.
+  if (Stmt == nullptr or Stmt->TypePart().IsDone() or Stmt->TypePart().IsRunning()) { return; }
+  if (const auto tree = utils::on_demand::TreeToQuery(); tree.has_value()) {
+    Stmt->QueryType(*Name, ScopeManager(*tree), asts::meta::CompilerMetaData());
+  }
+}
+
+auto spp::analyse::scopes::VariableSymbol::Constraints() const -> Vec<CompConstraintAtom> const& {
+  static const auto kNone = Vec<CompConstraintAtom>();
+  QueryParamHeader(Param);
+  return Param != nullptr ? Param->GetCompConstraints() : kNone;
+}
+
+auto spp::analyse::scopes::TypeSymbol::Constraints() const -> Vec<Shared<TypeAst>> const& {
+  if (not TypeConstraints.empty()) { QueryParamHeader(Param); }
+  return TypeConstraints;
+}
+
 auto spp::analyse::scopes::VariableSymbol::TypeRefIn(
   Scope const &scope) const -> TypeRef {
   // Take the current type and re-create it in the provided
   // scope. Null guard (should never be hit).
+  QueryType();
   return Type != nullptr ? TypeRef::Of(*Type, scope) : TypeRef{};
 }
 
@@ -1389,15 +1468,24 @@ auto spp::analyse::scopes::TypeSymbol::InvalidateFqNameCache() const -> void {
 /// [CHECKED]
 auto spp::analyse::scopes::VariableSymbol::GetVisibility() const
   -> asts::utils::Visibility {
-  return VisibilityFrom != nullptr
-    ? VisibilityFrom->Visibility.first
-    : VisibilityFallback;
+  if (VisibilityFrom == nullptr) { return VisibilityFallback; }
+  if (auto const *const super = SuperScopeOverriddenIn(ScopeDefinedIn); super != nullptr) {
+    auto const *const base = super->FindVarSymbol(FromPtr(Name.get()), true);
+    if (base != nullptr and base != this) { return base->GetVisibility(); }
+  }
+  return VisibilityFrom->Visibility.first;
 }
 
 /// [CHECKED]
 auto spp::analyse::scopes::TypeSymbol::GetVisibility() const
   -> asts::utils::Visibility {
-  if (VisibilityFrom != nullptr) { return VisibilityFrom->Visibility.first; }
+  if (VisibilityFrom != nullptr) {
+    if (auto const *const super = SuperScopeOverriddenIn(ScopeDefinedIn); super != nullptr) {
+      auto const *const base = super->FindTypeSymbol(FromPtr(Name.get()), true);
+      if (base != nullptr and base != this) { return base->GetVisibility(); }
+    }
+    return VisibilityFrom->Visibility.first;
+  }
   return InstanceOf != nullptr
     ? InstanceOf->GetVisibility()
     : VisibilityFallback;

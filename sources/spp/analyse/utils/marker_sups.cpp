@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.aliases;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
@@ -27,10 +28,10 @@ import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ptr;
 import genex;
@@ -141,7 +142,7 @@ auto spp::analyse::utils::marker_sups::FindFnSup(
   // rather than the genuine one for memory-analysis reasons;
   // constraint of FunMov but passed as FunMut needs to still
   // use the FunMov overload.
-  for (auto const &constraint : type_sym->TypeConstraints) {
+  for (auto const &constraint : type_sym->Constraints()) {
     if (type_predicates::IsTypeFunction(TypeRef::ForKindCheck(*constraint, scope), scope)) {
       return TypeRef::Of(*constraint, scope);
     }
@@ -195,11 +196,10 @@ auto spp::analyse::utils::marker_sups::FindGenSup(
   using errors::SppExpressionAmbiguousGeneratorError;
 
   // A generic type is deliberately *not* rejected here: a parameter constrained to "Gen[T]" is a generator, its
-  // "LinkedScope" carries the constraint's super types, and "Iterator::concat" relies on that. The sibling guards in
-  // "FindTrySup" and "FindFwdSups" bail out on generics instead, which is the inconsistency their shared Todo is
-  // about - so only the lookup itself is guarded.
+  // "LinkedScope" carries the constraint's super types, and "Iterator::concat" relies on that. "FindFwdSups" bails
+  // out on generics instead (the Todo below), so only the lookup itself is guarded.
   // Todo: Like Copy, can we rely on constraints here? Add
-  //  unit tests. Reconcile with the "IsGn()" early-outs in "FindTrySup"/"FindFwdSups" at the same time.
+  //  unit tests. Reconcile with the "IsGn()" early-out in "FindFwdSups" at the same time.
   const auto type_sym = ref.Symbol;
   if (type_sym == nullptr) {
     if (raise) {
@@ -241,6 +241,15 @@ auto spp::analyse::utils::marker_sups::FindGenSup(
   }
 
   return generator_candidates[0];
+}
+
+auto spp::analyse::utils::marker_sups::GenSupOf(
+  TypeRef const &ref, Scope const &scope) -> TypeRef {
+  if (ref.Symbol == nullptr) { return TypeRef(); }
+  const auto candidates = FindMarkerSups(
+    ref.WithoutConvention(), scope,
+    [&](TypeRef const &t) { return type_predicates::IsTypeGenerator(t, scope); });
+  return candidates.size() == 1 ? candidates[0] : TypeRef();
 }
 
 auto spp::analyse::utils::marker_sups::GenYieldOf(
@@ -295,48 +304,6 @@ auto spp::analyse::utils::marker_sups::EnforceYieldTypeWithoutGenDone(
   }
 }
 
-auto spp::analyse::utils::marker_sups::FindTrySup(
-  TypeRef const &ref,
-  ExpressionAst const &expr,
-  FuncRef<Shared<TypeAst>()> spell,
-  ScopeManager const &sm,
-  StrView what,
-  const bool raise)
-  -> TypeRef {
-  // Generic types are not Try types, so return nullptr.
-  // Todo: Like Copy, can we rely on constraints here? Add
-  //  unit tests.
-  const auto type_sym = ref.Symbol;
-  if (type_sym == nullptr or type_sym->IsGn()) { return TypeRef(); }
-
-  // Search the type itself, then its super classes by symbol, for a direct try type.
-  const auto try_type_candidates = FindMarkerSups(
-    ref, *sm.CurrentScope, [&](TypeRef const &t) { return type_predicates::IsTypeTry(t, *sm.CurrentScope); });
-
-  // If there are no Try super types, then the try type cannot
-  // be obtained, so either throw an error or return nullptr.
-  if (try_type_candidates.empty()) {
-    if (raise) {
-      const auto type = spell();
-      Raise<errors::SppExpressionNotTryError>(ERR_ARGS(expr, *type));
-    }
-    return TypeRef();
-  }
-
-  // If there are more than 1 Try super types, then the Try
-  // type would be ambiguous, so either throw an error or
-  // return nullptr.
-  if (try_type_candidates.size() > 1) {
-    if (raise) {
-      const auto type = spell();
-      Raise<errors::SppExpressionAmbiguousTryError>(ERR_ARGS(expr, *type, what));
-    }
-    return TypeRef();
-  }
-
-  return try_type_candidates[0];
-}
-
 auto spp::analyse::utils::marker_sups::FindFwdSups(
   TypeRef const &ref,
   Scope const &scope)
@@ -378,8 +345,7 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
   CompilerMetaData &meta,
   Opt<IdentifierAst const&> member)
   -> Unique<PostfixExpressionAst> {
-  // The built call is over a clone of the analysed receiver, which
-  // carries its analysis.
+  // The built call shares the analysed receiver ("OperandRefAst").
   if (not CanForward(receiver_ref, *sm.CurrentScope)) { return nullptr; }
   return BuildFwdCall(AstClone(&receiver), receiver_ref, sm, meta, member);
 }
@@ -418,12 +384,12 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
     std::move(receiver), std::move(field));
   auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
     nullptr, nullptr, nullptr);
-  func_call->IsForwarding = true;
+  meta.Facts->Forwarding.Mark(*func_call);
   auto fwd_call = MakeUnique<PostfixExpressionAst>(
     std::move(member_access), std::move(func_call));
 
   // Analyse the built call, so that it can be inferred from and generated like any other analysed expression.
-  fwd_call->Stage7_AnalyseSemantics(sm, meta);
+  fwd_call->Analyse(sm, meta);
   return fwd_call;
 }
 

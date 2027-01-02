@@ -10,6 +10,9 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.common_errors;
+import spp.analyse.utils.default_values;
+import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.type_compare;
@@ -21,6 +24,7 @@ import spp.asts.class_attribute_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_group_ast;
+import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_keyword_ast;
@@ -30,7 +34,6 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -41,14 +44,110 @@ import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, GenericSubst);
-use_alias(spp::analyse::scopes, InstanceBindings);
 use_alias(spp::analyse::scopes, IsClosedTypeId);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
+
+namespace spp::asts {
+  /// The attributes of a class, as "type_members::GetAllAttrs" lists them.
+  using AttrList = Vec<Tup<Shared<IdentifierAst>, TypeRef, Scope*>>;
+
+  /// At most one "..other", and each other argument names an attribute, once.
+  static auto CheckArgNames(
+    ObjectInitializerArgumentGroupAst &group, AttrList const &attrs) -> void;
+
+  /// The generic arguments written on the type "init_type", which names "cls_sym",
+  /// by the parameters they bind; none when none are written. An attribute typed
+  /// by a parameter is only known through them: "a: T" in "MyType[T=Str]" is
+  /// "Str", but in "MyType(..)" it is whatever the arguments infer.
+  static auto WrittenBindings(
+    TypeAst const &init_type, TypeSymbol const &cls_sym, ScopeManager &sm, CompilerMetaData &meta) -> Opt<GenericSubst>;
+
+  /// The type the attribute "name" gives its argument, with "bindings" applied
+  /// ("Opt[T]" is "Opt[Str]"). None for a name two base classes share, or a type
+  /// still generic, which depends on the argument itself: except that a literal
+  /// (not "is_call") can take one in the terms of the function around it
+  /// ("G[T=T](a=[None, Some(val=t)])").
+  static auto ExpectedArgType(
+    IdentifierAst const &name, bool is_call, AttrList const &attrs, Opt<GenericSubst> const &bindings,
+    Scope const &scope) -> Opt<TypeRef>;
+}
+
+auto spp::asts::CheckArgNames(
+  ObjectInitializerArgumentGroupAst &group, AttrList const &attrs) -> void {
+  IMPORT_UTILS;
+
+  // Check there is at most 1 autofill argument.
+  const auto af_args = group.GetShorthandArgs()
+    | genex::views::filter([](auto const &x) { return x->TokEllipsis != nullptr; })
+    | genex::to<Vec>();
+
+  RaiseIf<SppObjectInitializerMultipleAutofillArgumentsError>(
+    af_args.size() > 1,
+    ERR_ARGS(*af_args[0], *af_args[1]));
+
+  // Ensure there are no duplicate member names, by keyword
+  // ("a=1") or by shorthand ("a"). This needs to be done
+  // before semantic analysis as other ASTs might try reading
+  // a duplicate attribute before an error is raised.
+  // One placed already ("AttrIndex") may share its name.
+  common_errors::RequireUniqueNames(group.GetNonAutoFillArgs()
+    | genex::views::filter([](auto const &x) { return x->Name != nullptr and not x->AttrIndex.has_value(); })
+    | genex::views::transform([](auto const &x) -> IdentifierAst const* { return x->Name.get(); })
+    | genex::to<Vec>(), "object initializer argument");
+
+  // Check there are no invalidly named arguments.
+  auto arg_names = group.GetNonAutoFillArgs()
+    | genex::views::transform([](auto const &x) { return x->Name.get(); })
+    | genex::views::filter([](auto const *x) { return x != nullptr; }) // Filter bad unnamed args checked after.
+    | genex::to<Vec>();
+
+  const auto attr_names = attrs
+    | genex::views::tuple_nth<0>
+    | genex::to<Vec>();
+  const auto invalid_args = arg_names
+    | genex::views::not_in(attr_names, genex::meta::deref, genex::meta::deref)
+    | genex::to<Vec>();
+
+  RaiseIf<SppArgumentNameInvalidError>(
+    not invalid_args.empty(),
+    ERR_ARGS(*group.InitType, "attribute", *invalid_args[0], "object initializer argument"));
+}
+
+auto spp::asts::WrittenBindings(
+  TypeAst const &init_type, TypeSymbol const &cls_sym, ScopeManager &sm, CompilerMetaData &meta) -> Opt<GenericSubst> {
+  auto const &written = init_type.LastTypePart()->GnArgGroup;
+  auto const *const params = cls_sym.GnParams();
+  if (params == nullptr or written == nullptr or written->Args.empty()) { return Nullopt; }
+
+  // Analysed before they are keyed, so a written "Str" is the
+  // instance with its defaults ("Str[GlobalAlloc]").
+  const auto args = analyse::utils::generic_inference::NamedGnArgs(
+    *written, *params, FromPtr(cls_sym.LinkedScope), init_type, sm, meta);
+  args->Analyse(sm, meta);
+  return BindArgs(*params, args->Args, *sm.CurrentScope);
+}
+
+auto spp::asts::ExpectedArgType(
+  IdentifierAst const &name, const bool is_call, AttrList const &attrs, Opt<GenericSubst> const &bindings,
+  Scope const &scope) -> Opt<TypeRef> {
+  const auto matching = analyse::utils::type_members::AttrIndicesOf(attrs, name);
+  if (matching.size() != 1) { return Nullopt; }
+  auto const &declared = spp::get<1>(attrs[matching[0]]);
+  if (declared.Symbol == nullptr) { return Nullopt; }
+
+  if (bindings.has_value() and declared.Id != nullptr) {
+    const auto read = declared.Substitute(*bindings, scope, TypeRef::OnMissing::Make);
+    if (read.Symbol != nullptr and (not is_call or IsClosedTypeId(read.Id))) { return read; }
+  }
+  if (declared.Symbol->IsGn() or not (is_call or IsClosedTypeId(declared.Id))) { return Nullopt; }
+  return declared;
+}
 
 SPP_MOD_BEGIN
 auto spp::asts::ObjectInitializerArgumentGroupAst::NewEmpty() -> Unique<ObjectInitializerArgumentGroupAst> {
@@ -58,177 +157,99 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::NewEmpty() -> Unique<ObjectIn
 }
 
 spp::asts::ObjectInitializerArgumentGroupAst::ObjectInitializerArgumentGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Args) &&args,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l.Or(lex::SppTokenType::TK_LEFT_PARENTHESIS)),
   Args(std::move(args)),
-  TokR(std::move(tok_r)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokL, SppTokenType::TK_LEFT_PARENTHESIS, "(");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokR, SppTokenType::TK_RIGHT_PARENTHESIS, ")");
+  TokR(tok_r.Or(lex::SppTokenType::TK_RIGHT_PARENTHESIS)) {
 }
 
 spp::asts::ObjectInitializerArgumentGroupAst::~ObjectInitializerArgumentGroupAst() = default;
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::PosStart() const -> std::size_t {
   // Use the "{" token.
-  return TokL->PosStart();
+  return TokL.PosStart();
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::PosEnd() const -> std::size_t {
   // Use the "}" token.
-  return TokR->PosEnd();
+  return TokR.PosEnd();
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  return MakeUnique<ObjectInitializerArgumentGroupAst>(
-    AstClone(TokL),
+  auto ast = MakeUnique<ObjectInitializerArgumentGroupAst>(
+    TokL,
     AstCloneVec(Args),
-    AstClone(TokR));
+    TokR);
+  return ast;
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Args, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
-auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
+auto spp::asts::ObjectInitializerArgumentGroupAst::AnalyseArgs(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
-  const auto cls_sym = sm.CurrentScope->FindHeadSymbol(*InitType);
-  const auto all_attrs = type_members::GetAllAttrs(*cls_sym);
-  const auto all_attr_names = all_attrs
-    | genex::views::tuple_nth<0>
-    | genex::to<Vec>();
+  // The attributes of the class named, an alias's those of its target, in terms
+  // of the parameters of what is named ("a: Arr[A, 2]" for "type P[A] = Box[Arr[A, 2]]").
+  auto &cls_sym = *sm.CurrentScope->FindHeadSymbol(*InitType);
+  const auto attrs = type_members::GetAllAttrs(*TypeRef::Of(cls_sym, *sm.CurrentScope).Symbol);
 
   // Use the hook to record information for the resolution and
   // completion plugin.
   lsp::resolution_index::RecordObjectInitializerArguments(
-    GetKeywordArgs(), all_attrs, sm, meta);
+    GetKeywordArgs(), attrs, sm, meta);
 
-  // Check there is at most 1 autofill argument.
-  const auto af_args = GetShorthandArgs()
-    | genex::views::filter([](auto const &x) { return x->TokEllipsis != nullptr; })
-    | genex::to<Vec>();
+  CheckArgNames(*this, attrs);
+  const auto bindings = WrittenBindings(*InitType, cls_sym, sm, meta);
 
-  RaiseIf<SppObjectInitializerMultipleAutofillArgumentsError>(
-    af_args.size() > 1,
-    ERR_ARGS(*af_args[0], *af_args[1]));
-
-  // Ensure there are no duplicate member names. This needs to
-  // be done before semantic analysis as other ASTs might try
-  // reading a duplicate attribute before an error is raised.
-  const auto duplicates = GetKeywordArgs()
-    | genex::views::transform([](auto const &x) { return x->Name; })
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppIdentifierDuplicateError>(
-    not duplicates.empty(),
-    ERR_ARGS(*duplicates[0], *duplicates[1], "keyword object initializer argument"));
-
-  // Check there are no invalidly named arguments.
-  auto arg_names = GetNonAutoFillArgs()
-    | genex::views::transform([](auto const &x) { return x->Name.get(); })
-    | genex::views::filter([](auto const *x) { return x != nullptr; }) // Filter bad unnamed args checked after.
-    | genex::to<Vec>();
-
-  const auto invalid_args = arg_names
-    | genex::views::not_in(all_attr_names, genex::meta::deref, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppArgumentNameInvalidError>(
-    not invalid_args.empty(),
-    ERR_ARGS(*InitType, "attribute", *invalid_args[0], "object initializer argument"));
-
-  // The generic arguments written on the type, named after the
-  // parameters they bind. An attribute typed by a parameter is
-  // only known through them: "a: T" in "MyType[T=Str]" is "Str",
-  // but in "MyType(..)" it is whatever the arguments infer - so
-  // an overloaded call there has nothing to resolve against.
-  auto bindings = Opt<GenericSubst>();
-  auto const &written_group = InitType->LastTypePart()->GnArgGroup;
-  const auto instance = written_group != nullptr and not written_group->Args.empty()
-    ? TypeRef::Of(*InitType, *sm.CurrentScope)
-    : TypeRef();
-  const auto own_params = cls_sym->Type != nullptr ? cls_sym->Type->GnParamGroup.get() : nullptr;
-  if (own_params != nullptr and instance.Symbol != nullptr and instance.Symbol->InstanceOf != nullptr
-    and instance.Symbol->Alias == nullptr) {
-    bindings = InstanceBindings(instance);
-  }
-  else if (own_params != nullptr and written_group != nullptr and not written_group->Args.empty()) {
-    const auto written_args = generic_inference::NamedGnArgs(
-      *written_group, *own_params, FromPtr(cls_sym->LinkedScope), *InitType, sm, meta);
-    // Analysed before they are keyed, so a written "Str" is the
-    // instance with its defaults ("Str[GlobalAlloc]").
-    written_args->Stage7_AnalyseSemantics(sm, meta);
-    bindings = BindArgs(*own_params, written_args->Args, *sm.CurrentScope);
-  }
-
-  // Analyse the arguments in the group.
+  // Analyse the arguments in the group. An overloaded call is
+  // resolved against its attribute's type, and an array or tuple
+  // literal types its elements by it. What the object goes into
+  // is no target of theirs.
   for (auto const &arg : Args) {
-    // Return type overload helper.
     const auto _meta_guard = MetaGuard(meta);
-    if (const auto kw_arg = arg->To<ObjectInitializerArgumentKeywordAst>(); kw_arg != nullptr) {
-      SPP_RETURN_TYPE_OVERLOAD_HELPER(arg->Val.get()) {
-        // Multiple attributes with same name (via base classes)
-        // -> can't infer the one to use.
-        auto attrs = all_attrs
-          | genex::views::filter([kw_arg](auto const &x) { return *spp::get<0>(x) == *kw_arg->Name; })
-          | genex::to<Vec>();
-        if (attrs.size() > 1) { continue; }
-
-        // Use the type off the single matching attribute, with the
-        // written generic arguments bound ("Opt[T]" is "Opt[Str]").
-        // What is still generic after that depends on the argument
-        // itself, so is no help.
-        auto const &attr_ref = spp::get<1>(attrs[0]);
-        const auto attr_type_sym = attr_ref.Symbol;
-        auto expected = Shared<TypeRef>(nullptr);
-        if (bindings.has_value() and attr_type_sym != nullptr and attr_ref.Id != nullptr) {
-          if (const auto read = attr_ref.Substitute(*bindings, *sm.CurrentScope, TypeRef::OnMissing::Make);
-            read.Symbol != nullptr and IsClosedTypeId(read.Id)) {
-            expected = MakeShared<TypeRef>(read);
-          }
-        }
-        if (expected == nullptr and attr_type_sym != nullptr and not attr_type_sym->IsGn()) {
-          expected = MakeShared<TypeRef>(attr_ref);
-        }
-        meta.ReturnTypeOverloadResolverType = expected;
+    meta.AssignmentTargetType = nullptr;
+    const auto is_call = IsFuncCall(*arg->Val);
+    const auto takes_type = is_call or expr_utils::HasSlottedElements(*arg->Val);
+    if (takes_type and arg->To<ObjectInitializerArgumentKeywordAst>() != nullptr) {
+      const auto expected = ExpectedArgType(*arg->Name, is_call, attrs, bindings, *sm.CurrentScope);
+      if (is_call) {
+        meta.ReturnTypeOverloadResolverType = expected.has_value() ? MakeShared<TypeRef>(*expected) : nullptr;
       }
+      else if (expected.has_value()) { meta.AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
     }
-
-    arg->Stage7_AnalyseSemantics(sm, meta);
+    arg->Analyse(sm, meta);
   }
 }
 
-auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Remove any compiler generated args for re-analysis (generically).
-  Args |= genex::actions::remove_if([](auto const &x) { return x->IsCompilerGenerated; });
-
-  // Get the attributes on the type and supertypes.
-  const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(InitType.get()));
+  // Get the attributes on the type and supertypes: an alias's are its target's,
+  // read here ("type In = Bx[Q]" in an instance of its block).
+  const auto cls_sym = TypeRef::Of(*InitType, *sm.CurrentScope).Symbol;
   const auto all_attrs = type_members::GetAllAttrs(*cls_sym);
 
   // Type check the non-autofill arguments against the class attributes.
   for (auto const &arg : GetNonAutoFillArgs()) {
     // The attribute the argument names, by its position in "all_attrs", which codegen places it by ("AttrIndex"); stage
     // 6 has rejected a name that is no attribute. Each attribute is shown from the class that declares it, which can
-    // be in another file than the initializer.
-    const auto matching = type_members::AttrIndicesOf(all_attrs, *arg->Name);
+    // be in another file than the initializer. One made here before, or read back from an identity, has its position
+    // already, which says which of the attributes sharing its name it is.
+    const auto is_placed = arg->AttrIndex.has_value();
+    auto matching = type_members::AttrIndicesOf(all_attrs, *arg->Name);
+    if (is_placed and matching.size() > 1) { matching = {*arg->AttrIndex}; }
     RaiseIf<SppAmbiguousMemberAccessError>(
       matching.size() > 1,
       ERR_ARGS(*spp::get<0>(all_attrs[matching[0]]), *spp::get<0>(all_attrs[matching[1]]), *this));
@@ -236,7 +257,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     auto const &[attr, attr_ref, attr_scope] = all_attrs[matching[0]];
 
     // Enforce visibility on the field being initialized.
-    {
+    if (IsWritten and not is_placed) {
       const auto scope = cls_sym->LinkedScope->NonGnScope;
       const auto sym = scope->FindVarSymbol(FromPtr(arg->Name.get()), true);
       visibility_utils::CheckTypeMemberVisibility(*sym, *arg->Name, *scope, sm, meta);
@@ -246,7 +267,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     auto arg_type = [&] {
       const auto _meta_guard = MetaGuard(meta);
       meta.AssignmentTargetType = attr_type;
-      meta.AssignmentTarget = IdentifierAst::FromType(*meta.AssignmentTargetType);
       return arg->InferType(sm, meta);
     }();
 
@@ -258,14 +278,14 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     // A function named as the value stands for the overload the
     // attribute's type asks for.
     fn_values::InstantiateFnValue(
-      arg_ref, attr_ref, sm, meta);
+      *arg->Val, arg_ref, attr_ref, sm, meta);
   }
 
   // Type check the default argument (if it exists).
   const auto af_arg = GetAutoFillArg();
   if (af_arg != nullptr) {
     if (not type_compare::Assignable(
-      af_arg->Val->InferTypeRef(sm, meta), TypeRef::Of(*InitType, *sm.CurrentScope),
+      TypeRef::Of(*InitType, *sm.CurrentScope), af_arg->Val->InferTypeRef(sm, meta),
       *sm.CurrentScope, *sm.CurrentScope)) {
       // Todo: pass a "meta.SourceObjectInitType" or just pass a "meta.ObjectInit"
       const auto af_arg_type = af_arg->Val->InferType(sm, meta);
@@ -273,18 +293,15 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     }
   }
 
-  // Generate an argument for every attribute the user didn't pass.
-  const auto given_names = GetNonAutoFillArgs()
-    | genex::views::transform([](auto const &x) { return x->Name; })
-    | genex::to<Vec>();
-
+  // Generate an argument for every attribute without one. Those an
+  // earlier analysis made are kept: "..other" is gone by now.
   for (auto i = 0uz; i < all_attrs.size(); ++i) {
     auto const &[attr_name, attr_ref, attr_parent_scope] = all_attrs[i];
 
     // A name two base classes each declare is generated once per
     // base, each argument filling its own ("AttrIndex"): writing
     // it is ambiguous, so neither was given.
-    if (genex::any_of(given_names, [&attr_name](auto const &x) { return *x == *attr_name; })) { continue; }
+    if (genex::any_of(Args, [i](auto const &x) { return x->AttrIndex == i; })) { continue; }
 
     const auto attr_ast = type_members::AttrAstOf(
       *attr_parent_scope, *attr_name);
@@ -301,15 +318,16 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     else if (attr_ast->DefaultVal != nullptr) {
       // If the attribute provides a default value, use it there.
       // This then loads to codegen later.
-      val = AstClone(attr_ast->DefaultVal);
-      val_scope = cls_sym->LinkedScope;
+      val = default_values::AnalyseDefault(
+        *attr_ast->DefaultVal, attr_ref.AstIn(*attr_parent_scope), *cls_sym->LinkedScope, sm, meta);
+      auto tm = sm.NewManagerAt(*cls_sym->LinkedScope);
+      fn_values::InstantiateFnValue(*val, val->InferTypeRef(tm, meta), attr_ref, tm, meta);
     }
     else {
       // Otherwise default initialize the attribute with an empty
       // object initializer over its type.
-      auto obj_init = MakeUnique<ObjectInitializerAst>(attr_ref.AstIn(*attr_parent_scope), nullptr);
-      obj_init->Source.OriginalType = attr_ast->Source.OriginalType;
-      val = std::move(obj_init);
+      val = MakeUnique<ObjectInitializerAst>(
+        TypeAst::WithSourceSpanOf(attr_ref.AstIn(*attr_parent_scope), *attr_ast->Type.Written), nullptr);
       val_scope = attr_parent_scope;
       // Whilst this seems like it should be current scope, the
       // type is FQ and we need error reporting
@@ -317,12 +335,13 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
 
     // Analysed where it is read, on a manager of its own there,
     // so a raised error leaves this one where it was.
-    auto tm = sm.NewManagerAt(FromPtr(val_scope));
-    WRAP_ERROR(val->Stage7_AnalyseSemantics(tm, meta));
+    if (val_scope != nullptr) {
+      auto tm = sm.NewManagerAt(FromPtr(val_scope));
+      WRAP_ERROR(val->Analyse(tm, meta));
+    }
 
     // Add the compiler generated argument.
-    auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, nullptr, std::move(val));
-    arg->IsCompilerGenerated = true;
+    auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, std::move(val));
     arg->AttrIndex = i;
     Args.emplace_back(std::move(arg));
   }
@@ -334,10 +353,10 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::ObjectInitializerArgumentGroupAst::Stage8_CheckMemory(
+auto spp::asts::ObjectInitializerArgumentGroupAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the arguments.
-  for (auto const &arg : Args) { arg->Stage8_CheckMemory(sm, meta); }
+  for (auto const &arg : Args) { arg->CheckMemory(sm, meta); }
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::GetAutoFillArg() -> ObjectInitializerArgumentShorthandAst* {
@@ -372,13 +391,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::GetKeywordArgs() -> Vec<Objec
     | genex::views::ptr
     | genex::views::cast_dynamic<ObjectInitializerArgumentKeywordAst*>
     | genex::to<Vec>();
-}
-
-auto spp::asts::ObjectInitializerArgumentGroupAst::IsAllowedInDefault() const -> bool {
-  // Check every argument - one bad one prevents the entire
-  // group from being allowed in this specific context.
-  return not genex::any_of(
-    Args, [](auto const &x) { return not x->IsAllowedInDefault(); });
 }
 
 SPP_MOD_END

@@ -12,7 +12,6 @@ import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.utils.ast_utils;
 
@@ -32,28 +31,29 @@ spp::asts::ObjectInitializerArgumentAst::ObjectInitializerArgumentAst(
 
 spp::asts::ObjectInitializerArgumentAst::~ObjectInitializerArgumentAst() = default;
 
-auto spp::asts::ObjectInitializerArgumentAst::Stage7_AnalyseSemantics(
+auto spp::asts::ObjectInitializerArgumentAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Forward analysis into the value expression.
-  Val->Stage7_AnalyseSemantics(sm, meta);
+  Val->Analyse(sm, meta);
   common_errors::RequirePrimary(*Val, sm);
 }
 
-auto spp::asts::ObjectInitializerArgumentAst::Stage8_CheckMemory(
+auto spp::asts::ObjectInitializerArgumentAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the value expression.
   IMPORT_UTILS;
-  Val->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(*Val, *this, sm, meta);
+  Val->CheckMemory(sm, meta);
+  mem_utils::MoveIntoBuild(*Val, *this, sm, meta);
+  mem_utils::PassLoans(*Val, sm, meta);
 }
 
-auto spp::asts::ObjectInitializerArgumentAst::EvaluateCompTime(
+auto spp::asts::ObjectInitializerArgumentAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Comptime resolve the value expression.
-  Val->EvaluateCompTime(sm, meta);
+  Val->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::ObjectInitializerArgumentAst::InferType(
@@ -65,12 +65,6 @@ auto spp::asts::ObjectInitializerArgumentAst::InferType(
 auto spp::asts::ObjectInitializerArgumentAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Val->InferTypeRef(sm, meta);
-}
-
-auto spp::asts::ObjectInitializerArgumentAst::IsAllowedInDefault() const -> bool {
-  // Check the internal value of the argument.
-  // Todo: Remove the nullptr guard?
-  return Val == nullptr or Val->IsAllowedInDefault();
 }
 
 SPP_MOD_END

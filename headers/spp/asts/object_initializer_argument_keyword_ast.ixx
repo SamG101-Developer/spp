@@ -8,7 +8,6 @@ import spp.utils.types;
 import std;
 
 use_common(ObjectInitializerArgumentKeywordAst);
-use(spp::asts, struct TokenAst);
 
 /// A keyword argument in an object initializer. It forces the
 /// argument to be matched by a keyword rather than a
@@ -16,13 +15,8 @@ use(spp::asts, struct TokenAst);
 SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentKeywordAst final : ObjectInitializerArgumentAst {
   SPP_AST_KEY_FUNCTIONS(ObjectInitializerArgumentKeywordAst);
 
-  /// The "=" token, separating the argument name from the
-  /// expression passed as the argument's value.
-  Unique<TokenAst> TokAssign;
-
   ObjectInitializerArgumentKeywordAst(
     decltype(Name) name,
-    decltype(TokAssign) &&tok_assign,
     decltype(Val) &&val);
 
   ~ObjectInitializerArgumentKeywordAst() override;

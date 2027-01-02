@@ -6,31 +6,29 @@ import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(UseStatementVariableAst);
-use(spp::analyse::scopes, class Scope);
-use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct CmpStatementAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct TokenAst);
 
 /// Reduces a fully qualified variable into the current scope,
 /// making the symbol accessible without its namespace.
 /// Internal symbol mapping for variables or namespaces is
 /// used.
 SPP_EXP_CLS struct spp::asts::UseStatementVariableAst final : StatementAst, ModuleMemberAst {
-  SPP_AST_KEY_FUNCTIONS(UseStatementVariableAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_PRINTED(UseStatementVariableAst);
 
   /// The annotations applied to this use statement; typically
   /// access modifiers.
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "use" token that starts this statement.
-  Unique<TokenAst> TokUse;
+  lex::Token TokUse;
 
   /// The old (fully qualified) variable being reduced: for
   /// "use std::annotations::public", this is
@@ -39,30 +37,22 @@ SPP_EXP_CLS struct spp::asts::UseStatementVariableAst final : StatementAst, Modu
 
   UseStatementVariableAst(
     decltype(Annotations) &&annotations,
-    decltype(TokUse) &&tok_use,
+    lex::Token tok_use,
     decltype(OldVar) old_var);
 
   ~UseStatementVariableAst() override;
 
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  /// The annotations, wherever they are held: the conversion's,
+  /// once "DeclareNames" has made it.
+  SPP_ATTR_NODISCARD auto HeldAnnotations() -> Vec<Unique<AnnotationAst>>&;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
   /// Whether this use statement has been generated yet. Use
@@ -70,15 +60,8 @@ private:
   /// or inside function bodies; inside a function body all
   /// analysis steps must run together, otherwise they run in
   /// their correct stage.
-  bool _Generated;
 
   /// The cmp statement generated from this use statement, so
   /// it is analysed uniformly with "type Str = std::Str".
   Unique<CmpStatementAst> _Conversion;
-
-  /// Take the kind of what is imported, "target" (the end of a
-  /// chain of imports, found in "target_scope"), and a function's
-  /// mock type, which is the compiler's and named from anywhere.
-  /// A constant's written type is read in stage 4.
-  auto _TakeTarget(VariableSymbol &target, Scope const &target_scope) -> void;
 };

@@ -2,11 +2,13 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.sup_prototype_extension_ast;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.sup_member_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -18,7 +20,6 @@ use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct SupImplementationAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// A superimposition of a type over a type, used to "inherit"
@@ -28,14 +29,14 @@ use(spp::asts, struct TypeAst);
 ///       # Override any abstract or virtual methods from B here.
 ///   }
 SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMemberAst, SupMemberAst {
-  SPP_AST_KEY_FUNCTIONS(SupPrototypeExtensionAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(SupPrototypeExtensionAst);
 
   /// The annotations on the superimposition: "!cfg" compiles
   /// the whole block only for the builds it names.
   Vec<Unique<AnnotationAst>> Annotations;
 
   /// The "sup" keyword that starts the superimposition.
-  Unique<TokenAst> TokSup;
+  lex::Token TokSup;
 
   /// The generics available for this superimposition, used to
   /// superimpose over generic types (all generics must be used
@@ -45,10 +46,6 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   /// The name of the type being extended. This type gains the
   /// superclass defined by this superimposition.
   Shared<TypeAst> Name;
-
-  /// The "ext" keyword, indicating that an extension and a
-  /// method block are being defined.
-  Unique<TokenAst> TokExt;
 
   /// The superclass this type is being extended from. Its
   /// attributes and methods become available on the
@@ -61,41 +58,34 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
 
   SupPrototypeExtensionAst(
     decltype(Annotations) &&annotations,
-    decltype(TokSup) &&tok_sup,
+    lex::Token tok_sup,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(Name) name,
-    decltype(TokExt) &&tok_ext,
     decltype(SuperCls) super_class,
     decltype(Impl) &&impl);
 
   ~SupPrototypeExtensionAst() override;
 
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Check every method, type and "cmp" in the block names one on the super
+  /// class to override, once: in analysis, or before a use of the type is
+  /// reported as abstract, which one overriding nothing would be the cause of
+  /// ("type_members::QueryOverrides"). Nothing if that has begun.
+  auto QueryMembers(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  /// Check every method, type and "cmp" in the block names
-  /// one on the super class to override. Run over every block
-  /// before stage 6 pre-analyses any, so an override that
-  /// matches nothing is reported before a use of the type it
-  /// leaves abstract.
-  auto CheckExtensionMembers(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// Whether that check has failed.
+  SPP_ATTR_NODISCARD auto HasBadMembers() const -> bool { return _MembersPart.HasFailed(); }
 
   /// Check this block's place in the hierarchy as it is attached
   /// (read in "check_scope"): it does not extend its type with
@@ -107,4 +97,39 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   /// type's block, generated once per overload.
   auto CheckExtensionHierarchy(
     Opt<Scope const&> super_scope, Scope &check_scope) const -> void;
+
+  /// The block's header, asked for by what matches it
+  /// ("sup_blocks::QueryHeader").
+  auto QueryHeader(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  SPP_ATTR_NODISCARD auto HeaderPart() const -> analyse::utils::on_demand::DeclPart const& { return _HeaderPart; }
+
+  /// Work out the signature of the function a "$" mock block holds, asked for
+  /// at "site". Nothing for a written block, for one being worked out now, or
+  /// before values can be read.
+  auto QuerySignature(
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+private:
+  /// The type the block is over and its super class, and its members' types. Put off
+  /// while either names a value that cannot be read yet, and asked for when the
+  /// block is matched ("sup_blocks::QueryHeader").
+  analyse::utils::on_demand::DeclPart _HeaderPart;
+
+  auto _AnalyseHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// A "$" mock block's: its function's signature ("QuerySignature").
+  analyse::utils::on_demand::DeclPart _SignaturePart;
+
+  /// The check of its members against its super class ("QueryMembers").
+  analyse::utils::on_demand::DeclPart _MembersPart;
+
+  auto _CheckMembers(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  auto _AnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };

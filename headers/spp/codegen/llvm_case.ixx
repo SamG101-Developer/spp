@@ -7,10 +7,10 @@ import llvm;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 use(spp::analyse::utils::pattern_solver, struct PatternCheck);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct IdentifierAst);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::codegen, struct LlvmCtx);
 
@@ -36,10 +36,10 @@ namespace spp::codegen {
     analyse::scopes::ScopeManager &sm, asts::meta::CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::Value*;
 
-  /// Give a destructure's hidden temporary "tmp_name" its own stack slot, and
+  /// Give a destructure's hidden temporary "temp" its own stack slot, and
   /// generate the value bound to it ("llvm_subject" if already generated, else
   /// "value") into it, once, before the expanded "let" statements index it.
   SPP_EXP_FUN auto EmitDestructureTemp(
-    Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, Opt<asts::ExpressionAst&> value,
+    Shared<analyse::scopes::VariableSymbol> const &temp, llvm::Value *llvm_subject, Opt<asts::ExpressionAst&> value,
     analyse::scopes::ScopeManager &sm, asts::meta::CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 }

@@ -1,0 +1,4 @@
+description = "Two GenOnce methods called per element of a 4096-element Vec[U64], 50K passes (205M elements): one yields a borrow through the Vec's own GenOnce index, one holds a local across its gen; the C and Rust equivalents are plain indexing and methods, so the gap is the GenOnce lowering's"
+layer = "std"
+output = "exact"
+covers = ["codegen:llvm_pass_once_split"]

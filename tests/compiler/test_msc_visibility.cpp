@@ -89,6 +89,40 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   !private fun function(a: U16) -> Void { }
 )");
 
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_visibility_unannotated_overload_before_a_public_one,
+  SppFunctionOverloadVisibilityMismatchError, R"(
+  fun function(a: U32) -> Void { }
+  !public fun function(a: U16) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_visibility_unannotated_overload_after_a_public_one,
+  SppFunctionOverloadVisibilityMismatchError, R"(
+  !public fun function(a: U32) -> Void { }
+  fun function(a: U16) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_visibility_unannotated_method_overload,
+  SppFunctionOverloadVisibilityMismatchError, R"(
+  cls A { }
+  sup A {
+    !public fun function(&self, a: U32) -> Void { }
+    fun function(&self, a: U16) -> Void { }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_visibility_unannotated_overload_beside_a_private_one, R"(
+  fun function(a: U32) -> Void { }
+  !private fun function(a: U16) -> Void { }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestMscVisibility,
   test_valid_visibility_access_public_type_member_diff_ctx_same_mod, R"(
@@ -247,4 +281,201 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let c = |caps s| { }
     c.drop()
   }
+)");
+
+// An annotation is looked for from the module, as a member can have its name.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_public_attribute_named_as_its_annotation, R"(
+  cls A {
+    !public public: U32
+    !public b: U32
+  }
+
+  fun f(a: &A) -> U32 { ret a.public + a.b }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_cmp_member_named_as_its_annotation, R"(
+  cls A { }
+
+  sup A {
+    !public cmp public: U32 = 5_u32
+    !public cmp b: U32 = 6_u32
+  }
+
+  fun f() -> U32 { ret A::public + A::b }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_attribute_named_as_its_neighbours_annotation, R"(
+  cls A {
+    !private public: U32
+    !public b: U32
+  }
+
+  fun f(a: &A) -> U32 { ret a.b }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_attribute_named_as_a_written_annotation, R"(
+  !annotation(target=Annotation::attribute)
+  !public cmp fun mine() -> Void { }
+
+  cls A {
+    !mine mine: U32
+    !mine b: U32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_method_named_as_an_annotation_of_a_generic_class, R"(
+  cls A[T] { !public public: T }
+
+  sup [T] A[T] {
+    !public fun package(&self) -> U32 { ret 3_u32 }
+    !package fun c(&self) -> U32 { ret 4_u32 }
+  }
+
+  fun f(a: &A[U32]) -> U32 { ret a.public + a.package() + a.c() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_function_named_as_its_annotation,
+  SppAnnotationTargetNotAnAnnotationError, R"(
+  !public fun public() -> U32 { ret 1_u32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_unknown_annotation_on_an_attribute_of_its_name,
+  SppIdentifierUnknownError, R"(
+  cls A { !nothing nothing: U32 }
+)");
+
+// What an extension block overrides has the visibility of its super class's
+// member, whichever kind of member it is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_method_overriding_a_public_one, R"(
+  cls A { }
+  sup A {
+    !virtual_method !public fun k(&self) -> U32 { ret 1_u32 }
+  }
+
+  cls B { }
+  sup B ext A {
+    fun k(&self) -> U32 { ret 2_u32 }
+  }
+
+  fun f(b: &B) -> U32 { ret b.k() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_method_overriding_a_private_one,
+  SppAccessViolationError, R"(
+  cls A { }
+  sup A {
+    !virtual_method fun k(&self) -> U32 { ret 1_u32 }
+  }
+
+  cls B { }
+  sup B ext A {
+    fun k(&self) -> U32 { ret 2_u32 }
+  }
+
+  fun f(b: &B) -> U32 { ret b.k() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_cmp_overriding_a_public_one, R"(
+  cls A { }
+  sup A {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    cmp n: U32 = 2_u32
+  }
+
+  fun f() -> U32 { ret B::n }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_cmp_overriding_a_private_one,
+  SppAccessViolationError, R"(
+  cls A { }
+  sup A {
+    cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    cmp n: U32 = 2_u32
+  }
+
+  fun f() -> U32 { ret B::n }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_type_overriding_a_public_one, R"(
+  cls A { }
+  sup A {
+    !public type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    type T = U32
+  }
+
+  fun f() -> Void { let t: B::T = 1_u32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_type_overriding_a_private_one,
+  SppAccessViolationError, R"(
+  cls A { }
+  sup A {
+    type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    type T = U32
+  }
+
+  fun f() -> Void { let t: B::T = 1_u32 }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_cmp_overriding_a_public_one_through_two_generic_blocks, R"(
+  cls A[T] { }
+  sup [T] A[T] {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B[T] { }
+  sup [T] B[T] ext A[T] {
+    cmp n: U32 = 2_u32
+  }
+
+  cls C { }
+  sup C ext B[U32] {
+    cmp n: U32 = 3_u32
+  }
+
+  fun f() -> U32 { ret B[Bool]::n + C::n }
 )");

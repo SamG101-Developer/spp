@@ -31,6 +31,7 @@ use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
+use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
@@ -46,6 +47,10 @@ namespace spp::analyse::utils::common_errors {
   static auto ZeroedNonNullPath(
     scopes::TypeRef const &ref, Scope const &scope, Set<scopes::TypeSymbol const*> &seen) -> Opt<Str>;
 
+  /// Both "RequireUniqueNames", over either kind of name.
+  template <typename T>
+  static auto RaiseOnRepeat(Vec<T const*> const &names, StrView what) -> void;
+
   /// "outer" then "inner" as one path: an element ("[]...") joins without a dot.
   static auto JoinPath(Str const &outer, Str const &inner) -> Str;
 }
@@ -57,6 +62,26 @@ auto spp::analyse::utils::common_errors::WrittenWithAGn(
     auto const *const sym = scope.FindTypeSymbol(part);
     return sym != nullptr and (sym->Kind == scopes::TypeKind::GnTypeParam or sym->Kind == scopes::TypeKind::GnTypeArg);
   });
+}
+
+template <typename T>
+auto spp::analyse::utils::common_errors::RaiseOnRepeat(
+  Vec<T const*> const &names, const StrView what) -> void {
+  for (auto i = 1uz; i < names.size(); ++i) {
+    for (auto j = 0uz; j < i; ++j) {
+      RaiseIf<errors::SppIdentifierDuplicateError>(*names[j] == *names[i], ERR_ARGS(*names[j], *names[i], what));
+    }
+  }
+}
+
+auto spp::analyse::utils::common_errors::RequireUniqueNames(
+  Vec<IdentifierAst const*> const &names, const StrView what) -> void {
+  RaiseOnRepeat(names, what);
+}
+
+auto spp::analyse::utils::common_errors::RequireUniqueNames(
+  Vec<TypeAst const*> const &names, const StrView what) -> void {
+  RaiseOnRepeat(names, what);
 }
 
 auto spp::analyse::utils::common_errors::JoinPath(
@@ -211,33 +236,31 @@ auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
   const auto ref = scopes::TypeRef::Of(type, scope).WithoutConvention();
   if (ref.Symbol == nullptr or not type_predicates::IsTypeConcrete(ref)) { return; }
 
-  // Abstract while a method is left unimplemented, unless only an error already reported left it so (a recovering
-  // compile): the use would repeat that error.
-  const auto unexplained = [](Scope const &type_scope) {
-    return type_members::GetUnimplementedAbstractMethods(type_scope)
-      | genex::views::filter([&](auto const *fn) { return not type_members::IsLeftUnimplementedByAnError(type_scope, *fn); })
-      | genex::to<Vec>();
-  };
-  const auto abstract = type_members::FindHeldByValue(ref, scope, [&unexplained](scopes::TypeRef const &held) {
+  // Abstract while a method is left unimplemented. A bad override is the cause
+  // of that, so is reported instead: a recovering compile carries on past it.
+  const auto abstract = type_members::FindHeldByValue(ref, scope, [](scopes::TypeRef const &held) {
     auto const *const linked = held.Symbol->LinkedScope;
-    return linked != nullptr and not unexplained(*linked).empty();
+    if (linked == nullptr or type_members::GetUnimplementedAbstractMethods(*linked).empty()) { return false; }
+    type_members::QueryOverrides(*linked);
+    return not type_members::HasBadOverride(*linked);
   });
   if (abstract.Symbol == nullptr) { return; }
-  Raise<SppAbstractTypeUseError>(ERR_ARGS(at, *unexplained(*abstract.Symbol->LinkedScope)[0]));
+  const auto left = type_members::GetUnimplementedAbstractMethods(*abstract.Symbol->LinkedScope);
+  Raise<SppAbstractTypeUseError>(ERR_ARGS(at, *left[0]));
 }
 
 auto spp::analyse::utils::common_errors::RequireHoldableByValue(
   TypeAst const &type, Ast const &at, const StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
   const bool judge_substituted, Opt<TypeAst const&> written) -> void {
   RequireNoDynByValue(type, at, what, scope, judge_substituted, written);
-  if (meta.CurrentStage >= asts::meta::CompilerStage::kPreAnalyseSemantics) {
+  if (meta.Depth == asts::meta::TypeDepth::kCheck) {
     RequireNotAbstractByValue(type, at, scope, judge_substituted, written);
   }
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::common_errors::RequireNotRefBorrow(
-  scopes::TypeRef const &ref, Ast const &value, Ast const &mutator)
+  scopes::TypeRef const &ref, Ast const &value, const asts::Site mutator)
   -> void {
   RaiseIf<errors::SppInvalidMutationError>(
     ref.IsBorrowed() and ref.Conv == asts::ConventionTag::REF,
@@ -259,7 +282,7 @@ auto spp::analyse::utils::common_errors::RequireMutablyBorrowable(
     not sym.IsMutable and not is_conv_mut,
     ERR_ARGS(
       *sym.Name, mutator,
-      *memory_state::StateOf(*sm.CurrentScope, sym).AstInitialization,
+      memory_state::StateOf(*sm.CurrentScope, sym).AstInitialization,
       "immutable symbol"));
 
   // Immutable borrows, even if their symbol is mutable, cannot be borrowed

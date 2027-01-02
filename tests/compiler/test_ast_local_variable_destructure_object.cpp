@@ -488,3 +488,169 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let Box[Bool](v) = b
   }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_inherited_attribute_left_out,
+  SppArgumentMissingError, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f2() -> Void {
+    let d = D(own=1_s32, b=2_s32)
+    let D(own) = d
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_valid_inherited_attribute_left_out_by_rest, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f2() -> Void {
+    let d = D(own=1_s32, b=2_s32)
+    let D(own, ..) = d
+    let r = own
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_valid_inherited_attribute_named, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f2() -> Void {
+    let d = D(own=1_s32, b=2_s32)
+    let D(own, b) = d
+    let r = own * 10_s32 + b
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_parameter_leaving_out_an_inherited_attribute,
+  SppArgumentMissingError, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f(D(own): D) -> S32 { ret own }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_generic_inherited_attribute_left_out,
+  SppArgumentMissingError, R"(
+  cls GB[T] { !public g: T }
+  cls GD[T] { !public own: T }
+  sup [T] GD[T] ext GB[T] { }
+  fun f2() -> Void {
+    let GD(own) = GD[S32](own=1_s32, g=2_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_valid_generic_inherited_attribute_named, R"(
+  cls GB[T] { !public g: T }
+  cls GD[T] { !public own: T }
+  sup [T] GD[T] ext GB[T] { }
+  fun f2() -> Void {
+    let GD(own, g) = GD[S32](own=1_s32, g=2_s32)
+    let r = own * 10_s32 + g
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_alias_leaving_out_an_inherited_attribute,
+  SppArgumentMissingError, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  type DA = D
+  fun f2() -> Void {
+    let d = D(own=1_s32, b=2_s32)
+    let DA(own) = d
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_self_leaving_out_an_inherited_attribute,
+  SppArgumentMissingError, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  sup D { !public fun t(self) -> S32 { let Self(own) = self
+   ret own } }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_valid_attributes_of_one_name_left_out_by_rest, R"(
+  cls B { !public b: S32 }
+  cls B2 { !public b: S32 }
+  cls Two { }
+  sup Two ext B { }
+  sup Two ext B2 { }
+  fun f2() -> Void {
+    let Two(..) = Two()
+    let r = 7_s32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_attribute_two_bases_declare,
+  SppAmbiguousMemberAccessError, R"(
+  cls B { !public b: S32 }
+  cls B2 { !public b: S32 }
+  cls Two { }
+  sup Two ext B { }
+  sup Two ext B2 { }
+  fun f2() -> Void {
+    let Two(b) = Two()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_attribute_named_twice,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f2() -> Void {
+    let Q(x as a, x as b) = Q(x=1_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_attribute_named_twice_with_a_rest,
+  SppIdentifierDuplicateError, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f2() -> Void {
+    let D(own as a, own as b, ..) = D(own=1_s32, b=2_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_parameter_naming_an_attribute_twice,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f(Q(x as a, x as b): Q) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LocalVariableDestructureObjectAst,
+  test_invalid_closure_naming_an_attribute_twice,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f2() -> Void {
+    let c = |Q(x as a, x as b): Q| a
+  }
+)");

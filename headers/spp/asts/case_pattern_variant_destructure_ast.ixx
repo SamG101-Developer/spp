@@ -4,15 +4,14 @@ module;
 export module spp.asts.case_pattern_variant_destructure_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(CasePatternVariantDestructureAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 
 /// Base class for the destructuring case patterns (tuple, array,
 /// object). Each maps to the "let" destructure of the same shape over
@@ -21,7 +20,7 @@ use(spp::asts, struct TokenAst);
 /// ("pattern_solver::Solve"), so it always matches once reached.
 SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVariantAst {
   /// The token opening the pattern: "(" or "[".
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The patterns destructured from the subject. Each element can be
   /// a single identifier, a nested destructuring pattern, a skip, or a
@@ -29,12 +28,12 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVari
   Vec<Unique<CasePatternVariantAst>> Elems;
 
   /// The token closing the pattern: ")" or "]".
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   CasePatternVariantDestructureAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Elems) &&elems,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~CasePatternVariantDestructureAst() override;
 
@@ -42,31 +41,21 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVari
   /// or one made only of skips, is a shape test and takes nothing.
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
-  /// Map the pattern to a "let" over the case condition.
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  /// Check the mapped "let".
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Lower the pattern to a "let" over the case condition.
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Run the mapped "let" over the case condition, introducing the
   /// bindings. It matches ("true").
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Resolve the mapped "let". It matches ("true").
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 protected:
-  /// The "let" statement the pattern is converted to, introducing
-  /// the variables created by the pattern.
-  Unique<LetStatementInitializedAst> _MappedLet;
-
-  /// Map the pattern to a "let" over @p cond introducing its bindings,
+  /// Lower the pattern to a "let" over @p cond introducing its bindings,
   /// analysed here. The nested elements are analysed by the "let".
   auto _AnalyseDestructure(
     ExpressionAst const &cond, ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// Copy the mapped "let" onto a clone.
-  auto _CloneInto(CasePatternVariantDestructureAst &clone) const -> void;
 
   /// Text of the pattern: its tokens around its elements.
   SPP_ATTR_NODISCARD auto _PatternString() const -> Str;

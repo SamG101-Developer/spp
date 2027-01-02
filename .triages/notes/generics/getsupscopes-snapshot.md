@@ -1,7 +1,7 @@
 ---
 name: getsupscopes-snapshot
 description: "GetSupScopes returns a SupScopeList snapshot (a const& was a UAF); valid by per-scope edit versions, its Token keyed by caches; an identical rewalk keeps the list; unattached scopes are stale"
-updated: 2026-12-04
+updated: 2026-12-31
 ---
 
 `Scope::GetSupScopes()` used to return `Vec<Scope*> const&` into `_SupScopesCache`, on the claim "no caller walks its
@@ -25,7 +25,7 @@ abstract-methods memo, `MethodsOf`'s table, `CopyableCache`) key on `SupScopeLis
 Two traps, both hit:
 - **Unattached scopes are stale.** Lazy attachment happens inside the walk (`GetDirectSupScopes`), and the old
   rewalk-after-every-edit did it as a side effect. A list holding a scope that isn't attached yet, once
-  `OnSupScopesRead` is set, has to rewalk, or that scope's methods stay missing (std failed with E62).
+  super scopes can be read (`on_demand::CanReadSups`), has to rewalk, or that scope's methods stay missing (std failed with E62).
 - **An identical rewalk keeps the old list.** Most rewalks after an edit find the same list. A fresh `Shared` each
   time changed the token, so every keyed cache recomputed: +26% instructions on generic-depth. `GetSupScopes` keeps
   `_SupScopesCache` when the new walk compares equal.

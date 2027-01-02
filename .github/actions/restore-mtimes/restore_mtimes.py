@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Set every tracked file's mtime to the time of the last commit that touched it.
+"""Make Ninja rebuild exactly what a restored build tree was not built from.
 
-`actions/checkout` writes the whole tree at once, so every file lands with the same brand-new mtime, and Ninja - which
-compares source mtimes against object mtimes - sees a restored build tree as entirely stale. Dating each file by its
-last commit makes an unchanged file older than the cached objects and a changed one newer, so Ninja rebuilds exactly
-what moved. That is what makes CI incremental.
+`actions/checkout` writes every file with the same brand-new mtime, so Ninja sees a restored tree as entirely stale.
+The tree holds a manifest of the sources of its last good build, each with its blob hash: a file that matches is dated
+long ago, so older than its objects, and any other keeps its new mtime. Dates from the history would not do: a commit
+made on a branch before the cached tree was built elsewhere looks older than objects that never saw it.
 
-Equivalent to MestreLion/git-tools' `git-restore-mtime`, vendored to keep a network dependency out of every job.
+`record` writes the manifest, after a successful build only, so what a failed one left unbuilt is built next time. A
+tree without a manifest is rebuilt whole.
 """
 
 from __future__ import annotations
@@ -14,70 +15,48 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from pathlib import Path
+
+MANIFEST = Path("build/.source-manifest")
+LONG_AGO = 946684800  # 2000-01-01
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
 
-def main() -> int:
+def sources() -> dict[str, str]:
+    """Each tracked file, with its mode and blob hash."""
+    entries = (entry.split("\t", 1) for entry in git("ls-files", "-s", "-z").split("\0") if entry)
+    return {path: state for state, path in entries}
+
+
+def record() -> None:
+    lines = (f"{state}\t{path}\0" for path, state in sources().items())
+    MANIFEST.write_text("".join(lines), encoding="utf-8", newline="")
+
+
+def restore() -> None:
+    now = sources()
+    if not MANIFEST.exists():
+        print("no manifest in the build tree; everything is rebuilt")
+        return
+    recorded = MANIFEST.read_text(encoding="utf-8").split("\0")
+    built = {path: state for state, path in (entry.split("\t", 1) for entry in recorded if entry)}
+    same = [path for path, state in now.items() if built.get(path) == state]
+    for path in same:
+        os.utime(path, (LONG_AGO, LONG_AGO))
+    print(f"{len(now) - len(same)} of {len(now)} tracked files changed since the build tree was built")
+
+
+def main(argv: list[str]) -> int:
     os.chdir(git("rev-parse", "--show-toplevel").strip())
-
-    # Paths still awaiting an mtime. Walking history newest-first means the first
-    # commit that mentions a path is the last one to have touched it.
-    pending = set(git("ls-files").splitlines())
-    if not pending:
-        print("no tracked files; nothing to do")
-        return 0
-
-    total = len(pending)
-    stamped = 0
-    timestamp: int | None = None
-
-    # `--no-renames` keeps paths literal (no `{old => new}` rewriting) and
-    # `core.quotepath=off` keeps non-ASCII paths byte-identical to `ls-files`.
-    log = subprocess.Popen(
-        [
-            "git",
-            "-c",
-            "core.quotepath=off",
-            "log",
-            "--format=@%at",
-            "--name-only",
-            "--no-renames",
-            "HEAD",
-        ],
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    assert log.stdout is not None
-
-    for line in log.stdout:
-        line = line.rstrip("\n")
-        if not line:
-            continue
-        if line.startswith("@"):
-            timestamp = int(line[1:])
-        elif timestamp is not None and line in pending:
-            pending.discard(line)
-            try:
-                os.utime(line, (timestamp, timestamp))
-                stamped += 1
-            except OSError as exc:  # symlink to nowhere, permissions, ...
-                print(f"warning: could not stamp {line}: {exc}", file=sys.stderr)
-            if not pending:
-                break
-
-    # Draining the pipe stops git dying of SIGPIPE once we break out early.
-    log.stdout.close()
-    log.wait()
-
-    print(f"restored mtimes on {stamped}/{total} tracked files")
-    if pending:
-        # Shallow clones cannot reach the commit that introduced these paths.
-        print(f"{len(pending)} file(s) not found in the fetched history", file=sys.stderr)
+    if argv[1:] == ["record"]:
+        record()
+    else:
+        restore()
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv))

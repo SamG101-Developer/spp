@@ -204,3 +204,37 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     g(&Box[Num]())
   }
 )");
+
+// A constraint naming another of its block's parameters is read with that parameter bound: "sup [T: Tag[Q]] X[T, Q]"
+// is within "sup [T: Tag[U], U] X[T, U]", as "U" is "Q" there. Read unbound, neither was within the other (E52).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSpecialization,
+  test_narrower_block_through_a_constraint_naming_a_later_parameter, R"(
+  cls Tag[X] { }
+  cls Q { }
+  cls P { }
+  sup P ext Tag[Q] { }
+  cls X[T, U] { }
+  sup [T: Tag[U], U] X[T, U] { !public fun f(&self) -> Bool { ret true } }
+  sup [T: Tag[Q]] X[T, Q] { !public fun f(&self) -> S32 { ret 2_s32 } }
+
+  fun g() -> Void {
+    let x: S32 = X[P, Q]().f()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSpecialization,
+  test_narrower_block_through_a_constraint_naming_an_earlier_parameter, R"(
+  cls Tag[X] { }
+  cls Q { }
+  cls P { }
+  sup P ext Tag[Q] { }
+  cls Y[U, T] { }
+  sup [U, T: Tag[U]] Y[U, T] { !public fun f(&self) -> Bool { ret true } }
+  sup [T: Tag[Q]] Y[Q, T] { !public fun f(&self) -> S32 { ret 2_s32 } }
+
+  fun g() -> Void {
+    let x: S32 = Y[Q, P]().f()
+  }
+)");

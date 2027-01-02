@@ -228,3 +228,18 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret Holder::Inner
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  SupTypeStatementAst,
+  test_valid_sup_type_statement_naming_self, R"(
+  cls Box { !public v: U32 }
+  sup Box {
+    !public type Me = Self
+    !public fun mk() -> Self { ret Box(v=1_u32) }
+  }
+
+  fun f() -> U32 {
+    let b: Box::Me = Box::mk()
+    ret b.v
+  }
+)");

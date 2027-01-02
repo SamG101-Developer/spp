@@ -12,13 +12,18 @@ use(spp::asts, struct AnnotationAst);
 /// The AnnotationInfo holds a small set of metadata about an annotation, used
 /// to enforce the validity of an annotation application like "!virtual_method".
 SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
+  /// The kinds of ast an annotation can be on, each the value of its constant in
+  /// "std::annotations::Annotation".
   constexpr static auto kFunctionCtx = 1;
   constexpr static auto kMethodCtx = 2;
-  constexpr static auto kExtensionContext = 4;
-  constexpr static auto kClassContext = 8;
+  constexpr static auto kExtMethodCtx = 4;
+  constexpr static auto kClassCtx = 8;
   constexpr static auto kTypeStmtCtx = 16;
   constexpr static auto kCmpStmtCtx = 32;
   constexpr static auto kSupCtx = 64;
+  constexpr static auto kAttributeCtx = 128;
+  constexpr static auto kExtTypeStmtCtx = 256;
+  constexpr static auto kExtCmpStmtCtx = 512;
 
   /// For functions that themselves are annotations, like "fun public" is, bind
   /// the "!annotation" annotation onto it. This is the function's
@@ -54,7 +59,7 @@ SPP_EXP_CLS enum class spp::analyse::utils::annotation_utils::BuiltinAnnotation 
   kConv, ///< The function has a special convention, or a class has a layout.
   kZeroType, ///< A type is not instantiable, and any usage of it is a value.
   kMustUse, ///< A type cannot be discarded automatically (Opt, Res).
-  kExtends, ///< Empty "sup" blocks over a class, made in stage 1 (markers).
+  kExtends, ///< Empty "sup" blocks over a class, made in pre-processing (markers).
   kThreadHazard, ///< A type cannot be used safely across threads (Rc).
   kSmartPointer, ///< A type is a smart pointer, and therefore has extra logic.
   kTest, ///< A function is a unit test, and will be in the "tst" directory.

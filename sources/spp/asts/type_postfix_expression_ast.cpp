@@ -10,10 +10,11 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.member_lookup;
+import spp.analyse.utils.on_demand;
+import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_resolution;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_operator_ast;
 import spp.asts.type_postfix_expression_operator_nested_type_ast;
@@ -42,16 +43,6 @@ spp::asts::TypePostfixExpressionAst::TypePostfixExpressionAst(
 }
 
 spp::asts::TypePostfixExpressionAst::~TypePostfixExpressionAst() = default;
-
-auto spp::asts::TypePostfixExpressionAst::operator<=>(
-  TypePostfixExpressionAst const &other) const -> Ordering {
-  return EqualsTypePostfixExpression(other);
-}
-
-auto spp::asts::TypePostfixExpressionAst::operator==(
-  TypePostfixExpressionAst const &other) const -> bool {
-  return EqualsTypePostfixExpression(other) == Ordering::equal;
-}
 
 auto spp::asts::TypePostfixExpressionAst::EqualsTypePostfixExpression(
   TypePostfixExpressionAst const &other) const -> Ordering {
@@ -82,13 +73,13 @@ auto spp::asts::TypePostfixExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::TypePostfixExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto t = MakeUnique<TypePostfixExpressionAst>(AstClone(Lhs), AstClone(TokOp));
+  auto t = MakeUnique<TypePostfixExpressionAst>(AstCloneShared(Lhs), AstClone(TokOp));
   CopyTypeStateTo(*t);
   return t;
 }
 
 auto spp::asts::TypePostfixExpressionAst::CloneShared() const -> Shared<Ast> {
-  auto t = MakeShared<TypePostfixExpressionAst>(AstClone(Lhs), AstClone(TokOp));
+  auto t = MakeShared<TypePostfixExpressionAst>(AstCloneShared(Lhs), AstClone(TokOp));
   CopyTypeStateTo(*t);
   return t;
 }
@@ -100,7 +91,7 @@ auto spp::asts::TypePostfixExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::TypePostfixExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -113,6 +104,11 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
   // per "sup" block its overloads are written in, and each
   // is given all the overloads, so any one of them will do.
   const auto op_nested = TokOp->As<TypePostfixExpressionOperatorNestedTypeAst>();
+  if (lhs_type_sym->LinkedScope->FindHeadSymbol(*op_nested->Name, true) == nullptr) {
+    // Declared in a block that is not attached, or whose header names a value.
+    if (not on_demand::CanReadSups()) { on_demand::WaitForReading(); }
+    sup_attachment::QueryHeadersFor(*lhs_type_sym->LinkedScope, *op_nested->Name, sm, meta);
+  }
   if (not op_nested->Name->IsCompilerGeneratedType()) {
     member_lookup::RaiseIfAmbiguous(
       member_lookup::ClosestScopes(member_lookup::ScopesDeclaringType(*lhs_type_sym->LinkedScope, *op_nested->Name)),
@@ -122,7 +118,7 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
   // Ensure the type exists on the "lhs" part.
   const auto _meta_guard = MetaGuard(meta);
   meta.TypeAnalysisTypeScope = lhs_type_sym->LinkedScope;
-  op_nested->Name->Stage7_AnalyseSemantics(sm, meta);
+  op_nested->Name->Analyse(sm, meta);
 }
 
 auto spp::asts::TypePostfixExpressionAst::InferType(
@@ -142,12 +138,16 @@ auto spp::asts::TypePostfixExpressionAst::_NestedSymbol(
   // side analysed again only checks it, once resolved.
   IMPORT_UTILS;
   const auto op_nested = TokOp->As<TypePostfixExpressionOperatorNestedTypeAst>();
-  return member_lookup::FindTypeSymbolOrError(*_LhsSymbol(sm, meta)->LinkedScope, *op_nested->Name);
+  return member_lookup::FindTypeSymbolOrError(*_LhsSymbol(sm, meta)->LinkedScope, *op_nested->Name, true);
 }
 
 auto spp::asts::TypePostfixExpressionAst::_LhsSymbol(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
-  Lhs->Stage7_AnalyseSemantics(sm, meta);
+  // Only the last part of a path is named without its arguments
+  // ("Hd[U32]::In" is "In" of the instance "Hd[U32]").
+  const auto _meta_guard = MetaGuard(meta);
+  meta.SkipTypeAnalysisGnChecks = false;
+  Lhs->Analyse(sm, meta);
   return Lhs->InferTypeRef(sm, meta).Symbol;
 }
 
@@ -172,7 +172,7 @@ auto spp::asts::TypePostfixExpressionAst::WithoutGns() const -> Shared<TypeAst> 
     const auto rhs = TokOp->As<TypePostfixExpressionOperatorNestedTypeAst>();
     auto new_rhs = MakeUnique<TypePostfixExpressionOperatorNestedTypeAst>(
       nullptr, shared_cast<TypeIdentifierAst>(rhs->Name->WithoutGns()));
-    _CachedWithoutGns = MakeShared<TypePostfixExpressionAst>(AstClone(Lhs), std::move(new_rhs));
+    _CachedWithoutGns = MakeShared<TypePostfixExpressionAst>(AstCloneShared(Lhs), std::move(new_rhs));
   }
   return _CachedWithoutGns;
 }

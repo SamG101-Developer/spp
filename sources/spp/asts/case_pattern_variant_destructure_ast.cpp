@@ -5,15 +5,16 @@ module;
 module spp.asts.case_pattern_variant_destructure_ast;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.utils.body_facts;
 import spp.asts.boolean_literal_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_ast;
-import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import genex;
 import llvm;
@@ -28,26 +29,21 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::CasePatternVariantDestructureAst::CasePatternVariantDestructureAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Elems) &&elems,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Elems(std::move(elems)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::CasePatternVariantDestructureAst::~CasePatternVariantDestructureAst() = default;
 
-auto spp::asts::CasePatternVariantDestructureAst::_CloneInto(
-  CasePatternVariantDestructureAst &clone) const -> void {
-  clone._MappedLet = AstClone(_MappedLet);
-}
-
 auto spp::asts::CasePatternVariantDestructureAst::_PatternString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
@@ -67,30 +63,25 @@ auto spp::asts::CasePatternVariantDestructureAst::_AnalyseDestructure(
   // Create the new variable from the pattern, in the pattern's scope. A
   // nested object pattern's type is resolved by the "let" it maps to, against
   // the value it takes apart, and by the "case"'s plan for its tests.
-  _MappedLet = MakeUnique<LetStatementInitializedAst>(
-    nullptr, ConvToVar(meta), nullptr, nullptr, AstClone(&cond));
-  _MappedLet->Stage7_AnalyseSemantics(sm, meta);
+  const auto let = Shared<LetStatementInitializedAst>(MakeLet(ConvToVar(meta), AstClone(&cond)));
+  meta.Facts->Lower(*this, {nullptr, {let}});
+  let->Analyse(sm, meta);
 }
 
-auto spp::asts::CasePatternVariantDestructureAst::Stage7_AnalyseSemantics(
+auto spp::asts::CasePatternVariantDestructureAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   _AnalyseDestructure(*meta.CaseCondition, sm, meta);
 }
 
-auto spp::asts::CasePatternVariantDestructureAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  _MappedLet->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::CasePatternVariantDestructureAst::Stage11_CodeGen(
+auto spp::asts::CasePatternVariantDestructureAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
-  _MappedLet->Stage11_CodeGenFrom(sm, meta, ctx, meta.LlvmCaseCondition);
+  meta.Facts->Lowered.Of(*this).First.front()->CodeGenFrom(sm, meta, ctx, meta.LlvmCaseCondition);
   return llvm::ConstantInt::getTrue(*ctx.Context);
 }
 
-auto spp::asts::CasePatternVariantDestructureAst::EvaluateCompTime(
+auto spp::asts::CasePatternVariantDestructureAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  _MappedLet->EvaluateCompTime(sm, meta);
+  Ast::QueryCompTime(sm, meta);
   meta.CompTimeResult = BooleanLiteralAst::FromCppVal(true, PosStart());
 }
 

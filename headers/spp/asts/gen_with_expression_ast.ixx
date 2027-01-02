@@ -5,12 +5,12 @@ export module spp.asts.gen_with_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(GenWithExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::GenWithExpressionAst final : PrimaryExpressionAst {
@@ -18,33 +18,17 @@ SPP_EXP_CLS struct spp::asts::GenWithExpressionAst final : PrimaryExpressionAst 
 
   /// The "gen" token, marking the point where the coroutine
   /// suspends its execution and yields a value.
-  Unique<TokenAst> TokGen;
-
-  /// The "with" token, indicating the expression is being
-  /// generated with a specific context.
-  Unique<TokenAst> TokWith;
+  lex::Token TokGen;
 
   /// The expression being generated with the context; the
   /// value used in the generation.
   Unique<ExpressionAst> Expr;
 
-  struct {
-    std::size_t OriginalPosEnd;
-  } Source;
-
   GenWithExpressionAst(
-    decltype(TokGen) &&tok_gen,
-    decltype(TokWith) &&tok_with,
+    lex::Token tok_gen,
     decltype(Expr) &&expr);
 
   ~GenWithExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-private:
-  Unique<ExpressionAst> _MappedLoop;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 };

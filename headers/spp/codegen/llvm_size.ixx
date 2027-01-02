@@ -32,6 +32,12 @@ namespace spp::codegen {
     Struct, ///< Any other class: a struct of its attributes.
   };
 
+  /// The size and alignment of a type, in bytes.
+  SPP_EXP_CLS struct Layout {
+    std::size_t Size;
+    std::size_t Align;
+  };
+
   /// The shape of "ref", a type held by value, named in "scope".
   SPP_EXP_FUN auto ShapeOf(
     TypeRef const &ref, Scope const &scope) -> TypeShape;

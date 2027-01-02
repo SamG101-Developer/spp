@@ -3,6 +3,7 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.asts.case_pattern_variant_ast;
+import spp.analyse.utils.body_facts;
 import spp.asts.local_variable_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.types;
@@ -19,10 +20,11 @@ spp::asts::CasePatternVariantAst::CasePatternVariantAst() = default;
 
 spp::asts::CasePatternVariantAst::~CasePatternVariantAst() = default;
 
-auto spp::asts::CasePatternVariantAst::EvaluateCompTime(
-  ScopeManager &, CompilerMetaData &) -> void {
-  // No behaviour but c++ module issues require this be
-  // defined here (maybe GCC bug).
+auto spp::asts::CasePatternVariantAst::QueryCompTime(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // A pattern that is lowered to nothing (a literal) is tested by
+  // the "case"'s plan, whose result stands.
+  if (meta.Facts->Lowered.Find(*this)) { Ast::QueryCompTime(sm, meta); }
 }
 
 auto spp::asts::CasePatternVariantAst::BindsByMove() const -> bool {

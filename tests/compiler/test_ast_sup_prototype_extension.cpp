@@ -264,7 +264,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   SppSuperimpositionExtensionCmpStatementInvalidError, R"(
   cls A { }
   sup A {
-    !public cmp x: Str = "hello world"
+    !public cmp x: Bool = true
   }
 
   cls B { }
@@ -578,7 +578,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
 // A method's "$" mock type is read by identity with "Self" substituted, before it is analysed. A bare defaulted
 // template beside "Self" in its signature ("Str", a "use" of "Str[A=GlobalAlloc]" through the prelude) must still be
-// filled with its defaults there, as it is anywhere else: it once read as "Str[A=A]", and stage 5 crashed.
+// filled with its defaults there, as it is anywhere else: it once read as "Str[A=A]", and crashed the compiler.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstSupPrototypeExtensionAst,
   test_valid_method_naming_self_and_a_use_of_a_defaulted_template, R"(
@@ -772,4 +772,29 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun f() -> Void {
     let c: Box[4_uz] = Box[2_uz]() + Box[3_uz]()
   }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  SupHeaderOnQuery,
+  test_valid_header_naming_a_class_whose_default_is_a_std_type, R"(
+  cls Bx[T, U = Vec[T]] {
+    !public a: T
+    !public b: U
+  }
+  cls Tr[Q] { }
+  cls I { }
+  sup I ext Tr[Bx[U32]] { }
+  fun f[X: Tr[Bx[U32]]](x: X) -> U32 { ret 4_u32 }
+  fun g() -> U32 { ret f(I()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  SupHeaderOnQuery,
+  test_valid_self_in_a_method_of_a_block_naming_a_value, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun four() -> U32 { ret 4_u32 }
+  sup [T] Bx[T, four()] {
+    !public fun size(&self, that: &Self) -> U32 { ret 4_u32 }
+  }
+  fun g(a: &Bx[U32, 4_u32], b: &Bx[U32, 4_u32]) -> U32 { ret a.size(b) }
 )");

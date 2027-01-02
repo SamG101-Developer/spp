@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.regions;
+import spp.asts.site;
 import spp.utils.interner;
 import spp.utils.types;
 import std;
@@ -14,6 +15,7 @@ use(spp::analyse::utils::regions, enum class MemRegionRelation);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
+use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::regions {
   /// A single step into a place. This represents either a field access, or
@@ -42,11 +44,11 @@ namespace spp::analyse::utils::regions {
   /// moves list on a symbols memory state for example, to store the partial
   /// move itself, and where that partial move was taken.
   SPP_EXP_CLS struct PlaceAt {
-    Ast const *Site = nullptr;
+    asts::Site Site;
     Opt<Place> Of;
 
     PlaceAt();
-    PlaceAt(Ast const &site, Opt<Place> of);
+    PlaceAt(asts::Site site, Opt<Place> of);
     PlaceAt(PlaceAt const &);
     PlaceAt(PlaceAt &&) noexcept;
     auto operator=(PlaceAt const &) -> PlaceAt&;
@@ -66,7 +68,8 @@ namespace spp::analyse::utils::regions {
   /// The place an expression names, within the "scope". The root variable will
   /// be the outermost symbol for the ast, followed by a step per attribute or
   /// method called. Nothing for a placeless value (a temporary or a literal).
-  SPP_EXP_FUN auto PlaceOf(Ast const &ast, Scope const &scope) -> Opt<Place>;
+  SPP_EXP_FUN auto PlaceOf(
+    Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> Opt<Place>;
 
   /// Whether "sym" is a view. An "is" binding, naming a part of its owner, so a
   /// place rooted at it is that part of the owner.
@@ -83,7 +86,18 @@ namespace spp::analyse::utils::regions {
   /// the ast alongside the result of "PlaceOf" with the ast and
   /// scope.
   SPP_EXP_FUN auto PlaceAtOf(
-    Ast const &ast, Scope const &scope) -> PlaceAt;
+    Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> PlaceAt;
+
+  /// The opaque step a generator's yield is reached through ("res"): what
+  /// it yields may point anywhere in it.
+  SPP_EXP_FUN auto ResStep() -> PlaceStep;
+
+  /// What a borrow "through" (rooted at a holder of loans) reaches of a place
+  /// "held" that the holder borrows: "held" with the steps "through" takes
+  /// below its root. A read off a "GenOnce" frame ("v[i]", the frame's opaque
+  /// "res" step) reaches into what the frame borrows ("v"), not "v" whole.
+  SPP_EXP_FUN auto Reached(
+    PlaceAt const &held, Opt<Place> const &through) -> PlaceAt;
 
   /// Whether two places share memory: one is, or holds, the
   /// other. A value naming no place (a temporary) shares none.

@@ -1,7 +1,7 @@
 ---
 name: heaptrack-needs-mimalloc-removed
 description: "heaptrack sees almost nothing in spp builds: mimalloc's operator new bypasses malloc; build with -DSPP_NO_MIMALLOC and patchelf out libmimalloc.so.2"
-updated: 2026-10-16
+updated: 2026-12-31
 ---
 
 heaptrack (installed 2026-10-16) only hooks `malloc`/`free`. In a normal release build the mimalloc wrapper defines
@@ -19,3 +19,6 @@ compile, all inside libc.
 
 Run the test binary from a directory where `../../tests/test_outputs` resolves (the scratchpad `n112` dir worked), or
 every test fails in 0 ms. Related: `ask-to-install-missing-tools`, [[spp-test-suite-stage-scope]].
+
+Only for small runs: over a whole `./project` build, `heaptrack_print -F` writes over 20 GB of stacks. Read the totals
+`heaptrack` prints at its end instead, or the GUI.

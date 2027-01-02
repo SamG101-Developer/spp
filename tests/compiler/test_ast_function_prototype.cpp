@@ -250,3 +250,129 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   test_valid_parameter_variant_type_holding_a_borrow, R"(
   fun f(x: &Str or Bool) -> Void { }
 )");
+
+// A signature naming a value a call gives is worked out once functions can be
+// called, by the first thing to need it.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionPrototypeAst,
+  test_valid_signature_that_calls_another_overload_of_itself, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  fun g() -> U32 { ret f(Box[U32, 4_u32](a=1_u32)) }
+  cmp fun f(b: Box[U32, f()]) -> U32 { ret 9_u32 }
+  cmp fun f() -> U32 { ret 4_u32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionPrototypeAst,
+  test_invalid_signature_that_needs_itself,
+  SppCompTimeConstantError, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun f(b: Box[U32, g()]) -> U32 { ret 1_u32 }
+  cmp fun g() -> U32 { ret f(Box[U32, 4_u32](a=1_u32)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionPrototypeAst,
+  test_invalid_duplicate_by_a_called_value_used_before_it,
+  SppFunctionPrototypeConflictError, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun g() -> Void {
+    let x = f(Box[U32, 4_u32](a=1_u32))
+  }
+  fun f(b: Box[U32, own(3_u32)]) -> U32 { ret 9_u32 }
+  fun f(b: Box[U32, own(k=3_u32)]) -> U32 { ret 9_u32 }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionPrototypeAst,
+  test_valid_signature_naming_a_called_value_in_a_generic_block, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Q[T] { !public t: T }
+  fun g() -> Void {
+    let q = Q::mk(2_u32, Box[U32, 4_u32](a=1_u32))
+    let x = q.m(Box[U32, 4_u32](a=1_u32))
+  }
+  sup [T] Q[T] {
+    !public fun m(&self, b: Box[T, own(3_u32)]) -> U32 { ret 1_u32 }
+    !public fun mk(t: T, b: Box[U32, own(3_u32)]) -> Q[T] { ret Q[T](t=t) }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnQuery,
+  test_valid_method_type_naming_a_value, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun big() -> U32 { ret 4_u32 }
+  sup [T, cmp n: U32] Bx[T, n] {
+    !public fun z(&self, o: &Bx[T, big()]) -> U32 { ret 4_u32 }
+  }
+  fun g(b: &Bx[U32, 1_u32], o: &Bx[U32, 4_u32]) -> U32 { ret b.z(o) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnQuery,
+  test_valid_method_type_naming_a_value_that_calls_a_method_of_the_block, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun big() -> U32 {
+    let b = Bx[U32, 1_u32](a=4_u32)
+    ret b.k()
+  }
+  sup [T, cmp n: U32] Bx[T, n] {
+    !public cmp fun k(&self) -> U32 { ret 4_u32 }
+    !public fun z(&self, o: &Bx[T, big()]) -> U32 { ret 4_u32 }
+  }
+  fun g(b: &Bx[U32, 1_u32], o: &Bx[U32, 4_u32]) -> U32 { ret b.z(o) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnQuery,
+  test_valid_return_type_naming_a_value_that_calls_a_method_of_the_block, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun big() -> U32 {
+    let b = Bx[U32, 1_u32](a=4_u32)
+    ret b.k()
+  }
+  sup [T, cmp n: U32] Bx[T, n] {
+    !public fun z(&self) -> Opt[Bx[U32, big()]] { ret None }
+    !public cmp fun k(&self) -> U32 { ret 4_u32 }
+  }
+  fun g(b: &Bx[U32, 1_u32]) -> Opt[Bx[U32, 4_u32]] { ret b.z() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypesOnQuery,
+  test_invalid_unused_method_parameter_type,
+  SppIdentifierUnknownError, R"(
+  cls P { }
+  sup P { fun f(&self, a: Nope) -> Void { } }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypesOnQuery,
+  test_invalid_unused_function_return_type,
+  SppSecondClassBorrowViolationError, R"(
+  fun f() -> &U32 { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnQuery,
+  test_valid_signature_with_a_default_and_a_type_calling_another_overload, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun f() -> U32 { ret 4_u32 }
+  cmp fun f(b: Box[U32, f()], c: U32 = 4_u32) -> U32 { ret c }
+  fun g() -> U32 { ret f(Box[U32, 4_u32](a=1_u32)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnQuery,
+  test_valid_method_signature_that_calls_another_overload_of_itself, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Q { }
+  sup Q {
+    !public cmp fun f(b: Box[U32, Q::f()]) -> U32 { ret 9_u32 }
+    !public cmp fun f() -> U32 { ret 4_u32 }
+  }
+  fun g() -> U32 { ret Q::f(Box[U32, 4_u32](a=1_u32)) }
+)");

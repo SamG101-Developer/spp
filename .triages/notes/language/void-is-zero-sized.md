@@ -1,14 +1,14 @@
 ---
 name: void-is-zero-sized
 description: Void is a ZST lowering to "{}" (llvm "void" only as a return); by-value Void params stripped, borrows kept; Fun* Args drop Void; comp value Void(); IRBuilder refuses void values
-updated: 2026-12-13
+updated: 2027-01-02
 ---
 
 `Void` is a zero-sized type with one value (std `void.spp`: `!zero_type`). Since 2026-12-13 codegen treats it as one:
 
 - **Lowering.** `Void` is the literal empty struct `{}` (`codegen::VoidStructType`); its one value is the constant
   `{}` (`VoidStructValue`). A `Void` local has a slot, a field is laid out (size 0, every layout, so
-  `GetPhysicalFieldIndex` never meets a dropped field), `Arr[Void, n]` is `[n x {}]`, a phi or closure environment
+  `FieldIndex` never meets a dropped field), `Arr[Void, n]` is `[n x {}]`, a phi or closure environment
   holds `{}`. Only a function's return is llvm `void` (`DeclaredReturnType`, used by function, closure and closure-call
   types); a call to one yields `{}`, and `EmitFnReturn` emits `ret void` whatever value it is given (intrinsics return
   through it too). The C ABI skips `{}` fields when classifying a struct (`CFieldsOf` in `llvm_abi.cpp`), so
@@ -28,7 +28,9 @@ updated: 2026-12-13
   `Void`. A `Void` argument landing on a by-value parameter is bound (so `take(nothing())` infers `T = Void`) and the
   slot is dropped (`slot_is_void`), except a borrowed `self`'s slot, read off `slot.Param` because the receiver only
   takes the convention at elaboration. One left with no parameter is unbound but still evaluated (`ElaborateCall`,
-  `_ArgValues`). A candidate taking it beats one leaving it unbound (`MatchRank::Unbound`).
+  `_ArgValues`). Arguments are paired with the *declared* parameters (`BindSlots`), so a written `Void` one keeps its place; it only
+  takes a `Void` argument, and can be left out (`call(5)` for `call(v: Void, a: S32)`).
+  Overloads that differ by one only are the same function, so conflict (E23, `fn_signatures::ValueParams`). A candidate taking it beats one leaving it unbound (`MatchRank::Unbound`).
 - **Comp time.** A `Void` call's or block's value is `Void()` (an `ObjectInitializerAst`), printed `std::void::Void()`.
   `cmp x: Void = ...` is allowed. E75 (`SppInvalidVoidValueError`) no longer exists.
 

@@ -10,7 +10,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   cls B { }
   sup B ext A {
-    !public type X = std::string::Str
+    type X = std::string::Str
   }
 )");
 
@@ -127,7 +127,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   cls B { }
   sup B ext A {
-    !public cmp x: std::number::S32 = 456
+    cmp x: std::number::S32 = 456
   }
 )");
 
@@ -142,7 +142,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
   cls B { }
   sup B ext A {
-    !public cmp x: &std::string_view::StrView = "hello world"
+    cmp x: &std::string_view::StrView = "hello world"
   }
 )");
 
@@ -262,7 +262,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   sup A ext B { }
   sup A ext C { }
   sup A {
-    cmp x: std::number::U64 = 123_u64
+    !public cmp x: std::number::U64 = 123_u64
   }
 
   fun f() -> std::void::Void {

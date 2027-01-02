@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.errors.semantic_error;
+import spp.asts.site;
 import spp.utils.error_formatter;
 import spp.utils.errors;
 import spp.utils.types;
@@ -55,7 +56,6 @@ use(spp::analyse::errors, struct SppExpressionNotGeneratorError);
 use(spp::analyse::errors, struct SppYieldTypeContainsGenDoneError);
 use(spp::analyse::errors, struct SppExpressionNotTryError);
 use(spp::analyse::errors, struct SppExpressionAmbiguousGeneratorError);
-use(spp::analyse::errors, struct SppExpressionAmbiguousTryError);
 use(spp::analyse::errors, struct SppLoopTooManyControlFlowStatementsError);
 use(spp::analyse::errors, struct SppObjectInitializerMultipleAutofillArgumentsError);
 use(spp::analyse::errors, struct SppObjectInitializerInvalidArgumentError);
@@ -116,6 +116,8 @@ use(spp::analyse::errors, struct SppUnitTestInvalidSignatureError);
 use(spp::analyse::errors, struct SppUnitTestNotCallableError);
 use(spp::analyse::errors, struct SppFfiGenericParameterError);
 use(spp::analyse::errors, struct SppFfiAttributeTypeError);
+use(spp::analyse::errors, struct SppFfiSignatureTypeError);
+use(spp::analyse::errors, struct SppFfiTransparentError);
 use(spp::analyse::errors, struct SppEmptyBodyRequiredError);
 use(spp::analyse::errors, struct SppInvalidBinaryFoldExpressionError);
 use(spp::analyse::errors, struct SppAccessViolationError);
@@ -129,9 +131,11 @@ use(spp::analyse::errors, struct SppGeneratedCodeError);
 use(spp::analyse::errors, struct SppCharLiteralOutOfBoundsError);
 use(spp::analyse::errors, struct SppCharLiteralLengthError);
 use(spp::analyse::errors, struct SppDefaultValueNamesParameterError);
+use(spp::analyse::errors, struct SppDefaultValueTakesItselfError);
 use(spp::analyse::errors, struct SppPatternGuardMovesValueError);
 use(spp::analyse::errors, struct SppDiscardedValueError);
 use(spp::analyse::errors, struct SppLoopMissingElseError);
+use(spp::analyse::errors, struct SppLoopUnusedValueError);
 use(spp::analyse::errors, struct SppCfgUnknownKeyError);
 use(spp::analyse::errors, struct SppCfgInvalidValueError);
 use(spp::analyse::errors, struct SppFfiPackageNotOwnedError);
@@ -175,7 +179,7 @@ private:
 /// the semantic analysis in place for yet. Easy swap-out for
 /// once the analysis is ready.
 SPP_EXP_CLS enum class spp::analyse::errors::NotYetSupportedFeature {
-  NestedTypeBeforeSupScopes,
+  SupBlockOverNestedType,
   CoroutineClosure,
 };
 
@@ -190,10 +194,10 @@ SPP_EXP_CLS enum class spp::analyse::errors::ErrorInformationKind {
 
 /// The error information contains all associated information
 /// per-part of an error. It is creates for each piece of
-/// text appended to an error call. Can have a nullptr ast
-/// for the header or footer.
+/// text appended to an error call. Has no
+/// site for the header or footer.
 SPP_EXP_CLS struct spp::analyse::errors::ErrorInformation {
-  asts::Ast const *Ast;
+  asts::Site At;
   ErrorInformationKind Kind;
   Str Tag;
   Str Msg;
@@ -242,16 +246,16 @@ SPP_EXP_CLS struct spp::analyse::errors::SemanticError :
   /// will get "^^^" underlined based on start/end positions,
   /// and the tag appended after "<-". Transform to linked asts
   /// for better reporting.
-  SPP_ATTR_COLD auto AddErr(Ast const &ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddErr(asts::Site at, Str &&tag) -> void;
 
   /// A slightly modified error append. Usually, the asts have
   /// some transformation they can go through depending on what
   /// variant they are. In this case, no transformation at all.
-  SPP_ATTR_COLD auto AddErrExact(Ast const &ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddErrExact(asts::Site at, Str &&tag) -> void;
 
   /// Add context to an error, for example, pointing to another
   /// ast that provides more information about the error.
-  SPP_ATTR_COLD auto AddCtxForErr(Ast const &ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddCtxForErr(asts::Site at, Str &&tag) -> void;
 
   /// Add the footer, containing the final summary note, and a
   /// help line.
@@ -276,7 +280,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppInvalidPrimaryExpressionError final 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppTypeMismatchError final : SemanticError {
-  explicit SppTypeMismatchError(Ast const &lhs, Ast const &lhs_ty, Ast const &rhs,
+  explicit SppTypeMismatchError(asts::Site lhs, Ast const &lhs_ty, asts::Site rhs,
     Ast const &rhs_ty);
 };
 
@@ -286,21 +290,25 @@ SPP_EXP_CLS struct spp::analyse::errors::SppSecondClassBorrowViolationError fina
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCompTimeConstantError final : SemanticError {
   explicit SppCompTimeConstantError(Ast const &expr);
+
+  /// "expr" reads a declaration that is still being worked out, through what
+  /// was read at each of "queried_at", in order.
+  explicit SppCompTimeConstantError(Ast const &expr, Vec<Ast const*> const &queried_at);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidMutationError final : SemanticError {
-  explicit SppInvalidMutationError(Ast const &sym, Ast const &mutator,
-    Ast const &initialization_location, StrView extra);
+  explicit SppInvalidMutationError(Ast const &sym, asts::Site mutator,
+    asts::Site initialization_location, StrView extra);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppUninitializedMemoryUseError final : SemanticError {
-  explicit SppUninitializedMemoryUseError(Ast const &ast, Ast const &init_location,
-    Ast const &move_location);
+  explicit SppUninitializedMemoryUseError(Ast const &ast, asts::Site init_location,
+    asts::Site move_location);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppPartiallyInitializedMemoryUseError final : SemanticError {
-  explicit SppPartiallyInitializedMemoryUseError(Ast const &ast, Ast const &init_location,
-    Ast const &partial_move_location);
+  explicit SppPartiallyInitializedMemoryUseError(Ast const &ast, asts::Site init_location,
+    asts::Site partial_move_location);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMoveFromBorrowedMemoryError final : SemanticError {
@@ -309,23 +317,23 @@ SPP_EXP_CLS struct spp::analyse::errors::SppMoveFromBorrowedMemoryError final : 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInconsistentlyInitializedMemoryUseError final : SemanticError {
-  explicit SppInconsistentlyInitializedMemoryUseError(Ast const &ast, Ast const &branch_1,
-    Ast const &branch_2, StrView what);
+  explicit SppInconsistentlyInitializedMemoryUseError(Ast const &ast, asts::Site branch_1,
+    asts::Site branch_2, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInconsistentlyEscapingBorrows final : SemanticError {
-  explicit SppInconsistentlyEscapingBorrows(Ast const &ast, Ast const &branch_1,
-    Ast const &branch_2);
+  explicit SppInconsistentlyEscapingBorrows(Ast const &ast, asts::Site branch_1,
+    asts::Site branch_2);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMemberAccessNonIndexableError final : SemanticError {
   explicit SppMemberAccessNonIndexableError(Ast const &lhs, Ast const &lhs_type,
-    Ast const &access_op);
+    asts::Site access_op);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMemberAccessOutOfBoundsError final : SemanticError {
   explicit SppMemberAccessOutOfBoundsError(Ast const &lhs, Ast const &lhs_type, std::size_t n,
-    Ast const &access_op);
+    asts::Site access_op);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCaseBranchElseNotLastError final : SemanticError {
@@ -386,11 +394,11 @@ SPP_EXP_CLS struct spp::analyse::errors::SppOrderInvalidError final : SemanticEr
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppExpansionOfNonTupleError final : SemanticError {
-  explicit SppExpansionOfNonTupleError(Ast const &unpack, Ast const &ast, Ast const &type);
+  explicit SppExpansionOfNonTupleError(asts::Site unpack, Ast const &ast, Ast const &type);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMemoryOverlapUsageError final : SemanticError {
-  explicit SppMemoryOverlapUsageError(Ast const &ast, Ast const &overlap_ast);
+  explicit SppMemoryOverlapUsageError(asts::Site ast, asts::Site overlap_ast);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMultipleSelfParametersError final : SemanticError {
@@ -407,11 +415,11 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFunctionPrototypeConflictError final
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionSubroutineContainsGenExpressionError final : SemanticError {
-  explicit SppFunctionSubroutineContainsGenExpressionError(Ast const &fun_tag, Ast const &gen_expr);
+  explicit SppFunctionSubroutineContainsGenExpressionError(asts::Site fun_tag, asts::Site gen_expr);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppYieldedTypeMismatchError final : SemanticError {
-  explicit SppYieldedTypeMismatchError(Ast const &lhs, Ast const &lhs_ty, Ast const &rhs,
+  explicit SppYieldedTypeMismatchError(Ast const &lhs, Ast const &lhs_ty, asts::Site rhs,
     Ast const &rhs_ty);
 };
 
@@ -466,7 +474,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppVariableObjectDestructureWithBoundRe
 
 SPP_EXP_CLS struct spp::analyse::errors::SppPartialMoveOfDestructibleValueError final : SemanticError {
   explicit SppPartialMoveOfDestructibleValueError(
-    Ast const &exit_point, Ast const &move, Ast const &destructor, StrView type_name);
+    asts::Site exit_point, asts::Site move, Ast const &destructor, StrView type_name);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppExpressionNotBooleanError final : SemanticError {
@@ -489,12 +497,8 @@ SPP_EXP_CLS struct spp::analyse::errors::SppExpressionAmbiguousGeneratorError fi
   explicit SppExpressionAmbiguousGeneratorError(Ast const &expr, Ast const &expr_type, StrView what);
 };
 
-SPP_EXP_CLS struct spp::analyse::errors::SppExpressionAmbiguousTryError final : SemanticError {
-  explicit SppExpressionAmbiguousTryError(Ast const &expr, Ast const &expr_type, StrView what);
-};
-
 SPP_EXP_CLS struct spp::analyse::errors::SppLoopTooManyControlFlowStatementsError final : SemanticError {
-  explicit SppLoopTooManyControlFlowStatementsError(Ast const &tok_loop, Ast const &stmt,
+  explicit SppLoopTooManyControlFlowStatementsError(asts::Site tok_loop, Ast const &stmt,
     std::size_t num_controls, std::size_t loop_depth);
 };
 
@@ -576,15 +580,15 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFunctionCallNoValidSignaturesError f
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionCallOverloadAmbiguousError final : SemanticError {
-  explicit SppFunctionCallOverloadAmbiguousError(Ast const &call, StrView sigs, StrView attempted);
+  explicit SppFunctionCallOverloadAmbiguousError(asts::Site use, StrView what, StrView sigs, StrView attempted);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMemberAccessStaticOperatorExpectedError final : SemanticError {
-  explicit SppMemberAccessStaticOperatorExpectedError(Ast const &lhs, Ast const &access, StrView what);
+  explicit SppMemberAccessStaticOperatorExpectedError(Ast const &lhs, asts::Site access, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMemberAccessRuntimeOperatorExpectedError final : SemanticError {
-  explicit SppMemberAccessRuntimeOperatorExpectedError(Ast const &lhs, Ast const &access, StrView what);
+  explicit SppMemberAccessRuntimeOperatorExpectedError(Ast const &lhs, asts::Site access, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppGenericTypeInvalidUsageError final : SemanticError {
@@ -597,11 +601,11 @@ SPP_EXP_CLS struct spp::analyse::errors::SppAmbiguousMemberAccessError final : S
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCoroutineContainsReturnStatementError final : SemanticError {
-  explicit SppCoroutineContainsReturnStatementError(Ast const &fun_tag, Ast const &ret_stmt);
+  explicit SppCoroutineContainsReturnStatementError(asts::Site fun_tag, asts::Site ret_stmt);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionSubroutineMissingReturnStatementError final : SemanticError {
-  explicit SppFunctionSubroutineMissingReturnStatementError(Ast const &final_member,
+  explicit SppFunctionSubroutineMissingReturnStatementError(asts::Site final_member,
     Ast const &return_type_definition, Ast const &return_type);
 };
 
@@ -665,19 +669,19 @@ SPP_EXP_CLS struct spp::analyse::errors::SppSuperimpositionExtensionCmpStatement
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppAsyncTargetNotFunctionCallError final : SemanticError {
-  explicit SppAsyncTargetNotFunctionCallError(Ast const &async_op, Ast const &rhs);
+  explicit SppAsyncTargetNotFunctionCallError(asts::Site async_op, Ast const &rhs);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppAwaitTargetNotFutureError final : SemanticError {
-  explicit SppAwaitTargetNotFutureError(Ast const &await_op, Ast const &lhs, Ast const &type);
+  explicit SppAwaitTargetNotFutureError(asts::Site await_op, Ast const &lhs, Ast const &type);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidDefaultValueError final : SemanticError {
-  explicit SppInvalidDefaultValueError(Ast const &default_val, StrView owner, StrView use_site);
+  explicit SppInvalidDefaultValueError(Ast const &leaves);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppDereferenceNonBorrowedTypeError final : SemanticError {
-  explicit SppDereferenceNonBorrowedTypeError(Ast const &tok_deref, Ast const &expr,
+  explicit SppDereferenceNonBorrowedTypeError(asts::Site tok_deref, Ast const &expr,
     Ast const &type);
 };
 
@@ -723,7 +727,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppMissingMainFunctionError final : Sem
 
 SPP_EXP_CLS struct spp::analyse::errors::SppBorrowLifetimeIncreaseError final : SemanticError {
   explicit SppBorrowLifetimeIncreaseError(Ast const &extension_ast, Ast const &lhs_init_definition,
-    Ast const &rhs_borrow_definition);
+    asts::Site rhs_borrow_definition);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidCompTimeOperationError final : SemanticError {
@@ -779,6 +783,16 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFfiAttributeTypeError final : Semant
     Ast const &annotation, Ast const &attribute_type, StrView what);
 };
 
+SPP_EXP_CLS struct spp::analyse::errors::SppFfiSignatureTypeError final : SemanticError {
+  explicit SppFfiSignatureTypeError(
+    Ast const &function, Ast const &type, StrView what);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppFfiTransparentError final : SemanticError {
+  explicit SppFfiTransparentError(
+    Ast const &annotation, Ast const &marked, StrView what);
+};
+
 SPP_EXP_CLS struct spp::analyse::errors::SppEmptyBodyRequiredError final : SemanticError {
   explicit SppEmptyBodyRequiredError(
     Ast const &annotation, Ast const &member, StrView what, StrView reason);
@@ -813,16 +827,16 @@ SPP_EXP_CLS struct spp::analyse::errors::SppAnnotationOnUseStatementError final 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionOverloadVisibilityMismatchError final : SemanticError {
-  explicit SppFunctionOverloadVisibilityMismatchError(Ast const &first_annotation,
-    Ast const &conflicting_overload, Ast const &conflicting_annotation);
+  explicit SppFunctionOverloadVisibilityMismatchError(
+    Ast const &first, StrView first_visibility, Ast const &second, StrView second_visibility);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMovingEscapingBorrowedMemoryError final : SemanticError {
-  explicit SppMovingEscapingBorrowedMemoryError(Ast const &container, Ast const &where_moved);
+  explicit SppMovingEscapingBorrowedMemoryError(asts::Site container, asts::Site where_moved);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMovingCompTimeConstantMemoryError final : SemanticError {
-  explicit SppMovingCompTimeConstantMemoryError(Ast const &ast, Ast const &move_location);
+  explicit SppMovingCompTimeConstantMemoryError(Ast const &ast, asts::Site move_location);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppHigherOrderGenericsNotSupportedError final : SemanticError {
@@ -841,6 +855,12 @@ SPP_EXP_CLS struct spp::analyse::errors::SppCharLiteralLengthError final : Seman
   explicit SppCharLiteralLengthError(Ast const &literal);
 };
 
+/// "written" is a default that takes itself, through each of the defaults
+/// "through", in order.
+SPP_EXP_CLS struct spp::analyse::errors::SppDefaultValueTakesItselfError final : SemanticError {
+  explicit SppDefaultValueTakesItselfError(Ast const &written, Vec<Ast const*> const &through);
+};
+
 SPP_EXP_CLS struct spp::analyse::errors::SppDefaultValueNamesParameterError final : SemanticError {
   explicit SppDefaultValueNamesParameterError(Ast const &identifier);
 };
@@ -854,11 +874,15 @@ SPP_EXP_CLS struct spp::analyse::errors::SppDiscardedValueError final : Semantic
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFeatureNotYetSupportedError final : SemanticError {
-  explicit SppFeatureNotYetSupportedError(NotYetSupportedFeature feature, Ast const &context, Ast const &site);
+  explicit SppFeatureNotYetSupportedError(NotYetSupportedFeature feature, Ast const &context, asts::Site site);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppLoopMissingElseError final : SemanticError {
-  explicit SppLoopMissingElseError(Ast const &loop, Ast const &exit_value);
+  explicit SppLoopMissingElseError(Ast const &loop, asts::Site exit_value);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppLoopUnusedValueError final : SemanticError {
+  explicit SppLoopUnusedValueError(Ast const &loop, asts::Site exit_value);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCfgUnknownKeyError final : SemanticError {
@@ -870,7 +894,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppCfgInvalidValueError final : Semanti
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppGenOnceFinishesWithoutYieldingError final : SemanticError {
-  explicit SppGenOnceFinishesWithoutYieldingError(Ast const &ret_stmt);
+  explicit SppGenOnceFinishesWithoutYieldingError(asts::Site ret_stmt);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppDependencyNotDeclaredError final : SemanticError {

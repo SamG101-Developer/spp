@@ -19,20 +19,12 @@ use_alias(spp::asts, TypeIdentifierAst);
 namespace spp::analyse::scopes {
   /// For an IdentifierAst, get the interned id, optimal for
   /// comparisons.
-  /// "Self" interned: the key "FindSelf" keeps track of.
-  static auto SelfNameId() -> spp::utils::InternedId;
-
   SPP_ATTR_ALWAYS_INLINE static auto SymbolKey(
     IdentifierAst const &sym_name) noexcept -> spp::utils::InternedId;
 
   /// For a TypeIdentifierAst, its interned name (filed and looked up without generic arguments).
   SPP_ATTR_ALWAYS_INLINE static auto SymbolKey(
     TypeIdentifierAst const &sym_name) noexcept -> spp::utils::InternedId;
-}
-
-auto spp::analyse::scopes::SelfNameId() -> spp::utils::InternedId {
-  static const auto id = spp::utils::Intern("Self");
-  return id;
 }
 
 SPP_ATTR_ALWAYS_INLINE auto spp::analyse::scopes::SymbolKey(
@@ -83,7 +75,7 @@ auto spp::analyse::scopes::IndividualSymbolTable<I, S>::ReindexParams() -> void 
   _ByParam.clear();
   for (auto const &[_, sym] : _Table) { IndexParam(sym.get()); }
   if constexpr (std::is_same_v<S, TypeSymbol>) {
-    const auto it = _Table.find(SelfNameId());
+    const auto it = _Table.find(TypeIdentifierAst::SelfNameId());
     _Self = it != _Table.end() ? it->second.get() : nullptr;
   }
 }
@@ -139,7 +131,7 @@ auto spp::analyse::scopes::IndividualSymbolTable<I, S>::Add(
   }
   IndexParam(sym.get());
   if constexpr (std::is_same_v<S, TypeSymbol>) {
-    if (key == SelfNameId()) { _Self = sym.get(); }
+    if (key == TypeIdentifierAst::SelfNameId()) { _Self = sym.get(); }
   }
 }
 

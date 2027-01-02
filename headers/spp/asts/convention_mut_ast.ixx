@@ -5,11 +5,11 @@ export module spp.asts.convention_mut_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.convention_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(ConventionMutAst);
-use(spp::asts, struct TokenAst);
 
 /// A convention for mutable borrows. If the borrow is for an
 /// argument, its symbol must be mutably defined.
@@ -18,15 +18,15 @@ SPP_EXP_CLS struct spp::asts::ConventionMutAst final : ConventionAst {
 
   /// The "&" borrow marker, showing a borrow of some convention
   /// is being made.
-  Unique<TokenAst> TokBorrow;
+  lex::Token TokBorrow;
 
   /// The "mut" keyword, showing the borrow is mutable, so the
   /// value can be modified.
-  Unique<TokenAst> TokMut;
+  lex::Token TokMut;
 
   ConventionMutAst(
-    decltype(TokBorrow) &&tok_borrow,
-    decltype(TokMut) &&tok_mut);
+    lex::Token tok_borrow,
+    lex::Token tok_mut);
 
   ~ConventionMutAst() override;
 };

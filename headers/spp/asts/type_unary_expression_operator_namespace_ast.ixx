@@ -9,7 +9,6 @@ import std;
 
 use_common(TypeUnaryExpressionOperatorNamespaceAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeIdentifierAst);
 
 SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionOperatorNamespaceAst final : TypeUnaryExpressionOperatorAst {
@@ -19,12 +18,8 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionOperatorNamespaceAst final : Ty
   /// The namespace in which the type is defined.
   Shared<IdentifierAst> Ns;
 
-  /// The "::" namespace operator token.
-  Unique<TokenAst> TokSep;
-
   explicit TypeUnaryExpressionOperatorNamespaceAst(
-    decltype(Ns) ns,
-    decltype(TokSep) &&tok_sep);
+    decltype(Ns) ns);
 
   ~TypeUnaryExpressionOperatorNamespaceAst() override;
 

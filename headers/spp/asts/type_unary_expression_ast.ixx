@@ -41,14 +41,11 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionAst final : TypeAst {
 
   ~TypeUnaryExpressionAst() override;
 
-  auto operator<=>(TypeUnaryExpressionAst const &other) const -> Ordering;
-  auto operator==(TypeUnaryExpressionAst const &other) const -> bool;
-
   SPP_ATTR_NODISCARD auto EqualsTypeUnaryExpression(TypeUnaryExpressionAst const &other) const -> Ordering override;
 
   SPP_ATTR_NODISCARD auto Equals(ExpressionAst const &other) const -> Ordering override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto IsNeverType() const noexcept -> bool override;
 

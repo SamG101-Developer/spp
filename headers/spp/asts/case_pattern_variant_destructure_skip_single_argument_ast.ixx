@@ -4,12 +4,12 @@ module;
 export module spp.asts.case_pattern_variant_destructure_skip_single_argument_ast;
 import spp.asts.ast_kind;
 import spp.asts.case_pattern_variant_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(CasePatternVariantDestructureSkipSingleArgumentAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureSkipSingleArgumentAst final : CasePatternVariantAst {
   SPP_AST_KEY_FUNCTIONS(CasePatternVariantDestructureSkipSingleArgumentAst);
@@ -18,10 +18,10 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureSkipSingleArgumentAst
   /// as seen in array and tuple destructuring. Invalid in
   /// object destructuring, which is purely keyword based, not
   /// positional.
-  Unique<TokenAst> TokUnderscore;
+  lex::Token TokUnderscore;
 
   explicit CasePatternVariantDestructureSkipSingleArgumentAst(
-    decltype(TokUnderscore) &&tok_underscore);
+    lex::Token tok_underscore);
 
   ~CasePatternVariantDestructureSkipSingleArgumentAst() override;
 

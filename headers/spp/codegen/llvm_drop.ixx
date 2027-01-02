@@ -2,7 +2,9 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.codegen.llvm_drop;
+import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
+import spp.asts.ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.interner;
 import spp.utils.types;
@@ -11,10 +13,10 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
-use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct VariableSymbol);
-use(spp::asts, struct Ast);
+use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::asts, Ast);
 use(spp::asts::meta, struct CompilerMetaData);
+use(spp::codegen, class HeldParts);
 use(spp::codegen, struct PendingTemporaries);
 use(spp::codegen, struct PendingTemporary);
 
@@ -23,7 +25,7 @@ use(spp::codegen, struct PendingTemporary);
 /// exit leaves it first. Less the parts already moved out of it.
 SPP_EXP_CLS struct spp::codegen::PendingTemporary {
   llvm::Value *Ptr = nullptr;
-  Shared<TypeRef> Type;
+  TypeRef Type;
   Vec<Vec<spp::utils::InternedId>> Moved;
 };
 
@@ -31,6 +33,25 @@ SPP_EXP_CLS struct spp::codegen::PendingTemporary {
 /// ("PushTemporary").
 SPP_EXP_CLS struct spp::codegen::PendingTemporaries {
   Vec<PendingTemporary> Held;
+};
+
+/// The parts moved into a value being built, held while the parts after
+/// them are generated, for an exit there to drop ("BodyFacts::HeldParts").
+/// Released once the value takes them, dropping nothing.
+SPP_EXP_CLS class spp::codegen::HeldParts {
+  LlvmCtx &_Ctx;
+  Vec<llvm::Value*> _Slots;
+
+public:
+  explicit HeldParts(LlvmCtx &ctx);
+  ~HeldParts();
+  HeldParts(HeldParts const &) = delete;
+  auto operator=(HeldParts const &) -> HeldParts& = delete;
+
+  /// Hold "value", generated for "part", if a later part may leave without it.
+  auto Hold(asts::Ast const &part, llvm::Value *value, CompilerMetaData const &meta) -> llvm::Value*;
+
+  auto Release() -> void;
 };
 
 namespace spp::codegen {
@@ -59,7 +80,7 @@ namespace spp::codegen {
   /// loop's own scope. Nothing is emitted on a path that has already left.
   SPP_EXP_FUN auto EmitScopeExit(
     Scope const &into, ScopeManager &sm, CompilerMetaData &meta,
-    LlvmCtx &ctx, analyse::utils::drop_utils::OwnedScopes const &owned = {}) -> void;
+    LlvmCtx &ctx, analyse::utils::drop_utils::OwnedScopes const &owned) -> void;
 
   /// Drop each value "scope" still owns ("owned", newest first, as analysis
   /// lists them), into the current block, unless the path has already left. A

@@ -2,10 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.gen_expression_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -13,7 +13,6 @@ import std;
 use_common(GenExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ConventionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// Represents a value being yielded out of a coroutine. A
@@ -24,7 +23,7 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
 
   /// The "gen" token, marking the point where the coroutine
   /// suspends its execution and yields a value.
-  Unique<TokenAst> TokGen;
+  lex::Token TokGen;
 
   /// An optional convention applied to the yielded value,
   /// such as making it an iterator.
@@ -34,24 +33,20 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
   /// value returned when the coroutine is resumed.
   Unique<ExpressionAst> Expr;
 
-  struct {
-    std::size_t OriginalPosEnd;
-  } Source;
-
   GenExpressionAst(
-    decltype(TokGen) &&tok_gen,
+    lex::Token tok_gen,
     decltype(Conv) &&conv,
     decltype(Expr) &&expr);
 
   ~GenExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   auto InferTypeRef(
@@ -67,30 +62,9 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
     Shared<TypeAst> gen_type, Shared<TypeAst> expr_type, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
 
-  /// A "gen" diverges where it reads as the return: in a "GenOnce",
-  /// which is generated as a subroutine ("LowersToCoroutine", the
-  /// enclosing kind "kSubroutine"). In a coroutine it suspends, and
-  /// control comes back to it.
+  /// A "gen" diverges where it leaves the body: in a "GenOnce" as it
+  /// is generated (the enclosing kind "kOnce"). Anywhere else it
+  /// suspends, and control comes back to it.
   SPP_ATTR_NODISCARD auto Diverges(
     ScopeManager &sm, CompilerMetaData &meta) -> bool override;
-
-  /// For a "gen" the compiler builds at codegen rather than analyses (a builtin
-  /// coroutine's body), which so has no "OwnedAtSuspend" of its own: what
-  /// destroying the frame at this suspension drops, as that records it.
-  auto SetOwnedAtSuspend(
-    analyse::utils::drop_utils::OwnedScopes owned) -> void;
-
-private:
-  Shared<TypeAst> _GenType;
-  bool _IsOnce;
-
-  /// The enclosing generator's "Yield", resolved at stage 7: what a
-  /// yielded value is coerced into at codegen.
-  Shared<TypeRef> _YieldRef;
-
-  /// What the coroutine still owns here, for destroying its frame
-  /// at this suspension to drop: per scope, from this one out to
-  /// the coroutine's own, newest first ("OwnedAtSuspend"). Names,
-  /// read where this is generated, so an instance finds its own.
-  analyse::utils::drop_utils::OwnedScopes _OwnedAtSuspend;
 };

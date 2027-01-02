@@ -37,6 +37,44 @@ TEST(TestTargetSupport, test_no_safe_stack_canary_on_msvc) {
   }
 }
 
+TEST(TestTargetSupport, test_gpu_and_16_bit_targets_are_unsupported) {
+  for (const auto triple : {
+    "nvptx64-nvidia-cuda", "amdgcn-amd-amdhsa", "spirv64-unknown-unknown", "dxil-pc-shadermodel6.3-library",
+    "avr-unknown-unknown", "msp430-none-elf"}) {
+    EXPECT_TRUE(spp::codegen::UnsupportedTargetReason(llvm::Triple(triple)).has_value()) << triple;
+  }
+}
+
+TEST(TestTargetSupport, test_other_targets_can_be_tried) {
+  for (const auto triple : {
+    "x86_64-unknown-linux-gnu", "i686-unknown-linux-gnu", "aarch64-apple-macos", "x86_64-pc-windows-msvc",
+    "m68k-unknown-linux-gnu", "wasm32-unknown-wasip1", "hexagon-unknown-linux-musl", "riscv32-unknown-linux-gnu"}) {
+    EXPECT_FALSE(spp::codegen::UnsupportedTargetReason(llvm::Triple(triple)).has_value()) << triple;
+  }
+}
+
+TEST(TestTargetSupport, test_selecting_an_unsupported_target_fails) {
+  // Whichever backends are linked in, and leaving the target as it was.
+  EXPECT_FALSE(spp::codegen::SelectTarget("avr"));
+  EXPECT_FALSE(spp::codegen::SelectTarget("nvptx64-nvidia-cuda"));
+  EXPECT_TRUE(spp::codegen::TargetIsHost());
+}
+
+TEST(TestTargetSupport, test_a_tested_target_by_any_vendor_or_version) {
+  for (const auto triple : {
+    "x86_64-unknown-linux-gnu", "x86_64-pc-linux-gnu", "arm64-apple-darwin25.1.0", "aarch64-apple-macosx15.0",
+    "aarch64-pc-windows-msvc", "hexagon-unknown-linux-musl"}) {
+    EXPECT_TRUE(spp::codegen::IsTargetTested(llvm::Triple(triple))) << triple;
+  }
+}
+
+TEST(TestTargetSupport, test_untested_targets) {
+  for (const auto triple : {
+    "riscv32-unknown-linux-gnu", "sparc-unknown-linux-gnu", "bpfel-unknown-none", "riscv64-unknown-linux-musl"}) {
+    EXPECT_FALSE(spp::codegen::IsTargetTested(llvm::Triple(triple))) << triple;
+  }
+}
+
 TEST(TestTargetSupport, test_no_object_after_an_llvm_error) {
   const auto path = std::filesystem::temp_directory_path()
     / ("spp_target_support_" + std::to_string(std::random_device()()) + ".o");

@@ -15,10 +15,10 @@ The overrides:
 - `let`: asks its value's `Diverges`.
 - A block: its last member, read in the block's own scope.
 - `case`: nothing falls through (the plan's `Coverage.FallsThrough`) and every reachable branch diverges. Before
-  stage 7 has made the plan, it falls back to "an `else` is last, and every branch diverges".
+  analysis has made the plan, it falls back to "an `else` is last, and every branch diverges".
 
 **Every caller routes through it:**
-- E28 unreachable code, per statement in `InnerScopeExpressionAst::Stage7`
+- E28 unreachable code, per statement in `InnerScopeExpressionAst::Analyse`
 - the `case`'s `!` type
 - case branch types and memory merging (`case_utils`)
 - the branch codegen's `body_is_never`

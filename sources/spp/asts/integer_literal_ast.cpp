@@ -8,7 +8,6 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.asts.token_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -28,14 +27,14 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::IntegerLiteralAst::IntegerLiteralAst(
-  decltype(TokSign) &&tok_sign,
-  decltype(Val) &&val,
+  const lex::Token tok_sign,
+  LiteralText val,
   Str &&type,
-  decltype(TokSuffix) &&tok_suffix) :
-  TokSign(std::move(tok_sign)),
+  const Opt<std::size_t> end) :
+  TokSign(tok_sign),
   Val(std::move(val)),
   Type(std::move(type)),
-  TokSuffix(std::move(tok_suffix)) {
+  End(end.value_or(Val.PosEnd())) {
 }
 
 spp::asts::IntegerLiteralAst::~IntegerLiteralAst() = default;
@@ -58,32 +57,32 @@ auto spp::asts::IntegerLiteralAst::Equals(
 
 auto spp::asts::IntegerLiteralAst::PosStart() const -> std::size_t {
   // Use sign token or the value.
-  return TokSign ? TokSign->PosStart() : Val->PosStart();
+  return TokSign ? TokSign.PosStart() : Val.PosStart();
 }
 
 auto spp::asts::IntegerLiteralAst::PosEnd() const -> std::size_t {
-  // Use the suffix as written, else the value.
-  return TokSuffix != nullptr ? TokSuffix->PosEnd() : Val->PosEnd();
+  // Use the end as parsed.
+  return End;
 }
 
 auto spp::asts::IntegerLiteralAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<IntegerLiteralAst>(
-    AstClone(TokSign),
-    AstClone(Val),
+    TokSign,
+    LiteralText(Val),
     Str(Type),
-    AstClone(TokSuffix));
+    End);
 }
 
 auto spp::asts::IntegerLiteralAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokSign);
-  SPP_STRING_APPEND(Val);
+  SPP_STRING_APPEND_RAW(TokSign.Text());
+  SPP_STRING_APPEND_RAW(Val.Text);
   if (not Type.empty()) { raw_string.append("_").append(Type); }
   SPP_STRING_END;
 }
 
-auto spp::asts::IntegerLiteralAst::Stage7_AnalyseSemantics(
+auto spp::asts::IntegerLiteralAst::Analyse(
   ScopeManager &, CompilerMetaData &) -> void {
   // Check the written value is one the type can hold.
   Type = TypeOrDefault();
@@ -95,7 +94,7 @@ auto spp::asts::IntegerLiteralAst::TypeOrDefault() const -> Str {
 }
 
 auto spp::asts::IntegerLiteralAst::IsNegative() const -> bool {
-  return TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB;
+  return TokSign.Kind() == lex::SppTokenType::TK_SUB;
 }
 
 auto spp::asts::IntegerLiteralAst::ApVal() const -> llvm::APInt const& {
@@ -143,14 +142,11 @@ auto spp::asts::IntegerLiteralAst::FromApVal(
   // reads back to the same thing ("_Read"). The sign travels as its own token.
   const auto text = value.has_value() ? spp::utils::numbers::ApIntToStr(*value, type) : value.error();
   const auto is_negative = text.starts_with('-');
-  auto sign_tok = is_negative
-    ? MakeUnique<TokenAst>(0uz, lex::SppTokenType::TK_SUB, spp::lex::TokToString(lex::SppTokenType::TK_SUB))
-    : nullptr;
-  auto val_tok = MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, text.substr(is_negative ? 1 : 0));
-  return MakeUnique<IntegerLiteralAst>(std::move(sign_tok), std::move(val_tok), Str(type), nullptr);
+  const auto tok_sign = is_negative ? lex::Token(lex::SppTokenType::TK_SUB) : nullptr;
+  return MakeUnique<IntegerLiteralAst>(tok_sign, LiteralText(0uz, text.substr(is_negative ? 1 : 0)), Str(type));
 }
 
-auto spp::asts::IntegerLiteralAst::Stage11_CodeGen(
+auto spp::asts::IntegerLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
   const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
@@ -193,7 +189,7 @@ auto spp::asts::IntegerLiteralAst::_PrecompiledType(
 auto spp::asts::IntegerLiteralAst::_SignedText() const -> Str {
   // The digits (a base prefix kept: "StrToApInt" reads "0x", "0o" and "0b"), and the sign, a separate token.
   using spp::utils::strings::NormaliseIntegerString;
-  return (IsNegative() ? "-" : "") + NormaliseIntegerString(Val->TokenData);
+  return (IsNegative() ? "-" : "") + NormaliseIntegerString(Val.Text);
 }
 
 auto spp::asts::IntegerLiteralAst::InferType(

@@ -114,6 +114,51 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   use std::vector::cold
 )");
 
+// A path finds the import itself, not what it names, so it is refused whichever
+// module is reached first: these once built, and the call crashed when run.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_of_a_constant_another_module_imported,
+  SppImportNotExportedError, R"(
+  use std::os::env::path_max
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_of_a_function_another_module_imported,
+  SppImportNotExportedError, R"(
+  use std::num::sized_integer::abort
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_path_to_a_constant_another_module_imported,
+  SppImportNotExportedError, R"(
+  fun f() -> USize { ret std::os::env::path_max }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_call_by_path_of_a_function_another_module_imported,
+  SppImportNotExportedError, R"(
+  fun f() -> Void { std::hashing::ops::cold_path() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_path_to_a_function_another_module_imported_as_a_value,
+  SppImportNotExportedError, R"(
+  fun f() -> Void { let g = std::hashing::ops::cold_path }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_annotation_by_path_another_module_imported,
+  SppImportNotExportedError, R"(
+  !std::vector::cold
+  fun f() -> Void { }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestUseStatementAst,
   test_invalid_signature_naming_a_generic_class_another_module_imported,
@@ -125,4 +170,36 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestUseStatementAst,
   test_valid_use_statement_of_a_generic_class_from_its_defining_module, R"(
   use std::mem::raw_buf::RawBuf
+)");
+
+// An import is followed when it is first read, which can be above its "use".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_unknown_function_called_above_its_import,
+  SppIdentifierUnknownError, R"(
+  fun f() -> Void { unknown_function() }
+  use std::abort::unknown_function
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_unknown_constant_read_above_its_import,
+  SppIdentifierUnknownError, R"(
+  cmp n: USize = unknown_constant
+  use std::fs::path::unknown_constant
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_unknown_constant_in_a_signature,
+  SppIdentifierUnknownError, R"(
+  use std::fs::path::unknown_constant
+  fun f(x: Arr[U8, unknown_constant]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUseStatementAst,
+  test_valid_constant_read_above_its_import, R"(
+  cmp n: USize = default_precision
+  use std::bignum::bigdec::default_precision
 )");

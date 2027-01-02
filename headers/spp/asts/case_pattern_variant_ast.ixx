@@ -19,10 +19,8 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantAst : Ast {
 
   ~CasePatternVariantAst() override;
 
-  /// Handle pattern matching for case expressions. This is
-  /// reimplemented in all the other patterns, but due to a GCC
-  /// modules bug, it must be defined here too.
-  auto EvaluateCompTime(
+  /// Evaluate what the pattern is lowered to, if it is.
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Case patterns can introduce variables via bindings. This

@@ -2,9 +2,12 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.overload_resolution;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.packs;
+import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
+import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
@@ -113,6 +116,32 @@ namespace spp::analyse::utils::overload_resolution {
     bool HasReceiver = false;
   };
 
+  /// An overload that fits, as it is compared with the others that do
+  /// ("BestRanked"): how each argument matched, and the parameter
+  /// each went to (null for one that is not compared, "self").
+  SPP_EXP_CLS struct RankedOverload {
+    FunctionPrototypeAst const *Proto;
+    Vec<MatchRank> Ranks;
+    Vec<FunctionParameterAst const*> Params;
+  };
+
+  /// The overloads no other beats, as indices. One beats another
+  /// when none of the arguments matched it worse ("MatchRank") and
+  /// one matched it better, or, matching every argument alike, when
+  /// it takes their count more tightly ("ArityLooseness"), or, alike
+  /// in that too, when it is the narrower: within the other, its
+  /// block and constraints accepting only calls the other's do
+  /// ("fn_signatures::IsWithin"). Several left is an ambiguity
+  /// ("RaiseAmbiguous"). For a call and for a function value alike.
+  SPP_EXP_FUN auto BestRanked(
+    Vec<RankedOverload> const &overloads) -> Vec<std::size_t>;
+
+  /// E52 at "use", a "what" ("function call") that "attempted" leaves
+  /// several overloads for.
+  SPP_EXP_FUN auto RaiseAmbiguous(
+    asts::Site use, StrView what, Vec<FunctionPrototypeAst const*> const &protos,
+    StrView attempted) -> void;
+
   SPP_EXP_CLS struct FailedOverload {
     FunctionPrototypeAst *Proto;
     /// Why it was rejected, rendered only if it is shown (every
@@ -141,12 +170,13 @@ namespace spp::analyse::utils::overload_resolution {
 
     /// For a method called on a value ("obj.method()"), its member
     /// access (".method") and the value it is called on ("obj", the
-    /// receiver); nullptr for every other call.
+    /// receiver); nullptr for every other call. A functor ("f(x)",
+    /// which is "f.call_ref(x)") is a receiver with no access written.
     PostfixExpressionOperatorRuntimeMemberAccessAst const *MemberAccess = nullptr;
     ExpressionAst *Receiver = nullptr;
 
     /// Whether it is a method called on a value ("obj.method()").
-    SPP_ATTR_NODISCARD auto IsMethod() const -> bool { return MemberAccess != nullptr; }
+    SPP_ATTR_NODISCARD auto IsMethod() const -> bool { return Receiver != nullptr; }
   };
 
   /// The overloads a call could resolve to: the named function's,
@@ -174,13 +204,14 @@ namespace spp::analyse::utils::overload_resolution {
   /// takes: one keyword argument per parameter, in parameter
   /// order, with the defaults, packs, "self" convention and
   /// forwarding calls its check decided. The analysed values are
-  /// moved, not copied.
+  /// moved, not copied. Gives the order they are evaluated in, as
+  /// positions in "args" ("ResolvedCall::RunOrder").
   SPP_EXP_FUN auto ElaborateCall(
     FunctionCallArgumentGroupAst &args,
     PassedOverload &overload,
     ScopeManager &sm,
     CompilerMetaData &meta)
-    -> void;
+    -> Vec<std::size_t>;
 
   /// One method a scope has under a name, once overrides are
   /// applied: the block declaring it ("sup $m ext FunXxx"), its
@@ -201,10 +232,12 @@ namespace spp::analyse::utils::overload_resolution {
   SPP_EXP_FUN auto MethodsOf(
     Scope const &scope, IdentifierAst const &name) -> Vec<MethodEntry>;
 
-  /// The methods "block" (a "sup" scope) itself declares under "name", in order, each in its own "sup $name ext
-  /// FunXxx" block ("fn_values::FnBlockOf"), reached through "block"; no override applied.
+  /// The methods "block" (a "sup" scope) itself declares under a name, in
+  /// order, reached through "block"; no override applied. Each is in its own
+  /// "sup $name ext FunXxx" block ("fn_values::FnBlockOf"), and "mock" is that
+  /// "$name" ("IdentifierAst::FnMockNameId").
   SPP_EXP_FUN auto MethodsDeclaredIn(
-    Scope const &block, IdentifierAst const &name) -> Vec<MethodEntry>;
+    Scope const &block, spp::utils::InternedId mock) -> Vec<MethodEntry>;
 
   /// The copy of "method" (one "MethodsOf" gives for some type) a
   /// call on a "receiver" reaches, made and required: the receiver's
@@ -217,9 +250,10 @@ namespace spp::analyse::utils::overload_resolution {
     MethodEntry const &method, TypeSymbol const &receiver,
     ScopeManager &sm, CompilerMetaData &meta) -> FunctionPrototypeAst*;
 
-  /// Forget every scope's method table ("GetAllFnScopes") and
-  /// every indirect callee's prototype, at the end of a compile.
-  SPP_EXP_FUN auto ClearCaches() -> void;
+  /// What "scope" and the scopes around it bind their generics to, by identity:
+  /// each parameter bound there (an instantiated "sup" block's, its class's) to
+  /// its argument. Nearest first, so an inner binding of a parameter wins.
+  SPP_EXP_FUN auto BoundGnsOf(Scope const &scope) -> scopes::GenericSubst;
 
   /// Given a function name and a scope, find all the function
   /// overloads that can be reached. This includes searching

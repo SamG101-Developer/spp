@@ -1,7 +1,7 @@
 ---
 name: special-lowering-needs-matching-layout
 description: Lowering, layout and debug info each switch over codegen::ShapeOf (one TypeShape per type); drift before it made Ptr[T], int24 and Generated mismeasure
-updated: 2026-12-05
+updated: 2027-01-01
 ---
 
 `size_of` (and every `RawBuf` decision built on it) comes from `codegen::LayoutOf` (llvm_size.cpp), not from the LLVM
@@ -29,8 +29,14 @@ Since 2026-12-05 (codegen-simplify 3.1) the three chains are one classification:
 `DebugTypeOf` each `switch` over it with no `default`. The variant tag width and payload cap are `kVariantTagBits` and
 `kMaxVariantPayloadAlign`, both exported from llvm_size.
 
+Again 2027-01-01, for plain classes: `LayoutOf` always sorted the fields the S++ way and left out the pointers of a
+superimposed `Gen`/`Fun*`, so an `!ffi` `{U8, U64, U8}` measured 16, not 24, and a `Vec` of four wrote past its buffer.
+Both now go by `Abi::FieldOrder`, and `FillLlvmLayout` stops with an internal error, naming the type and both sizes, if
+`SizeOf` is not the size of the struct it just filled. That also found a tuple's borrowed element lowered as the value
+borrowed, not a pointer (types only: E2 refuses such a tuple as a value). `tests/codegen/check-type-sizes.sh`.
+
 **Why:** lowering, debug info and layout each decide a type's shape. A rule written out in each drifts, and only
-layout's copy is invisible: a wrong size is no build error, only wrong allocation at run time.
+layout's copy is invisible: for anything but a class or tuple, a wrong size is no build error, only wrong allocation.
 
 **How to apply:** a type with a special lowering gets its own `TypeShape` and a line in `ShapeOf`; the compiler then
 asks for a case in each of the three switches. Check a new lowering with `tests/codegen/check-pointer-layout.sh`-style run tests, not only IR. A gtest

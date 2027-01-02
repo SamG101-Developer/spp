@@ -6,12 +6,16 @@ import spp.analyse.errors.diagnostic_sink;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.member_lookup;
+import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_compare;
@@ -30,13 +34,14 @@ import spp.asts.integer_literal_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
+import spp.utils.per_compile;
 import spp.utils.ptr;
 import genex;
 import std;
@@ -53,6 +58,7 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ClassAttributeAst);
+use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts, ClassPrototypeAst);
 use_alias(spp::asts, CmpStatementAst);
 use_alias(spp::asts, ConventionTag);
@@ -78,12 +84,6 @@ namespace spp::analyse::utils::type_members {
     Set<TypeSymbol const*> &seen)
     -> TypeRef;
 
-  /** A tuple's or array's number of elements (an array's own binding of "n", however written); none if unknown. */
-  static auto IndexableLen(
-    TypeRef const &ref,
-    Scope const &scope)
-    -> Opt<std::size_t>;
-
   /** The type of a tuple's or array's element "index": per element for a tuple, the one "T" for an array; read off
    * the instance's identity ("TypeSymbol::TypeArgRefs"). No type past the end. */
   static auto IndexableElem(
@@ -94,7 +94,7 @@ namespace spp::analyse::utils::type_members {
 
   static auto _UnimplementedAbstractMethodsCache() -> Map<Scope const*, UnimplementedAbstractMethods>&;
 
-  /// "FindDynHeldByValue"'s answer per concrete type, for the compile ("ClearCaches").
+  /// "FindDynHeldByValue"'s answer per concrete type.
   static auto _DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>&;
 
   static auto SupMemberAsMethod(
@@ -184,8 +184,8 @@ auto spp::analyse::utils::type_members::FindDynHeldByValue(
 }
 
 auto spp::analyse::utils::type_members::_DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>& {
-  static auto cache = Map<scopes::TypeId, TypeRef>();
-  return cache;
+  static auto cache = spp::utils::PerCompile<Map<scopes::TypeId, TypeRef>>();
+  return *cache;
 }
 
 auto spp::analyse::utils::type_members::DynTargetOf(
@@ -223,16 +223,6 @@ auto spp::analyse::utils::type_members::SmartPointees(
   return Pair<TypeRef, TypeRef>{value_args[0], target_args[0]};
 }
 
-auto spp::analyse::utils::type_members::IndexableLen(
-  TypeRef const &ref,
-  Scope const &scope)
-  -> Opt<std::size_t> {
-  if (type_predicates::IsTypeTuple(ref, scope)) { return ref.Symbol->TypeArgRefs().size(); }
-  if (not type_predicates::IsTypeArray(ref, scope)) { return Nullopt; }
-  const auto size = U64Of(ref.Symbol->CompArgId("n"));
-  return size.has_value() ? Opt(static_cast<std::size_t>(*size)) : Nullopt;
-}
-
 auto spp::analyse::utils::type_members::IndexableElem(
   TypeRef const &ref,
   Scope const &scope,
@@ -244,8 +234,8 @@ auto spp::analyse::utils::type_members::IndexableElem(
 }
 
 auto spp::analyse::utils::type_members::_UnimplementedAbstractMethodsCache() -> Map<Scope const*, UnimplementedAbstractMethods>& {
-  static auto cache = Map<Scope const*, UnimplementedAbstractMethods>();
-  return cache;
+  static auto cache = spp::utils::PerCompile<Map<Scope const*, UnimplementedAbstractMethods>>();
+  return *cache;
 }
 
 auto spp::analyse::utils::type_members::SupMemberAsMethod(
@@ -253,8 +243,7 @@ auto spp::analyse::utils::type_members::SupMemberAsMethod(
   -> FunctionPrototypeAst const* {
   if (const auto fn = member.To<FunctionPrototypeAst>(); fn != nullptr) { return fn; }
   if (const auto ext = member.To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
-    const auto final_member = ext->Impl->FinalMember();
-    return final_member != nullptr ? final_member->To<FunctionPrototypeAst>() : nullptr;
+    return asts::AstAs<FunctionPrototypeAst>(ext->Impl->FinalMember().Node);
   }
   return nullptr;
 }
@@ -322,7 +311,7 @@ auto spp::analyse::utils::type_members::GetAllParts(
   // the scope it links to.
   if (type_predicates::IsTypeCompTimeIndexable(value, scope)) {
     // A tuple has a part per argument; an array one per element.
-    auto elems = IndexableLen(value, scope).value_or(0uz);
+    auto elems = IndexBoundOf(value, scope).value_or(0uz);
     if (collapse_arrays and type_predicates::IsTypeArray(value, scope)) { elems = std::min(elems, 1uz); }
 
     for (auto i = 0uz; i < elems; ++i) {
@@ -363,7 +352,7 @@ auto spp::analyse::utils::type_members::CheckShadowedCmpAgreesInType(
 
   // Skip this for $Types which are mock types over functions
   // and have unique function overload covering types.
-  if (cmp_member.Type->IsCompilerGeneratedType()) { return; }
+  if (cmp_member.Type.Get()->IsCompilerGeneratedType()) { return; }
 
   // Iterate over every scope that declares the name directly:
   // the type's scope and each of its superimpositions, which
@@ -381,16 +370,10 @@ auto spp::analyse::utils::type_members::CheckShadowedCmpAgreesInType(
     // checked then raise an error here.
     RaiseIf<SppSuperimpositionExtensionCmpStatementInvalidError>(
       not type_compare::TypeEq(
-        sym->TypeRefIn(*declared.Where), TypeRef::Of(*cmp_member.Type, own_scope),
+        sym->TypeRefIn(*declared.Where), cmp_member.Type.In(own_scope),
         *declared.Where, own_scope),
       ERR_ARGS(cmp_member, *sym->Name));
   }
-}
-
-auto spp::analyse::utils::type_members::ClearCaches()
-  -> void {
-  _UnimplementedAbstractMethodsCache().clear();
-  _DynHeldByValueCache().clear();
 }
 
 auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
@@ -445,24 +428,25 @@ auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
   return remember(std::move(unimplemented));
 }
 
-auto spp::analyse::utils::type_members::IsLeftUnimplementedByAnError(
-  Scope const &type_scope,
-  FunctionPrototypeAst const &abs_fn)
-  -> bool {
-  // Only a recovering compile carries on past a failed block,
-  // so only it reaches a use of the type the block left abstract.
-  // A block's instances share its ast, which is what the failure
-  // was recorded against.
-  if (not errors::diagnostic_sink::IsEnabled()) { return false; }
-  for (auto const *sup_scope : type_scope.GetSupScopes()) {
+auto spp::analyse::utils::type_members::HasBadOverride(
+  Scope const &type_scope) -> bool {
+  // A block's instances share its ast, which is what was checked.
+  return genex::any_of(type_scope.GetSupScopes(), [](Scope const *sup_scope) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
-    if (ext == nullptr or not errors::diagnostic_sink::IsPoisoned(*ext)) { continue; }
-    for (const auto member : AstBody(FromPtr(sup_scope->AstNode))) {
-      const auto fn = SupMemberAsMethod(*member);
-      if (fn != nullptr and *fn->Name == *abs_fn.Name) { return true; }
-    }
+    return ext != nullptr and ext->HasBadMembers();
+  });
+}
+
+auto spp::analyse::utils::type_members::QueryOverrides(
+  Scope const &type_scope) -> void {
+  const auto tree = on_demand::TreeToQuery();
+  if (not tree.has_value()) { return; }
+  for (auto const *const sup_scope : type_scope.GetSupScopes()) {
+    const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
+    if (ext == nullptr) { continue; }
+    ignore = errors::diagnostic_sink::Recover(
+      *ext, [&] { ext->QueryMembers(ScopeManager(*tree), CompilerMetaData()); });
   }
-  return false;
 }
 
 auto spp::analyse::utils::type_members::AttrIndicesOf(
@@ -473,6 +457,28 @@ auto spp::analyse::utils::type_members::AttrIndicesOf(
     if (*spp::get<0>(attrs[i]) == name) { out.emplace_back(i); }
   }
   return out;
+}
+
+auto spp::analyse::utils::type_members::QueryFields(
+  VariableSymbol const &attr) -> void {
+  // An instance's copy of an attribute keeps the scope it was declared in: its
+  // template's.
+  const auto tree = monomorphization::TreeOnRead();
+  const auto cls = tree.has_value() ? AstAs<ClassPrototypeAst>(attr.ScopeDefinedIn->AstNode) : nullptr;
+  if (cls == nullptr) { return; }
+  if (not cls->FieldsPart().HasBegun()) { cls->QueryFields(ScopeManager(*tree), CompilerMetaData()); }
+  else if (not tree->Instances.AwaitingFields.empty()) {
+    monomorphization::ReadAwaitingFields(ScopeManager(*tree), [&attr](Scope const &scope) {
+      return scope.FindVarSymbol(FromPtr(attr.Name.get()), true, false) == &attr;
+    });
+  }
+}
+
+auto spp::analyse::utils::type_members::QueryHoldsNoSelf(
+  TypeSymbol const &cls_sym, ScopeManager const &sm) -> void {
+  if (cls_sym.LinkedScope == nullptr) { return; }
+  const auto cls = AstAs<ClassPrototypeAst>(cls_sym.LinkedScope->AstNode);
+  if (cls != nullptr) { cls->QueryHoldsNoSelf(sm, CompilerMetaData()); }
 }
 
 auto spp::analyse::utils::type_members::AttrAstOf(
@@ -489,11 +495,9 @@ auto spp::analyse::utils::type_members::GetFieldIndexInType(
   TypeSymbol const &type_sym,
   IdentifierAst const &field_name)
   -> std::size_t {
-  // A class superimposing "Gen"/"GenOnce"/a "FunXXX" gets
-  // that interface's fat-pointer fields prepended ahead of
-  // its own declared attributes, so an attribute's declared
-  // index has to be shifted past them.
-  const auto base = GetSuperimposedFatPointerFieldCount(type_sym);
+  // A class superimposing a generator has its handle ahead of
+  // its own attributes.
+  const auto base = GenHandleCountOf(type_sym);
 
   // The first attribute so named; past the last when none is (a name access to a shared one is ambiguous, so
   // the first is the one).
@@ -618,27 +622,14 @@ auto spp::analyse::utils::type_members::UnifySuperClsFreeGns(
   return not fixed_rebound;
 }
 
-auto spp::analyse::utils::type_members::FatPointerWidthOf(
-  TypeRef const &ref, Scope const &scope)
-  -> std::size_t {
-  // "Gen"/"GenOnce" lower to a single opaque llvm coroutine handle
-  // (the "llvm.coro.begin" result) rather than a true 2-pointer fat
-  // pointer - only the "FunXXX" family is a { fn_ptr, env_ptr } pair.
-  if (type_predicates::IsTypeGenerator(ref, scope)) { return 1uz; }
-  if (type_predicates::IsTypeFunction(ref, scope)) { return 2uz; }
-  return 0uz;
-}
-
-auto spp::analyse::utils::type_members::GetSuperimposedFatPointerFieldCount(
+auto spp::analyse::utils::type_members::GenHandleCountOf(
   TypeSymbol const &type_sym)
   -> std::size_t {
-  // The first "Fun*"/"Gen*" type superimposed decides it.
   if (type_sym.LinkedScope == nullptr) { return 0uz; }
   auto const &scope = *type_sym.LinkedScope;
-  for (auto const &sup : SuperClsRefs(TypeRef::ForKindCheck(type_sym, scope), scope)) {
-    if (const auto width = FatPointerWidthOf(sup, scope); width > 0) { return width; }
-  }
-  return 0uz;
+  return genex::any_of(SuperClsRefs(TypeRef::ForKindCheck(type_sym, scope), scope), [&](auto const &sup) {
+    return type_predicates::IsTypeGenerator(sup, scope);
+  }) ? 1uz : 0uz;
 }
 
 auto spp::analyse::utils::type_members::FindHeldByValue(
@@ -661,13 +652,13 @@ auto spp::analyse::utils::type_members::FindRecursiveAttrType(
   // source type is returned, as this is used for error reporting
   // exclusively.
   auto const &scope = *sm.CurrentScope;
-  auto const *const self_template = TypeRef::ForKindCheck(*type.GetClsSymbol(), scope).Template();
+  auto const *const self_template = TypeRef::ForKindCheck(*type.GetAstScope()->LinkedTypeSymbol, scope).Template();
   const auto is_self = [&](TypeRef const &held) { return held.Template() == self_template; };
   for (auto const *attr : type.Impl->Members
        | genex::views::ptr
        | genex::views::cast_dynamic<ClassAttributeAst*>) {
-    if (FindHeldByValue(TypeRef::Of(*attr->Type, scope), scope, is_self).Symbol != nullptr) {
-      return attr->Source.OriginalType;
+    if (FindHeldByValue(attr->Type.In(scope), scope, is_self).Symbol != nullptr) {
+      return attr->Type.Written;
     }
   }
   return nullptr;
@@ -676,17 +667,11 @@ auto spp::analyse::utils::type_members::FindRecursiveAttrType(
 auto spp::analyse::utils::type_members::IndexBoundOf(
   TypeRef const &ref,
   Scope const &scope)
-  -> std::size_t {
-  // A tuple's bound is its number of arguments; an array's is its
-  // compile-time "n", always known once resolved.
-  // Todo: What about variadic tuples? Per-proto analysis catches this?
-  //  Add some unit tests to check.
-  if (const auto elems = IndexableLen(ref, scope); elems.has_value()) { return *elems; }
-
-  // The caller has already checked the kind, so anything else
-  // is a compiler bug.
-  constexpr auto err_msg = "Non indexable type used in index check";
-  Ice(*ref.Symbol->FqName(), scope, err_msg);
+  -> Opt<std::size_t> {
+  if (type_predicates::IsTypeTuple(ref, scope)) { return ref.Symbol->TypeArgRefs().size(); }
+  if (not type_predicates::IsTypeArray(ref, scope)) { return Nullopt; }
+  const auto size = U64Of(ref.Symbol->CompArgId("n"));
+  return size.has_value() ? Opt(static_cast<std::size_t>(*size)) : Nullopt;
 }
 
 auto spp::analyse::utils::type_members::GetNthTypeOfIndexableType(

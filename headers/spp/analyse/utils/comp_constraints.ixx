@@ -75,7 +75,7 @@ namespace spp::analyse::utils::comp_constraints {
 
   /// Whether "atom" is implied by "facts", both in the terms of the enclosing declarations' parameters: it is one of
   /// them once both are normalised, or it folds to "true" with the facts' equalities ("a == 4_u32") substituted in.
-  /// "a > 5_u32" does not imply "a > 3_u32".
+  /// "a > 5_u32" does not imply "a > 3_u32". An "and" is implied when each of its sides is.
   SPP_EXP_FUN auto IsAtomImplied(
     CompId atom, Vec<CompId> const &facts) -> bool;
 

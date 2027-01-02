@@ -6,12 +6,12 @@ export module spp.asts.float_literal_ast;
 import spp.asts.ast_kind;
 import spp.asts.literal_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(FloatLiteralAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -25,27 +25,23 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
 
   /// The optional sign token, either "+" or "-". No sign
   /// means the float is positive.
-  Unique<TokenAst> TokSign;
+  lex::Token TokSign;
 
   /// The integer part, before the decimal point. It is required
   /// (".1" is not a valid float literal).
-  Unique<TokenAst> IntVal;
-
-  /// The decimal point token, separating the integer part from
-  /// the fractional part.
-  Unique<TokenAst> TokDot;
+  LiteralText IntVal;
 
   /// The fractional part, after the decimal point. It is required
   /// ("1." is not a valid float literal).
-  Unique<TokenAst> FracVal;
+  LiteralText FracVal;
 
   /// The optional type annotation ("f64"), empty for the
   /// default ("TypeOrDefault").
   Str Type;
 
-  /// The postfix tag as written ("f32" of "1.5_f32"), where the
-  /// literal ends; null for one written without, or built in code.
-  Unique<TokenAst> TokSuffix;
+  /// Where the literal ends, its suffix included. Stored as parsed, as analysis
+  /// fills "Type" in for a literal written without one.
+  std::size_t End;
 
   /// What comp-time arithmetic gave, when no constant can hold
   /// it: a NaN or an infinity. The literal's own digits are then
@@ -56,12 +52,11 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   NonFiniteKind NonFinite = NonFiniteKind::None;
 
   explicit FloatLiteralAst(
-    decltype(TokSign) &&tok_sign,
-    decltype(IntVal) &&int_val,
-    decltype(TokDot) &&tok_dot,
-    decltype(FracVal) &&frac_val,
+    lex::Token tok_sign,
+    LiteralText int_val,
+    LiteralText frac_val,
     Str &&type,
-    decltype(TokSuffix) &&tok_suffix);
+    Opt<std::size_t> end = Nullopt);
 
   ~FloatLiteralAst() override;
 
@@ -80,12 +75,12 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   /// Fix the type to its default if none was written, check
   /// the type exists on this target, and check the value is one
   /// the type can hold.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Generate an LLVM constant float of the type's format (the
   /// bits as an integer for a format LLVM has no float for).
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The type the suffix names, as written ("F32"), not as the
@@ -135,8 +130,8 @@ private:
   /// The value as decimal text, signed ("-1.5" for "-1.5_f64").
   auto _SignedText() const -> Str;
 
-  /// "ApVal" in the type's own format, read from the tokens
-  /// once: a literal's tokens are never changed, and comp-time
+  /// "ApVal" in the type's own format, read from the text
+  /// once: a literal's text is never changed, and comp-time
   /// arithmetic reads it often. Not copied with the literal: a
   /// clone reads its own.
   mutable Opt<llvm::APFloat> _ApVal;

@@ -16,21 +16,23 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.on_demand;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
-import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
-import spp.asts.binary_expression_ast;
-import spp.asts.class_implementation_ast;
-import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
+import spp.asts.function_call_argument_ast;
+import spp.asts.function_call_argument_group_ast;
 import spp.asts.function_prototype_ast;
+import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
@@ -41,7 +43,6 @@ import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
@@ -71,6 +72,7 @@ use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -85,7 +87,25 @@ namespace spp::asts {
   /// "cmp" constant or a function), or a call of a function that is
   /// not "cmp". Null when every part is one.
   static auto FindRuntimePart(
-    ExpressionAst const &expr, Scope const &scope) -> Ast const*;
+    ExpressionAst const &expr, Scope const &scope, CompilerMetaData const &meta) -> Ast const*;
+
+  /// Refuse a default naming a "type" alias that is being linked now: its target
+  /// leaves out an argument this default is needed for, so it needs itself (E3).
+  static auto RefuseLinkingAliasesIn(TypeAst const &type, Scope const &scope) -> void;
+}
+
+auto spp::asts::RefuseLinkingAliasesIn(
+  TypeAst const &type, Scope const &scope) -> void {
+  // Looked up whole, so a namespace before the name is where it is found.
+  auto const *const sym = scope.FindHeadSymbol(type);
+  auto const *const stmt = sym != nullptr and sym->Alias != nullptr ? sym->Alias->Stmt : nullptr;
+  RaiseIf<analyse::errors::SppCompTimeConstantError>(
+    stmt != nullptr and stmt->IsLinking(), ERR_ARGS(type, Vec<Ast const*>()));
+  auto const *const part = type.LastTypePart();
+  if (part == nullptr) { return; }
+  for (auto const &arg : part->GnArgGroup->Args) {
+    if (arg->IsTypeArg()) { RefuseLinkingAliasesIn(*arg->TypeVal, scope); }
+  }
 }
 
 auto spp::asts::AtomsOf(
@@ -94,52 +114,47 @@ auto spp::asts::AtomsOf(
     AtomsOf(*paren->Expr, out);
     return;
   }
-  if (const auto bin = expr.To<BinaryExpressionAst>();
-    bin != nullptr and bin->TokOp->TokenType == lex::SppTokenType::KW_AND) {
-    if (const auto [lhs, rhs] = bin->Operands(); lhs != nullptr and rhs != nullptr) {
-      AtomsOf(*lhs, out);
-      AtomsOf(*rhs, out);
-      return;
-    }
+  if (const auto op = analyse::utils::operator_desugaring::OperationOf(expr);
+    op.has_value() and op->Op == lex::SppTokenType::KW_AND) {
+    AtomsOf(op->Lhs, out);
+    AtomsOf(op->Rhs, out);
+    return;
   }
   out.emplace_back(&expr);
 }
 
 auto spp::asts::FindRuntimePart(
-  ExpressionAst const &expr, Scope const &scope) -> Ast const* {
-  using analyse::scopes::VariableKind;
+  ExpressionAst const &expr, Scope const &scope, CompilerMetaData const &meta) -> Ast const* {
   auto found = static_cast<Ast const*>(nullptr);
   const auto runtime_name = [&](IdentifierAst const &name) {
-    auto const *const var = scope.FindVarSymbol(name);
-    const auto is_comp = var == nullptr
-      or var->Kind == VariableKind::GnCompParam or var->Kind == VariableKind::GnCompArg
-      or var->Kind == VariableKind::Constant or var->Kind == VariableKind::FnMock;
-    if (not is_comp) { found = &name; }
-    return not is_comp;
+    if (analyse::utils::comp_generics::IsRuntimeName(name, scope)) { found = &name; }
+    return found != nullptr;
   };
   const auto runtime_call = [&](ExpressionAst const &part) {
     if (not IsFuncCall(part)) { return false; }
-    auto const *const proto = part.As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>()
-      ->ResolvedProto();
-    const auto is_comp = proto == nullptr or proto->GetNonGnImpl()->TokCmp != nullptr;
-    if (not is_comp) { found = &part; }
-    return not is_comp;
+    auto const *const call = part.As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>();
+    auto const *const proto = call->ResolvedProto(meta);
+    if (proto != nullptr and proto->Template()->TokCmp == nullptr) { found = &part; }
+
+    // The walk reads a call's arguments as written, which hold no
+    // results: what it passes is asked here ("id(rt())").
+    for (auto const &arg : call->Passed(meta).Args) {
+      if (found == nullptr) { found = FindRuntimePart(*arg->Val, scope, meta); }
+    }
+    return found != nullptr;
   };
-  ignore = analyse::utils::type_predicates::AnyCompPart(expr, runtime_name, nullptr, runtime_call);
+  ignore = analyse::utils::expr_parts::AnyCompPart(expr, runtime_name, nullptr, runtime_call);
   return found;
 }
 
 SPP_MOD_BEGIN
 spp::asts::GenericParameterAst::GenericParameterAst(
-  decltype(TokCmp) &&tok_cmp,
-  decltype(TokEllipsis) &&tok_ellipsis,
+  const lex::Token tok_cmp,
+  const lex::Token tok_ellipsis,
   decltype(Name) name,
   decltype(TypeConstraints) &&constraints,
-  decltype(TokColon) &&tok_colon,
-  decltype(CompType) comp_type,
-  decltype(TokAnd) &&tok_and,
+  Shared<TypeAst> comp_type,
   decltype(CompConstraint) comp_constraint,
-  decltype(TokAssign) &&tok_assign,
   decltype(TypeDefault) type_default,
   decltype(CompDefault) comp_default) :
   OrderableAst(
@@ -148,46 +163,28 @@ spp::asts::GenericParameterAst::GenericParameterAst(
     : type_default != nullptr or comp_default != nullptr
     ? utils::OrderableTag::kOptionalParam
     : utils::OrderableTag::kRequiredParam),
-  TokCmp(std::move(tok_cmp)),
-  TokEllipsis(std::move(tok_ellipsis)),
+  TokCmp(tok_cmp),
+  TokEllipsis(tok_ellipsis),
   Name(std::move(name)),
   TypeConstraints(std::move(constraints)),
-  TokColon(std::move(tok_colon)),
   CompType(std::move(comp_type)),
-  TokAnd(std::move(tok_and)),
   CompConstraint(std::move(comp_constraint)),
-  WrittenCompConstraint(CompConstraint != nullptr ? AstCloneShared(CompConstraint.get()) : nullptr),
-  TokAssign(std::move(tok_assign)),
   TypeDefault(std::move(type_default)),
   CompDefault(std::move(comp_default)),
-  WrittenCompDefault(CompDefault != nullptr ? AstCloneShared(CompDefault.get()) : nullptr),
-  _DummyScopes({}),
   _CompConstraints(MakeShared<Vec<CompConstraintAtom>>()) {
   // Default the tokens and constraints of the parameter's kind.
-  using lex::SppTokenType;
-  if (IsCompParam()) {
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokCmp, SppTokenType::KW_CMP, "cmp");
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokColon, SppTokenType::TK_COLON, ":");
-    if (CompConstraint != nullptr) {
-      SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAnd, SppTokenType::KW_AND, "and");
-    }
-  }
-  else {
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TypeConstraints);
-  }
-  if (IsOptional()) {
-    SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAssign, SppTokenType::TK_ASSIGN, "=");
-  }
+  if (IsCompParam()) { TokCmp = TokCmp.Or(lex::SppTokenType::KW_CMP); }
+  else { SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TypeConstraints); }
 }
 
 spp::asts::GenericParameterAst::~GenericParameterAst() = default;
 
 auto spp::asts::GenericParameterAst::IsTypeParam() const -> bool {
-  return CompType == nullptr;
+  return CompType.Written == nullptr;
 }
 
 auto spp::asts::GenericParameterAst::IsCompParam() const -> bool {
-  return CompType != nullptr;
+  return CompType.Written != nullptr;
 }
 
 auto spp::asts::GenericParameterAst::IsVariadic() const -> bool {
@@ -200,8 +197,8 @@ auto spp::asts::GenericParameterAst::IsOptional() const -> bool {
 
 auto spp::asts::GenericParameterAst::PosStart() const -> std::size_t {
   // Use the first token: "cmp", "..", or the name.
-  if (TokCmp != nullptr) { return TokCmp->PosStart(); }
-  if (IsVariadic()) { return TokEllipsis->PosStart(); }
+  if (TokCmp != nullptr) { return TokCmp.PosStart(); }
+  if (IsVariadic()) { return TokEllipsis.PosStart(); }
   return Name->PosStart();
 }
 
@@ -212,8 +209,8 @@ auto spp::asts::GenericParameterAst::PosEnd() const -> std::size_t {
   if (TypeDefault != nullptr) { return TypeDefault->PosEnd(); }
   if (CompDefault != nullptr) { return CompDefault->PosEnd(); }
   if (CompConstraint != nullptr) { return CompConstraint->PosEnd(); }
-  if (IsCompParam()) { return CompType->PosEnd(); }
-  if (IsVariadic()) { return TokEllipsis->PosEnd(); }
+  if (IsCompParam()) { return CompType.Written->PosEnd(); }
+  if (IsVariadic()) { return TokEllipsis.PosEnd(); }
   return Name->PosEnd();
 }
 
@@ -230,60 +227,62 @@ auto spp::asts::GenericParameterAst::ShareParamId(
 auto spp::asts::GenericParameterAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<GenericParameterAst>(
-    AstClone(TokCmp),
-    AstClone(TokEllipsis),
+    TokCmp,
+    TokEllipsis,
     AstCloneShared(Name),
     AstClone(TypeConstraints),
-    AstClone(TokColon),
-    AstCloneShared(CompType),
-    AstClone(TokAnd),
-    AstCloneShared(CompConstraint),
-    AstClone(TokAssign),
+    CompType.Written,
+    CompConstraint,
     AstCloneShared(TypeDefault),
-    AstCloneShared(CompDefault));
+    CompDefault);
+  ast->CompType = CompType.Clone();
   ast->IsInherited = IsInherited;
-  ast->WrittenCompDefault = WrittenCompDefault;
-  ast->WrittenCompConstraint = WrittenCompConstraint;
   ast->_ParamId = _ParamId;
   ast->_CompConstraints = _CompConstraints;
+
+  // What is resolved is resolved in the copy, and the rest is still to be,
+  // where the names were written.
+  ast->_Scope = _Scope;
+  if (_DefaultPart.IsDone()) { ast->_DefaultPart = _DefaultPart; }
+  if (_HeaderPart.IsDone()) { ast->_HeaderPart = _HeaderPart; }
   return ast;
 }
 
 auto spp::asts::GenericParameterAst::ToString() const -> Str {
   SPP_STRING_START;
   if (IsCompParam()) {
-    SPP_STRING_APPEND(TokCmp).append(" ");
-    if (IsVariadic()) { SPP_STRING_APPEND(TokEllipsis); }
+    SPP_STRING_APPEND_RAW(TokCmp.Text()).append(" ");
+    if (IsVariadic()) { SPP_STRING_APPEND_RAW(TokEllipsis.Text()); }
     SPP_STRING_APPEND(Name);
-    SPP_STRING_APPEND(TokColon).append(" ");
-    SPP_STRING_APPEND(CompType);
+    SPP_STRING_APPEND_RAW(": ");
+    SPP_STRING_APPEND(CompType.Written);
     if (CompConstraint != nullptr) {
-      SPP_STRING_APPEND_RAW(" ");
-      SPP_STRING_APPEND(TokAnd).append(" ");
+      SPP_STRING_APPEND_RAW(" and ");
       SPP_STRING_APPEND(CompConstraint);
     }
     if (IsOptional()) {
-      SPP_STRING_APPEND_RAW(" ");
-      SPP_STRING_APPEND(TokAssign).append(" ");
+      SPP_STRING_APPEND_RAW(" = ");
       SPP_STRING_APPEND(CompDefault);
     }
   }
   else {
-    if (IsVariadic()) { SPP_STRING_APPEND(TokEllipsis); }
+    if (IsVariadic()) { SPP_STRING_APPEND_RAW(TokEllipsis.Text()); }
     SPP_STRING_APPEND(Name);
     SPP_STRING_APPEND(TypeConstraints);
     if (IsOptional()) {
-      SPP_STRING_APPEND(TokAssign);
+      SPP_STRING_APPEND_RAW("=");
       SPP_STRING_APPEND(TypeDefault);
     }
   }
   SPP_STRING_END;
 }
 
-auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
+auto spp::asts::GenericParameterAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   using utils::Visibility;
+
+  if (_Scope == nullptr) { _Scope = sm.CurrentScope; }
 
   // An inherited parameter names its "sup" block's symbol; a
   // copy here would shadow it.
@@ -293,7 +292,7 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   // the current scope (class / function).
   if (IsCompParam()) {
     auto sym = MakeUnique<VariableSymbol>(
-      IdentifierAst::FromType(*Name), CompType, sm.CurrentScope,
+      IdentifierAst::FromType(*Name), CompType.Written, sm.CurrentScope,
       VariableKind::GnCompParam, false, Visibility::kPublic);
 
     memory_state::StateOf(
@@ -301,7 +300,7 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
     if (*_ParamId == 0) { *_ParamId = NextGnParamId(); }
     sym->OwnParamId = *_ParamId;
     sym->IsVariadic = IsVariadic();
-    sym->CompConstraints = _CompConstraints;
+    sym->Param = this;
     RegisterGnCompParam(*sym);
 
     // Recorded as a type parameter's is (below), in the comp side's own slot: its name is an identifier, which
@@ -311,23 +310,21 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
     return;
   }
 
-  // A type parameter gets a dummy scope for the generic type.
-  auto dummy_scope_name = ScopeBlockName::FromParts(
-    "generic-parameter-type", {Name->LastTypePart()}, PosStart());
-  auto dummy_ast = MakeUnique<ClassPrototypeAst>(
-    SPP_NO_ANNOTATIONS, nullptr, nullptr, nullptr, nullptr);
-  auto dummy_scope = MakeUnique<Scope>(
-    dummy_scope_name, *sm.CurrentScope, *dummy_ast);
-  _DummyScopeAsts.emplace_back(std::move(dummy_ast));
+  // A type parameter gets a scope of its own, as the type it stands for has:
+  // its super scopes are those of the types its constraints name
+  // ("sup_attachment::AttachGnConstraintScopes").
+  auto &scope = *sm.Tree().TempScopes.emplace_back(MakeUnique<Scope>(
+    ScopeBlockName::FromParts("generic-parameter-type", {Name->LastTypePart()}, PosStart()), *sm.CurrentScope));
 
   // Create the type symbol for the generic parameter.
   const auto sym = MakeShared<TypeSymbol>(
-    AstCloneShared(Name->LastTypePart()), nullptr, dummy_scope.get(),
-    sm.CurrentScope, TypeKind::GnTypeParam, false, Visibility::kPublic,
+    AstCloneShared(Name->LastTypePart()), nullptr, &scope,
+    sm.CurrentScope, TypeKind::GnTypeParam, Visibility::kPublic,
     ConventionTag::MOV, TypeConstraints->Constraints);
   sym->IsVariadic = IsVariadic();
   if (*_ParamId == 0) { *_ParamId = NextGnParamId(); }
   sym->OwnParamId = *_ParamId;
+  sym->Param = this;
   RegisterGnTypeParam(*sym);
 
   // The declaration names this parameter, and so does every
@@ -340,25 +337,49 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   sym->Name->StampTypeId(NameTypeIdOf(*sym));
   sm.CurrentScope->AddTypeSymbol(sym);
 
-  dummy_scope->LinkedTypeSymbol = sym;
-  _DummyScopes.emplace_back(dummy_scope.get());
-  sm.Tree().TempScopes.emplace_back(
-    std::move(dummy_scope));
+  scope.LinkedTypeSymbol = sym;
 }
 
-auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
+auto spp::asts::GenericParameterAst::QueryDefault(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // Names a "use" brings in are not all there before.
+  if (meta.Depth == TypeDepth::kNames) { return; }
+  _DefaultPart.Query(
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefault(own_sm, own_meta); });
+}
+
+auto spp::asts::GenericParameterAst::QueryHeader(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (_HeaderPart.IsRunning() or meta.Depth == TypeDepth::kNames) { return; }
+  _HeaderPart.Query(
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseHeader(own_sm, own_meta); });
+}
+
+auto spp::asts::GenericParameterAst::_AnalyseDefault(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // An optional type parameter analyses its default where it
-  // is written and records what it means there
-  // ("type_resolution::StampTypeParts"), as it is read from
-  // wherever the parameter is bound.
+  // A default records what it means where it is written, as it
+  // is read from wherever the parameter is bound: a type's
+  // parts, or the comp generics a value names.
+  if (TypeDefault != nullptr) {
+    RefuseLinkingAliasesIn(*TypeDefault, *sm.CurrentScope);
+    TypeDefault->Analyse(sm, meta);
+    type_resolution::StampTypeParts(*TypeDefault, *sm.CurrentScope);
+  }
+  if (CompDefault != nullptr) { type_resolution::StampCompParts(*CompDefault, *sm.CurrentScope); }
+}
+
+auto spp::asts::GenericParameterAst::_AnalyseHeader(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+
+  // The parameter's symbol holds the same constraint nodes, so
+  // has what they are recorded as here.
   if (IsTypeParam()) {
-    if (IsOptional()) {
-      TypeDefault->Stage7_AnalyseSemantics(sm, meta);
-      type_resolution::StampTypeParts(*TypeDefault, *sm.CurrentScope);
-    }
+    TypeConstraints->Resolve(sm, meta);
     return;
   }
 
@@ -370,34 +391,34 @@ auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
   // Todo: a method's "cmp p: Box[T]" (or "Self") in a generic
   //  sup keeps the sup's "T", unknown at the call (E26, located
   //  in std) - GenericParameterCompGenericClass.test_valid_comp_parameter_typed_by_the_class_generic.
-  CompType = type_resolution::AnalyseWrittenType(*CompType, sm, meta);
+  CompType.Resolve(sm, meta);
 
-  // The default records the comp generics it names where it
-  // is written, as a type default records its parts: it is
-  // read from wherever the parameter is bound.
-  if (WrittenCompDefault != nullptr) { type_resolution::StampCompParts(*WrittenCompDefault, *sm.CurrentScope); }
-
-  // So does the constraint, which is split into its atoms here,
-  // each keyed where the group declares its parameters: a use can
+  // The constraint records what it names, as a default does,
+  // and is split into its atoms here, each keyed where the group declares its parameters: a use can
   // be checked from the attachment of "sup" scopes on, before the
-  // declaration's own stage 7 analyses it. An inherited copy names
+  // declaration's own analysis reaches it. An inherited copy names
   // its block's parameter, whose own declaration splits it. A
   // pack's holds per element, keyed with the pack standing for
-  // the element checked ("cmp ..ws: U32 and ws > 0_u32").
-  if (WrittenCompConstraint != nullptr) {
-    type_resolution::StampCompParts(*WrittenCompConstraint, *sm.CurrentScope);
-    if (not IsInherited) {
+  // the element checked ("cmp ..ws: U32 and ws > 0_u32"). Once for every copy
+  // sharing them, which can be being read.
+  if (CompConstraint != nullptr) {
+    type_resolution::StampCompParts(*CompConstraint, *sm.CurrentScope);
+    if (not IsInherited and _CompConstraints->empty()) {
       auto atoms = Vec<ExpressionAst const*>();
-      AtomsOf(*WrittenCompConstraint, atoms);
-      _CompConstraints->clear();
+      AtomsOf(*CompConstraint, atoms);
       for (auto const *const atom : atoms) {
-        _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = sm.CurrentScope->CompIdOf(*atom)});
+        // A chain ("0_uz < n < 4_uz") is one expression and an atom per pair: the "and" of them is its key.
+        auto id = sm.CurrentScope->CompIdOf(*atom);
+        for (; id->Op == lex::SppTokenType::KW_AND; id = id->Kids[1]) {
+          _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = id->Kids[0]});
+        }
+        _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = id});
       }
     }
   }
   // The symbol's type: "CompType", or for a template's pack "cmp ..ns: Bool" what a function pack of one element type
   // is, an open tuple of a hidden pack deriving from its element, so "..ns", "ns.0" and a forward of it are typed as a
-  // function pack's are, and it is no value used whole ("(..ns)" is). Here, before any parameter's stage 7, so a
+  // function pack's are, and it is no value used whole ("(..ns)" is). Here, before any parameter's analysis, so a
   // sibling's constraint naming the pack ("cmp m: U32 and m > ns.0") reads it as one. The hidden pack is minted once
   // per parameter: a copy of the group sharing its identity (a function's in its "$" block, "ShareParamId") has a
   // symbol of its own, which is the same pack. An instance binds the parameter to its tuple, so has nothing to declare.
@@ -407,39 +428,44 @@ auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
     if (canon != nullptr and canon->Kind == VariableKind::GnCompParam) {
       if (not canon->Pack.has_value()) {
         const auto hidden = packs::DeclareHiddenPack(
-          "CompPackOf" + canon->Name->Val, *CompType, this, CompType->PosStart(), *sm.CurrentScope);
-        auto open = generate::common_types::TupleType(CompType->PosStart(), Vec<Shared<TypeAst>>{hidden});
-        open->Stage7_AnalyseSemantics(sm, meta);
-        canon->Pack = analyse::scopes::PackInfo{.Element = CompType};
+          "CompPackOf" + canon->Name->Val, *CompType.Get(), this, CompType.Written->PosStart(), *sm.CurrentScope);
+        auto open = generate::common_types::TupleType(CompType.Written->PosStart(), Vec<Shared<TypeAst>>{hidden});
+        open->Analyse(sm, meta);
+        canon->Pack = analyse::scopes::PackInfo{.Element = CompType.Get()};
         canon->Type = std::move(open);
       }
       sym->Pack = canon->Pack;
       sym->Type = canon->Type;
     }
-    else { sym->Type = CompType; }
+    else { sym->Type = CompType.Get(); }
   }
 
   // Ensure that the convention type doesn't have a
   // convention, as this violates second class borrow
   // rules.
-  common_errors::RequireNotBorrowed(*CompType, *CompType, "generic comp argument", sm);
+  common_errors::RequireNotBorrowed(*CompType.Get(), *CompType.Written, "generic comp argument", sm);
 }
 
-auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenericParameterAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
+  // What no use has asked for is resolved now, so a mistake in
+  // it is found: as an ask would, at an early stage, so nothing
+  // it names is checked while it is half done.
+  if (not _DefaultPart.HasBegun()) { QueryDefault(*this, sm, meta); }
+  if (not _HeaderPart.HasBegun()) { QueryHeader(*this, sm, meta); }
+
   // A type parameter analyses its name and any default.
-  // Its constraints were analysed in stage 4, before sup
-  // scopes load, which is too early for the constraints
-  // of their own generic arguments, so they are analysed
-  // again now that those can be checked.
+  // Its constraints were resolved without checking those of
+  // their own generic arguments, so they are analysed again
+  // now that those can be checked.
   if (IsTypeParam()) {
-    Name->Stage7_AnalyseSemantics(sm, meta);
-    if (IsOptional()) { TypeDefault->Stage7_AnalyseSemantics(sm, meta); }
+    Name->Analyse(sm, meta);
+    if (IsOptional()) { TypeDefault->Analyse(sm, meta); }
     if (TypeConstraints != nullptr) {
       for (auto const &constraint : TypeConstraints->Constraints) {
-        constraint->Stage7_AnalyseSemantics(sm, meta);
+        constraint->Analyse(sm, meta);
       }
     }
 
@@ -469,26 +495,33 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   // its "sup" block's parameter, whose own analysis states it.
   if (CompConstraint != nullptr and not IsInherited) { _AnalyseCompConstraint(sm, meta); }
 
-  // An optional comp parameter analyses its default, and
-  // makes sure it is of the parameter's type.
+  // An optional comp parameter analyses its default against
+  // the parameter's type, as an argument is, and makes sure it
+  // is of that type.
   if (not IsOptional()) { return; }
-  CompDefault->Stage7_AnalyseSemantics(sm, meta);
+  const auto value = AstClone(CompDefault.get());
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    meta.AssignmentTargetType = CompType.Get();
+    value->Analyse(sm, meta);
+  }
   if (not type_compare::Assignable(
-    TypeRef::Of(*CompType, *sm.CurrentScope), CompDefault->InferTypeRef(sm, meta),
+    CompType.In(*sm.CurrentScope), value->InferTypeRef(sm, meta),
     *sm.CurrentScope, *sm.CurrentScope)) {
-    const auto default_type = CompDefault->InferType(sm, meta);
-    Raise<SppTypeMismatchError>(ERR_ARGS(*CompType, *CompType, *CompDefault, *default_type));
+    const auto default_type = value->InferType(sm, meta);
+    Raise<SppTypeMismatchError>(ERR_ARGS(*CompType.Written, *CompType.Get(), *CompDefault, *default_type));
   }
 
   // Folded too, to prove it is a constant even if nothing ever
   // uses it. The result is thrown away - a use site folds its own
   // copy. One naming another parameter ("m = n + 1_uz") is no
   // constant until instantiated, where it is folded as bound.
-  const auto default_id = sm.CurrentScope->CompIdOf(*WrittenCompDefault);
+  const auto default_id = sm.CurrentScope->CompIdOf(*CompDefault);
   if (not analyse::scopes::IsClosedCompId(default_id)) { return; }
   auto tm = sm.NewManagerAt(FromPtr(sm.CurrentScope));
   const auto _meta_guard = MetaGuard(meta);
-  CompDefault->EvaluateCompTime(tm, meta);
+  value->QueryCompTime(tm, meta);
 
   // And checked against its own constraint, as a use taking it
   // would be: "cmp n: USize and n > 0_uz = 0_uz" is an error even
@@ -506,7 +539,7 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   auto bindings = analyse::scopes::GenericSubst();
   bindings.Bind(*_ParamId, default_id);
   generic_inference::CheckCompArgConstraint(
-    *this, *WrittenCompDefault, *CompDefault, {}, *sm.CurrentScope, bindings, sm, meta);
+    *this, *CompDefault, *value, {}, *sm.CurrentScope, bindings, sm, meta);
 }
 
 auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
@@ -521,36 +554,48 @@ auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
     auto element_scope = MakeUnique<Scope>(
       ScopeBlockName::FromParts("comp-pack-element", {Name->LastTypePart()}, PosStart()), *sm.CurrentScope, *this);
     element_scope->AddVarSymbol(MakeUnique<VariableSymbol>(
-      IdentifierAst::FromType(*Name), CompType, element_scope.get(), VariableKind::GnCompParam, false,
+      IdentifierAst::FromType(*Name), CompType.Get(), element_scope.get(), VariableKind::GnCompParam, false,
       utils::Visibility::kPublic));
     element_sm = sm.NewManagerAt(FromPtr(element_scope.get()));
     sm.Tree().TempScopes.emplace_back(std::move(element_scope));
   }
   auto *const read_sm = element_sm.has_value() ? &*element_sm : &sm;
 
-  // An expression of its own, as a comp argument is: nothing the
-  // enclosing analysis set up applies, and its target is "Bool".
+  // A copy is analysed, as an expression of its own, as a comp
+  // argument is: nothing the enclosing analysis set up applies,
+  // and its target is "Bool".
+  const auto constraint = AstClone(CompConstraint.get());
+
+  // The written one's names are stamped with its header, and a stamp is
+  // followed before the scope is: a pack's own name is the pack,
+  // so it lets go of its stamp here to be the element.
+  if (IsVariadic()) {
+    ignore = expr_parts::AnyCompPart(*constraint, [this](IdentifierAst const &name) {
+      if (name.StampedCompId() == analyse::scopes::ParamCompId(*_ParamId)) { name.StampCompId(nullptr); }
+      return false;
+    });
+  }
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ReturnTypeOverloadResolverType = nullptr;
     meta.ClearAssignmentTarget();
     meta.AllowPackWhole = false;
     meta.AssignmentTargetType = generate::common_types_precompiled::BOOL;
-    CompConstraint->Stage7_AnalyseSemantics(*read_sm, meta);
+    constraint->Analyse(*read_sm, meta);
   }
-  common_errors::RequireBool(*CompConstraint, "comp generic constraint", *read_sm, meta);
+  common_errors::RequireBool(*constraint, "comp generic constraint", *read_sm, meta);
 
   // Folded only where its parameters are bound, so whether it is a
   // compile-time value is read off its parts here.
-  if (auto const *const runtime = FindRuntimePart(*CompConstraint, *read_sm->CurrentScope); runtime != nullptr) {
+  if (auto const *const runtime = FindRuntimePart(*constraint, *read_sm->CurrentScope, meta); runtime != nullptr) {
     Raise<SppCompTimeConstantError>(ERR_ARGS(*runtime));
   }
 }
 
-auto spp::asts::GenericParameterAst::Stage11_CodeGen(
+auto spp::asts::GenericParameterAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Only a comp parameter generates anything.
-  if (IsTypeParam()) { return Ast::Stage11_CodeGen(sm, meta, ctx); }
+  if (IsTypeParam()) { return Ast::CodeGen(sm, meta, ctx); }
 
   // The compile time constants' symbols need to be allocated
   // into the function. Start with "nullptr" value, to generate
@@ -558,21 +603,11 @@ auto spp::asts::GenericParameterAst::Stage11_CodeGen(
   // then inject in the generic argument translations.
   auto cast_name = IdentifierAst::FromType(*Name);
   const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(cast_name.get()));
-  const auto held_type = sym != nullptr and sym->Type != nullptr ? sym->Type : CompType;
+  const auto held_type = sym != nullptr and sym->Type != nullptr ? sym->Type : CompType.Get();
   const auto cmp = MakeUnique<CmpStatementAst>(
-    SPP_NO_ANNOTATIONS, nullptr, std::move(cast_name), nullptr, held_type, nullptr, nullptr);
-  cmp->Stage10_PreCodeGen(sm, meta, ctx);
+    SPP_NO_ANNOTATIONS, nullptr, std::move(cast_name), held_type, nullptr);
+  cmp->GenerateGlobal(sm, meta, ctx);
   return nullptr;
-}
-
-auto spp::asts::GenericParameterAst::GetDummyScopes() const -> Span<Scope* const> {
-  // View the dummy scope vector.
-  return _DummyScopes;
-}
-
-auto spp::asts::GenericParameterAst::ClearDummyScopes() -> void {
-  // Clear the dummy scopes.
-  _DummyScopeAsts.clear();
 }
 
 SPP_MOD_END

@@ -7,279 +7,115 @@ import spp.utils.types;
 import genex;
 import magic_enum;
 
-SPP_MOD_BEGIN
-spp::lex::Lexer::Lexer(Str code, const StrView prelude)
-  : _Code("\n" + std::move(code)) {
-  // Add the prelude at the end so it doesn't offset line numbers from the
-  // actual code. Due to the order-agnostic definition system, this is fine.
-  if (not prelude.empty()) {
-    _PreludeCharOffset = _Code.length();
-    _Code += "\n";
-    _Code += prelude;
+namespace spp::lex {
+  /// Every kind whose name starts with "prefix", with its spelling, the longest
+  /// spelling first and otherwise in the enum's order.
+  static auto SpellingsOf(StrView prefix) -> Vec<Pair<Str, SppTokenType>>;
+
+  /// The kind of a word (a run of letters, digits and underscores).
+  static auto KindOfWord(StrView word) -> SppTokenType;
+
+  /// The symbol "text" starts with, as its kind and length: the longest one, so
+  /// "<<=" is not "<<" then "=".
+  static auto SymbolAt(StrView text) -> Opt<Pair<SppTokenType, std::size_t>>;
+}
+
+auto spp::lex::SpellingsOf(const StrView prefix) -> Vec<Pair<Str, SppTokenType>> {
+  auto out = Vec<Pair<Str, SppTokenType>>();
+  for (auto const &[kind, name] : magic_enum::enum_entries<SppTokenType>()) {
+    if (name.starts_with(prefix)) { out.emplace_back(TokToString(kind), kind); }
   }
+  std::stable_sort(out.begin(), out.end(), [](auto const &a, auto const &b) {
+    return a.first.length() > b.first.length();
+  });
+  return out;
+}
+
+auto spp::lex::KindOfWord(const StrView word) -> SppTokenType {
+  static const auto keywords = SpellingsOf("KW_");
+  const auto first = word.front();
+  if (first >= '0' and first <= '9') { return SppTokenType::LX_NUMBER; }
+
+  // A name cannot start with an underscore, so "_x" is nothing.
+  if (first == '_') { return word.length() == 1 ? SppTokenType::TK_UNDERSCORE : SppTokenType::SP_UNKNOWN; }
+  if (first >= 'A' and first <= 'Z') { return SppTokenType::LX_TYPE_IDENTIFIER; }
+  const auto kw = genex::find_if(keywords, [word](auto const &k) { return k.first == word; });
+  return kw != keywords.end() ? kw->second : SppTokenType::LX_IDENTIFIER;
+}
+
+auto spp::lex::SymbolAt(const StrView text) -> Opt<Pair<SppTokenType, std::size_t>> {
+  static const auto symbols = SpellingsOf("TK_");
+  const auto symbol = genex::find_if(symbols, [text](auto const &s) { return text.starts_with(s.first); });
+  if (symbol == symbols.end()) { return Nullopt; }
+  return Pair(symbol->second, symbol->first.length());
+}
+
+SPP_MOD_BEGIN
+spp::lex::Lexer::Lexer(const StrView code)
+  : _Code(code) {
 }
 
 auto spp::lex::Lexer::Lex() -> Vec<RawToken> {
-  // Define tracker variables.
   auto tokens = Vec<RawToken>();
-  auto in_char = false;
-  auto in_string = false;
-  auto in_single_line_comment = false;
-  tokens.reserve(_Code.length() + 1);
+  auto at = 0uz;
+  auto after_blank = false;
+  auto after_newline = false;
 
-  // The keywords' spellings, from their names ("KW_CLS" is "cls"), built once.
-  static const auto keywords = [] {
-    auto out = Vec<Pair<Str, RawTokenType>>();
-    for (auto [kw, kw_string] : magic_enum::enum_entries<RawTokenType>()) {
-      if (kw_string.starts_with("KW_")) {
-        out.emplace_back(
-          kw_string.substr(3)
-          | genex::views::transform([](auto c) { return static_cast<char>(std::tolower(c)); })
-          | genex::to<Str>(), kw);
-      }
-    }
-    return out;
-  }();
+  // Add the token of "length" bytes starting at "at", and move past it.
+  const auto add = [&](const SppTokenType type, const std::size_t length) {
+    tokens.emplace_back(
+      type, after_blank, after_newline, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(length));
+    at += length;
+    after_blank = after_newline = false;
+  };
 
-  auto i = 0uz;
-  while (i < _Code.length()) {
-    // The first token at or past where the prelude was appended is the first
-    // token that is not the author's. Taken on the way through rather than
-    // worked out afterwards, because a token carries no source offset to work
-    // it out from.
-    if (i >= _PreludeCharOffset and _PreludeTokenIndex == Str::npos) {
-      _PreludeTokenIndex = tokens.size();
+  while (at < _Code.length()) {
+    const auto c = _Code[at];
+
+    if (c == ' ' or c == '\r' or c == '\n') {
+      after_blank = true;
+      after_newline = after_newline or c == '\n';
+      ++at;
     }
 
-    const auto c = _Code[i];
-
-    // Skip any characters in a single-line comment (except terminating newline
-    // character).
-    if (in_single_line_comment and c != '\n') {
-      ++i;
-      continue;
+    // A comment, up to the line break ending it.
+    else if (c == '#') {
+      after_blank = true;
+      at = std::min(_Code.find('\n', at), _Code.length());
     }
 
-    // Append any characters in a character literal as a character token (except
-    // terminating apostrophe).
-    if (in_char and c != '\'') {
-      tokens.emplace_back(RawTokenType::LX_CHARACTER, Str(1, c));
-      ++i;
-      continue;
+    // A string or character, which has no escape for its own quote. One that is
+    // never closed takes the rest of the file, but only its quote is the token.
+    else if (c == '"' or c == '\'') {
+      if (const auto close = _Code.find(c, at + 1); close != StrView::npos) {
+        add(c == '"' ? SppTokenType::LX_STRING : SppTokenType::LX_CHAR, close + 1 - at);
+      }
+      else {
+        add(SppTokenType::SP_UNCLOSED, 1);
+        at = _Code.length();
+      }
     }
 
-    // Append any characters in a string literal as a character token (except
-    // terminating quotation mark).
-    if (in_string and c != '"') {
-      tokens.emplace_back(RawTokenType::LX_CHARACTER, Str(1, c));
-      ++i;
-      continue;
-    }
-
-    // Otherwise, match the character to known tokens and append them to the
-    // token list.
-    switch (c) {
-      case '#': {
-        in_single_line_comment = true;
-        ++i;
-        continue;
-      }
-      case '=': {
-        tokens.emplace_back(RawTokenType::TK_EQUALS_TO, "=");
-        ++i;
-        continue;
-      }
-      case '<': {
-        tokens.emplace_back(RawTokenType::TK_LESS_THAN, "<");
-        ++i;
-        continue;
-      }
-      case '>': {
-        tokens.emplace_back(RawTokenType::TK_GREATER_THAN, ">");
-        ++i;
-        continue;
-      }
-      case '+': {
-        tokens.emplace_back(RawTokenType::TK_PLUS_SIGN, "+");
-        ++i;
-        continue;
-      }
-      case '-': {
-        tokens.emplace_back(RawTokenType::TK_HYPHEN, "-");
-        ++i;
-        continue;
-      }
-      case '*': {
-        tokens.emplace_back(RawTokenType::TK_ASTERISK, "*");
-        ++i;
-        continue;
-      }
-      case '/': {
-        tokens.emplace_back(RawTokenType::TK_SLASH, "/");
-        ++i;
-        continue;
-      }
-      case '%': {
-        tokens.emplace_back(RawTokenType::TK_PERCENT_SIGN, "%");
-        ++i;
-        continue;
-      }
-      case '(': {
-        tokens.emplace_back(RawTokenType::TK_LEFT_PARENTHESIS, "(");
-        ++i;
-        continue;
-      }
-      case ')': {
-        tokens.emplace_back(RawTokenType::TK_RIGHT_PARENTHESIS, ")");
-        ++i;
-        continue;
-      }
-      case '[': {
-        tokens.emplace_back(RawTokenType::TK_LEFT_SQUARE_BRACKET, "[");
-        ++i;
-        continue;
-      }
-      case ']': {
-        tokens.emplace_back(RawTokenType::TK_RIGHT_SQUARE_BRACKET, "]");
-        ++i;
-        continue;
-      }
-      case '{': {
-        tokens.emplace_back(RawTokenType::TK_LEFT_CURLY_BRACE, "{");
-        ++i;
-        continue;
-      }
-      case '}': {
-        tokens.emplace_back(RawTokenType::TK_RIGHT_CURLY_BRACE, "}");
-        ++i;
-        continue;
-      }
-      case '?': {
-        tokens.emplace_back(RawTokenType::TK_QUESTION_MARK, "?");
-        ++i;
-        continue;
-      }
-      case ':': {
-        tokens.emplace_back(RawTokenType::TK_COLON, ":");
-        ++i;
-        continue;
-      }
-      case '&': {
-        tokens.emplace_back(RawTokenType::TK_AMPERSAND, "&");
-        ++i;
-        continue;
-      }
-      case '|': {
-        tokens.emplace_back(RawTokenType::TK_VERTICAL_BAR, "|");
-        ++i;
-        continue;
-      }
-      case '^': {
-        tokens.emplace_back(RawTokenType::TK_CARET, "^");
-        ++i;
-        continue;
-      }
-      case '~': {
-        tokens.emplace_back(RawTokenType::TK_TILDE, "~");
-        ++i;
-        continue;
-      }
-      case '.': {
-        tokens.emplace_back(RawTokenType::TK_PERIOD, ".");
-        ++i;
-        continue;
-      }
-      case ',': {
-        tokens.emplace_back(RawTokenType::TK_COMMA, ",");
-        ++i;
-        continue;
-      }
-      case '@': {
-        tokens.emplace_back(RawTokenType::TK_AT_SIGN, "@");
-        ++i;
-        continue;
-      }
-      case '_': {
-        tokens.emplace_back(RawTokenType::TK_UNDERSCORE, "_");
-        ++i;
-        continue;
-      }
-      case '\'': {
-        tokens.emplace_back(RawTokenType::TK_APOSTROPHE, "'");
-        in_char = not in_char;
-        ++i;
-        continue;
-      }
-      case '"': {
-        tokens.emplace_back(RawTokenType::TK_QUOTATION_MARK, "\"");
-        in_string = not in_string;
-        ++i;
-        continue;
-      }
-      case '!': {
-        tokens.emplace_back(RawTokenType::TK_EXCLAMATION_MARK, "!");
-        ++i;
-        continue;
-      }
-      case ';': {
-        tokens.emplace_back(RawTokenType::TK_SEMICOLON, ";");
-        ++i;
-        continue;
-      }
-      case ' ': {
-        tokens.emplace_back(RawTokenType::TK_SPACE, " ");
-        ++i;
-        continue;
-      }
-      case '\n': {
-        tokens.emplace_back(RawTokenType::TK_LINE_FEED, "\n");
-        in_single_line_comment = false;
-        ++i;
-        continue;
-      }
-      case '\r': {
-        ++i;
-        continue;
-      }
-      default:
-        ;
-    }
-
-    // No symbolic tokens match, so try to match a keyword: a whole word (a run of "IsAlNum" characters) spelled as
-    // one. Only at a word's start; mid-word nothing can match.
-    if (i == 0 or not utils::strings::IsAlNum(_Code[i - 1])) {
-      auto end = i;
+    else if (utils::strings::IsAlNum(c)) {
+      auto end = at;
       while (end < _Code.length() and utils::strings::IsAlNum(_Code[end])) { ++end; }
-      const auto word = StrView(_Code).substr(i, end - i);
-      const auto kw = genex::find_if(keywords, [word](auto const &k) { return k.first == word; });
-      if (kw != keywords.end()) {
-        tokens.emplace_back(kw->second, kw->first);
-        i = end;
-        continue;
-      }
+      add(KindOfWord(_Code.substr(at, end - at)), end - at);
     }
 
-    // Try to match individual characters or numbers, otherwise the token is
-    // unknown.
-    if (('a' <= c and c <= 'z') or ('A' <= c and c <= 'Z')) {
-      tokens.emplace_back(RawTokenType::LX_CHARACTER, Str(1, c));
-      ++i;
-      continue;
+    else if (const auto symbol = SymbolAt(_Code.substr(at)); symbol.has_value()) {
+      add(symbol->first, symbol->second);
     }
-    else if ('0' <= c and c <= '9') {
-      tokens.emplace_back(RawTokenType::LX_DIGIT, Str(1, c));
-      ++i;
-      continue;
-    }
+
+    // Text that is not ASCII is kept together, so no character is cut in half.
     else {
-      tokens.emplace_back(RawTokenType::SP_UNKNOWN, Str(1, c));
-      ++i;
-      continue;
+      const auto is_ascii = [this](const std::size_t i) { return static_cast<unsigned char>(_Code[i]) < 0x80u; };
+      auto end = at + 1;
+      while (not is_ascii(at) and end < _Code.length() and not is_ascii(end)) { ++end; }
+      add(SppTokenType::SP_UNKNOWN, end - at);
     }
   }
 
-  // Add a final EOF token.
-  tokens.emplace_back(RawTokenType::SP_EOF, "");
+  add(SppTokenType::SP_EOF, 0);
   return tokens;
 }
 

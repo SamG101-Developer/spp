@@ -8,7 +8,7 @@ description: "Two memory bugs found via the socket example (2026-09-22): borrowe
   which re-borrows. This emptied every `BufRead::read_line` result. Runtime test in std `tst/std/result.spp` - the
   gtest suite cannot see it (the IR is valid).
 - **Calling a `self`-by-value method through a borrow** (`a.take()` with `a: &mut A`, or on the `&mut` a chaining
-  `cor` returns) was accepted and double-freed. Now E7 in `FunctionCallArgumentGroupAst::Stage8_CheckMemory` (self arg,
+  `cor` returns) was accepted and double-freed. Now E7 in `FunctionCallArgumentGroupAst::CheckMemory` (self arg,
   by-value self param, borrowed non-Copy receiver). It found real std sites: `BigUInt::rem_assign`
   (`self / x`), `Path::div_assign` (`self@ = self.join(..)`) - fixed with `.clone()`. `StrBuilder` became a by-value
   builder (`append(mut self, ..) -> Self`) plus `Clone`.
@@ -24,5 +24,5 @@ the compiler. (1) The loop only built its exit phi under an assignment target - 
 `LoopConditionalExpressionAst::Clone` did not carry `_LoopExitTypeInfo`, and the argument copy overload
 resolution analysed was the only one that had it, so the codegen node read as a `!` loop - now copied. (3) The `exit`
 codegen re-inferred its expression's type to test for `!`, which crashed intermittently (pointer-order dependent) on
-this path; now recorded at Stage 7 (`_ExprIsNever`, carried by Clone). General lesson: analysis results needed in
-codegen must be cached at Stage 7 AND copied by Clone - [[ast-clone-carries-cached-analysis]].
+this path; now recorded in analysis (`_ExprIsNever`, carried by Clone). General lesson: analysis results needed in
+codegen must be cached in analysis AND copied by Clone - [[ast-clone-carries-cached-analysis]].

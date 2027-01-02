@@ -17,7 +17,6 @@ import spp.asts.function_parameter_self_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.orderable_ast;
@@ -39,43 +38,43 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::FunctionParameterGroupAst::FunctionParameterGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Params) &&params,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Params(std::move(params)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::FunctionParameterGroupAst::~FunctionParameterGroupAst() = default;
 
 auto spp::asts::FunctionParameterGroupAst::PosStart() const -> std::size_t {
   // Use the "(" token.
-  return TokL != nullptr ? TokL->PosStart() : Params.empty() ? 0 : Params.front()->PosStart();
+  return TokL != nullptr ? TokL.PosStart() : Params.empty() ? 0 : Params.front()->PosStart();
 }
 
 auto spp::asts::FunctionParameterGroupAst::PosEnd() const -> std::size_t {
   // Use the ")" token.
-  return TokR != nullptr ? TokR->PosEnd() : Params.empty() ? 0 : Params.back()->PosEnd();
+  return TokR != nullptr ? TokR.PosEnd() : Params.empty() ? 0 : Params.back()->PosEnd();
 }
 
 auto spp::asts::FunctionParameterGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<FunctionParameterGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Params),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::FunctionParameterGroupAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
+  SPP_STRING_APPEND_RAW(TokL.Text());
   SPP_STRING_EXTEND(Params, ", ");
-  SPP_STRING_APPEND(TokR);
+  SPP_STRING_APPEND_RAW(TokR.Text());
   SPP_STRING_END;
 }
 
-auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionParameterGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -88,13 +87,6 @@ auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
   const auto variadic_params = Params
     | genex::views::ptr
     | genex::views::cast_dynamic<FunctionParameterVariadicAst*>
-    | genex::to<Vec>();
-
-  const auto param_names = Params
-    | genex::views::transform([](auto const &x) { return x->ExtractNames(); })
-    | genex::views::join
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
     | genex::to<Vec>();
 
   const auto unordered_params = order_utils::DoOrderParams(Params
@@ -112,11 +104,6 @@ auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
     variadic_params.size() > 1,
     ERR_ARGS(*variadic_params[0], *variadic_params[1]));
 
-  // Check there are no duplicate parameter names.
-  RaiseIf<SppIdentifierDuplicateError>(
-    not param_names.empty(),
-    ERR_ARGS(*param_names[0], *param_names[1], "keyword function-argument"));
-
   // Check the parameters are in the correct order.
   RaiseIf<SppOrderInvalidError>(
     not unordered_params.empty(),
@@ -125,16 +112,16 @@ auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
       unordered_params[0].first, *unordered_params[0].second));
 
   // Analyse the parameters.
-  for (auto const &param : Params) { param->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &param : Params) { param->Analyse(sm, meta); }
 }
 
-auto spp::asts::FunctionParameterGroupAst::Stage8_CheckMemory(
+auto spp::asts::FunctionParameterGroupAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check each parameter's memory.
-  for (auto const &param : Params) { param->Stage8_CheckMemory(sm, meta); }
+  for (auto const &param : Params) { param->CheckMemory(sm, meta); }
 }
 
-auto spp::asts::FunctionParameterGroupAst::Stage11_CodeGen(
+auto spp::asts::FunctionParameterGroupAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   CodeGenParams(sm, meta, ctx, 0);
   return nullptr;
@@ -147,7 +134,7 @@ auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
   for (auto const &param : Params) {
     SPP_ASSERT(arg_index < llvm_fn->arg_size());
     // The parameter's binding holds its argument: the value is external, so there is nothing to generate for it.
-    param->Var->Stage11_CodeGen(
+    param->Var->CodeGen(
       sm, meta, ctx, LocalInit{.Precomputed = llvm_fn->getArg(arg_index)});
     ++arg_index;
   }
@@ -155,7 +142,7 @@ auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
   // A stripped "Void" parameter ("RemoveVoidParams") has no argument: its binding holds the one "Void" value, so it
   // has a slot like any other parameter (an intrinsic reads one by its slot).
   for (auto const &param : _VoidParams) {
-    param->Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{.Precomputed = codegen::VoidStructValue(ctx)});
+    param->Var->CodeGen(sm, meta, ctx, LocalInit{.Precomputed = codegen::VoidStructValue(ctx)});
   }
 }
 
@@ -198,8 +185,8 @@ auto spp::asts::FunctionParameterGroupAst::IsVoidParam(
   // ("&Void", "&mut Void", a "&self" of "Void") is a pointer like
   // any other borrow. "self" keeps its convention apart.
   if (const auto self = param.To<FunctionParameterSelfAst>(); self != nullptr and self->Conv != nullptr) { return false; }
-  return param.Type->GetConvention() == nullptr
-    and type_predicates::IsTypeVoid(TypeRef::ForKindCheck(*param.Type, scope), scope);
+  return param.Type.Get()->GetConvention() == nullptr
+    and type_predicates::IsTypeVoid(TypeRef::ForKindCheck(*param.Type.Get(), scope), scope);
 }
 
 auto spp::asts::FunctionParameterGroupAst::RemoveVoidParams(

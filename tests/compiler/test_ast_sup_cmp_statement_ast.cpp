@@ -176,7 +176,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstSupCmpStatementAst,
-  test_valid_sup_constant_read_by_a_stage_7_fold_before_it, R"(
+  test_valid_sup_constant_read_by_a_fold_in_analysis_before_it, R"(
   fun f() -> Void {
     let x: [S32; 6_uz] = [1; K::k]
   }

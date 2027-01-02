@@ -25,7 +25,8 @@ namespace spp::compiler::cfg {
   /// whose "!cfg" condition the target and build mode do not meet, answering
   /// where each was written: from its first annotation to its end, as source
   /// positions, for an editor to grey out. A condition with an unknown key or
-  /// value is an error, raised here.
+  /// value is an error, raised here. What is kept has its "!extends" marked
+  /// ("AnnotationAst::Builtin"), for pre-processing to act on.
   SPP_EXP_FUN auto ApplyCfg(
     asts::ModulePrototypeAst &mod,
     BuildMode mode) -> Vec<Pair<std::size_t, std::size_t>>;

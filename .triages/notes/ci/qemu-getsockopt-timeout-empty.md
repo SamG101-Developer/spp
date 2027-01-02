@@ -1,13 +1,14 @@
 ---
 name: qemu-getsockopt-timeout-empty
 description: "qemu-user returns SO_RCVTIMEO/SO_SNDTIMEO from getsockopt as success with length 0: std's timeout read-back tests fail under every qemu target"
-updated: 2026-10-26
+updated: 2026-12-26
 ---
 
 qemu's `linux-user/syscall.c` `do_getsockopt`, timeout branch (`get_timeout:`), sets `len = 0` when `optval_addr` is
 non-NULL (the condition is inverted; its comment says the NULL case). So under qemu-user any `getsockopt` of
 `SO_RCVTIMEO`/`SO_SNDTIMEO` succeeds, copies nothing and reports length 0. Seen with 11.1.2 on aarch64 and s390x;
-still in qemu master on 2026-10-26. Natively the same C probe reads back 252 ms for 250 ms set.
+fixed in qemu master on 2026-12-20
+(`c49e2aa44a0e`), but still in 11.1.4 and 11.2.0. Natively the same C probe reads back 252 ms for 250 ms set.
 
 **Why:** `spp test --all-libs --target <t> --runner "qemu-<arch> -L <sysroot>"` fails exactly
 `std::tst::net::{tcp,udp}::test_a_{read,write}_timeout_reads_back_as_it_was_set` (550/554 on aarch64) - not an

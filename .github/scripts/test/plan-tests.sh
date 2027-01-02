@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Expand a lane's test matrices: "tests", one gtest cell per mode,
-# and per shard where the lane shards (each carrying the shard
-# count); and "extras", one cell for the rest - STL conformance,
+# Expand a lane's test matrix, "tests": one gtest cell per mode, and
+# per shard where the lane shards (each carrying the shard count),
+# then one cell for the rest, if the lane has any - STL conformance,
 # the codegen checks, and on Linux valgrind and the differential
-# suite - which _lane.yaml runs after the gtest cells, so it never
-# holds a runner a gtest shard is waiting for. "extras" is empty
-# when the lane has none.
+# suite.
 set -euo pipefail
 
 # These land in GITHUB_OUTPUT as JSON, so they are
@@ -48,8 +46,6 @@ for mode in "${mode_list[@]}"; do
   done
 done
 
-matrix() { echo "{\"include\":[$(IFS=,; echo "${entries[*]}")]}"; }
-tests="$(matrix)"
 gtest_cells="${#entries[@]}"
 
 # The rest share one cell, named by each suite's first word
@@ -57,7 +53,6 @@ gtest_cells="${#entries[@]}"
 # label when alone. It is advisory only if every suite in it
 # is; an advisory suite beside a required one stays advisory
 # through its own step's continue-on-error.
-entries=()
 if [ "${#extras[@]}" -gt 0 ]; then
   suites="" label="" advisory=true
   for extra in "${extras[@]}"; do
@@ -70,11 +65,6 @@ if [ "${#extras[@]}" -gt 0 ]; then
   add "$suites" "$label" "$advisory"
 fi
 
-extras_matrix=""
-[ "${#entries[@]}" -gt 0 ] && extras_matrix="$(matrix)"
-{
-  echo "tests=${tests}"
-  echo "extras=${extras_matrix}"
-} >> "${GITHUB_OUTPUT:-/dev/stdout}"
+echo "tests={\"include\":[$(IFS=,; echo "${entries[*]}")]}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
 
-echo "test jobs: ${gtest_cells} gtest, ${#entries[@]} extras"
+echo "test jobs: ${gtest_cells} gtest, $((${#entries[@]} - gtest_cells)) for the other suites"

@@ -39,7 +39,6 @@ import spp.asts.literal_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -549,12 +548,12 @@ auto spp::analyse::utils::pattern_solver::ObjectNode(
   // Each element by the field it names: "field=<pattern>" meets
   // what the type already says of that field.
   const auto names = out.Fields
-    | genex::views::transform([](auto const &field) { return field.Path.back().Name->Val; })
+    | genex::views::transform([](auto const &field) { return field.Path.back().Name->NameId(); })
     | genex::to<Vec>();
   for (auto const &elem : obj.Elems) {
     const auto binding = elem->To<CasePatternVariantDestructureAttributeBindingAst>();
     if (binding == nullptr or binding->Val == nullptr) { continue; }
-    const auto f = genex::position(names, [&](auto const &n) { return n == binding->Name->Val; });
+    const auto f = genex::position(names, [&](auto const &n) { return n == binding->Name->NameId(); });
     if (not f.has_value()) { return UnknownNode(col, path, obj); }
 
     // Read before "field" is moved into "Meet" (c++ argument order
@@ -794,7 +793,7 @@ auto spp::analyse::utils::pattern_solver::CoverageOf(
   for (auto const &[b, branch] : branches | genex::views::enumerate) {
     // Each pattern in the column's terms, once: as a query for
     // what it can match, and below as the row it covers.
-    const auto eq_op = branch->Op != nullptr and branch->Op->TokenType == lex::SppTokenType::TK_EQ;
+    const auto eq_op = branch->Op != nullptr and branch->Op.Kind() == lex::SppTokenType::TK_EQ;
     const auto branch_pats = nodes[b]
       | genex::views::transform([&](auto const &n) { return PatOf(n, scope, eq_op); })
       | genex::to<Vec>();
@@ -878,9 +877,8 @@ auto spp::analyse::utils::pattern_solver::LiteralCheckOf(PatternNode const &node
   // being assigned to.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTarget = nullptr;
     meta.AssignmentTargetType = nullptr;
-    call->Stage7_AnalyseSemantics(sm, meta);
+    call->Analyse(sm, meta);
   }
   auto out = PatternCheck();
   out.K = PatternCheck::Kind::Literal;
@@ -931,17 +929,6 @@ auto spp::analyse::utils::pattern_solver::DeclareSubjectValue(
   ScopeManager &sm) -> Shared<VariableSymbol> {
   // A borrow of the subject, as the tests only read it.
   return DeclareHiddenBorrow(SubjectValueName(), subject.WithoutConvention(), pos, sm);
-}
-
-/// [CHECKED]
-auto spp::analyse::utils::pattern_solver::IsElseBranch(
-  CaseExpressionBranchAst const &branch) -> bool {
-  // Check if either of the two "else" variations of case
-  // patterns are being used.
-  auto const &patterns = branch.Patterns;
-  return not patterns.empty()
-    and (patterns[0]->To<CasePatternVariantElseAst>() != nullptr
-      or patterns[0]->To<CasePatternVariantElseCaseAst>() != nullptr);
 }
 
 auto spp::analyse::utils::pattern_solver::Solve(

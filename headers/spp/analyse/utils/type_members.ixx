@@ -22,6 +22,7 @@ use(spp::asts, struct TypeAst);
 
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
+use_alias(spp::analyse::scopes, VariableSymbol);
 
 /// A uniform way to handle "parts" of types, making attribute
 /// vs indexing a lot easier / cleaner. Provides one way to
@@ -47,7 +48,8 @@ namespace spp::analyse::utils::type_members {
   /// (and its super types' fields), or the indexes for a tuple
   /// or array, of a type as a value of it holds them (a borrow's
   /// parts are those of the type borrowed). Use the new type part
-  /// struct.
+  /// struct. "collapse_arrays" gives an array's first element only:
+  /// enough to ask about its types, never about paths into it.
   SPP_EXP_FUN auto GetAllParts(
     TypeRef const &ref, Scope const &scope, bool collapse_arrays = false) -> Vec<TypePart>;
 
@@ -58,6 +60,16 @@ namespace spp::analyse::utils::type_members {
   /// what this instance's bindings make it.
   SPP_EXP_FUN auto GetAllAttrs(
     TypeSymbol const &cls_sym) -> Vec<Tup<Shared<IdentifierAst>, TypeRef, Scope*>>;
+
+  /// Have the class "attr" is an attribute of (a template, for an instance's)
+  /// work its attributes out, if it has not and can now, and the instance read
+  /// its own from them: what reads one's type asks first
+  /// ("VariableSymbol::TypeRefIn").
+  SPP_EXP_FUN auto QueryFields(VariableSymbol const &attr) -> void;
+
+  /// Have the class "cls_sym" is checked not to hold itself by value, as what
+  /// measures it needs (E15).
+  SPP_EXP_FUN auto QueryHoldsNoSelf(TypeSymbol const &cls_sym, ScopeManager const &sm) -> void;
 
   /// The attribute "name" as written in the class "attr_scope"
   /// is ("GetAllAttrs" gives each attribute's), or nullptr for a
@@ -79,14 +91,6 @@ namespace spp::analyse::utils::type_members {
     CmpStatementAst const &cmp_member, Scope &cls_scope,
     Scope const &own_scope) -> void;
 
-  /**
-   * Drop everything this module has remembered for the compile: @c GetUnimplementedAbstractMethods' answers (keyed on
-   * scope addresses) and @c FindDynHeldByValue's (holding symbols). Neither may outlive the scopes and symbols it
-   * names - a later run allocating one at a freed address would otherwise be handed the old answer.
-   */
-  SPP_EXP_FUN auto ClearCaches()
-    -> void;
-
   /// Collect all the methods on a type that are abstract,
   /// which in turn indicates the type itself is abstract.
   /// Check the abstract methods don't have same signature
@@ -95,13 +99,15 @@ namespace spp::analyse::utils::type_members {
   SPP_EXP_FUN auto GetUnimplementedAbstractMethods(
     Scope const &type_scope) -> Vec<FunctionPrototypeAst const*>;
 
-  /// Whether the abstract method "abs_fn", unimplemented on the
-  /// type, is left so by an error already reported: a recovering
-  /// compile skips an extension block that failed, so a method it
-  /// declares to implement "abs_fn" is missing because of that
-  /// error, and a use of the type is not a second one.
-  SPP_EXP_FUN auto IsLeftUnimplementedByAnError(
-    Scope const &type_scope, FunctionPrototypeAst const &abs_fn) -> bool;
+  /// Whether an extension block over the type has a member that overrides
+  /// nothing. Only a recovering compile carries on past that error, and then a
+  /// method the type leaves unimplemented is its consequence, not a second one.
+  SPP_EXP_FUN auto HasBadOverride(Scope const &type_scope) -> bool;
+
+  /// Check the members of every extension block over a type about to be
+  /// reported as abstract, so one overriding nothing is reported instead. A
+  /// recovering compile reports it against its block, and carries on.
+  SPP_EXP_FUN auto QueryOverrides(Scope const &type_scope) -> void;
 
   /// Get the index of a field on its type, so that LLVM
   /// can determine which slot to push data into. Takes into
@@ -159,22 +165,10 @@ namespace spp::analyse::utils::type_members {
     scopes::TypeId cls, Scope const &cls_scope, Vec<std::uint64_t> const &free, scopes::TypeId wanted,
     Scope const &wanted_scope, bool check_variant, bool check_constraints) -> bool;
 
-  /// How many pointers a value of the type "ref" is: 2 for the
-  /// "Fun*" family (and a "$" mock of one), a { fn_ptr, env_ptr }
-  /// pair; 1 for "Gen"/"GenOnce", the bare "llvm.coro.begin"
-  /// handle; 0 for anything else. The one place this is decided:
-  /// lowering such a type ("RegisterLlvmTypeInfo") and the fields
-  /// a class superimposing one gets prepended
-  /// ("GetSuperimposedFatPointerFieldCount") both read it.
-  SPP_EXP_FUN auto FatPointerWidthOf(
-    TypeRef const &ref, Scope const &scope) -> std::size_t;
-
-  /// Get the number of synthetic fat-pointer fields on this
-  /// type: those of the first "Fun*"/"Gen*" type it superimposes
-  /// ("FatPointerWidthOf"), prepended ahead of its own declared
-  /// fields. The fat pointer fields are always at the start of
-  /// the types for simplicity.
-  SPP_EXP_FUN auto GetSuperimposedFatPointerFieldCount(
+  /// How many generator handles a value of this type starts with: 1
+  /// for a class superimposing "Gen"/"GenOnce" ("Iterator[T]" over
+  /// "Gen[T]"), ahead of its own attributes, else 0.
+  SPP_EXP_FUN auto GenHandleCountOf(
     TypeSymbol const &type_sym) -> std::size_t;
 
   /// The first type a value of @p ref holds by value (itself
@@ -215,11 +209,12 @@ namespace spp::analyse::utils::type_members {
   SPP_EXP_FUN auto FindRecursiveAttrType(
     ClassPrototypeAst const &type, ScopeManager const &sm) -> Shared<TypeAst>;
 
-  /// The number of elements an index can reach in a tuple or an
-  /// array: a tuple's arguments, an array's compile-time "n". An
-  /// index below it is in bounds. The type must be one of them.
+  /// The number of elements an index can reach in a tuple or an array: a tuple's
+  /// arguments, an array's compile-time "n" (its own binding, however written).
+  /// An index below it is in bounds. None for any other type, and for an array
+  /// whose length is a generic, which each instance knows.
   SPP_EXP_FUN auto IndexBoundOf(
-    TypeRef const &ref, Scope const &scope) -> std::size_t;
+    TypeRef const &ref, Scope const &scope) -> Opt<std::size_t>;
 
   /// Get the nth type of a tuple, or for an array, all the types
   /// are the same: read off the instance's identity, where its

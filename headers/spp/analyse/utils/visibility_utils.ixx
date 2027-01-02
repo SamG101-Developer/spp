@@ -14,6 +14,9 @@ use(spp::asts, struct Ast);
 use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::visibility_utils {
+  /// A visibility as it is written ("public"), for an error or an editor.
+  SPP_EXP_FUN auto VisibilityName(asts::utils::Visibility vis) -> StrView;
+
   /// Check if a type member is accessible from where it is being named. The
   /// non-throwing core of normal type member visibility.
   SPP_EXP_FUN auto IsTypeMemberVisible(

@@ -4,6 +4,7 @@ module;
 export module spp.asts.generic_argument_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
+import spp.lex.tokens;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
@@ -15,38 +16,35 @@ use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct GenericSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct GenericParameterGroupAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::GenericArgumentGroupAst final : Ast {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(GenericArgumentGroupAst);
 
   /// The "[" token that opens the generic argument group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The arguments in the group. This can contain both
   /// positional and keyword arguments.
   Vec<Unique<GenericArgumentAst>> Args;
 
   /// The "]" token that closes the generic argument group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   static auto NewEmpty() -> Unique<GenericArgumentGroupAst>;
 
   static auto FromParams(GenericParameterGroupAst const &generic_params) -> Unique<GenericArgumentGroupAst>;
 
   GenericArgumentGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Args) &&args,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~GenericArgumentGroupAst() override;
 
   auto operator==(GenericArgumentGroupAst const &other) const -> bool;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// The keyword argument named "key", of either kind.
   auto At(const char *key) const -> GenericArgumentAst const*;

@@ -105,6 +105,11 @@ auto spp::codegen::RunOptimizationPipeline(
   pass_builder.registerLoopAnalyses(loop_am);
   pass_builder.crossRegisterProxies(loop_am, func_am, cgscc_am, module_am);
 
+  // The "GenOnce" ramps are split before anything else runs ("AddOnceSplitPass"), at every level.
+  pass_builder.registerPipelineStartEPCallback([](llvm::ModulePassManager &mpm, llvm::OptimizationLevel level) {
+    AddOnceSplitPass(mpm, level != llvm::OptimizationLevel::O0);
+  });
+
   // Every coroutine is split by the time the optimiser proper
   // starts: "CoroSplit" runs with the inliner, so a coroutine is
   // inlined into its caller first, which is what lets "CoroElide"

@@ -14,7 +14,7 @@ still holds from it:
 
 - A generic instance with a `Copy` sup is `Copy` only when all its attributes are.
 - Loop exit states are merged (2026-09-28): every `exit` snapshots into its target loop's frame
-  (`memory_state::LoopFrame::ExitStates`, `ExitStmts`), and `LoopConditionalExpressionAst::Stage8` joins all paths out
+  (`memory_state::LoopFrame::ExitStates`, `ExitStmts`), and `LoopConditionalExpressionAst::CheckMemory` joins all paths out
   as `case` branches are (`drop_utils::JoinPaths`).
 - Pattern-guard moves were E114 from here; since 2026-11-24 a guard may move a value, and E114 is only for one moving
   its branch's own bindings or the subject.

@@ -28,6 +28,7 @@ import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
+import spp.utils.per_compile;
 import genex;
 import std;
 
@@ -71,18 +72,18 @@ namespace spp::analyse::utils::dyn_dispatch {
 
 auto spp::analyse::utils::dyn_dispatch::TemplateOf(FunctionPrototypeAst const &proto) -> FunctionPrototypeAst const* {
   auto const *tmpl = &proto;
-  while (tmpl->GetNonGnImpl() != nullptr and tmpl->GetNonGnImpl() != tmpl) { tmpl = tmpl->GetNonGnImpl(); }
+  while (tmpl->Template() != tmpl) { tmpl = tmpl->Template(); }
   return tmpl;
 }
 
 auto spp::analyse::utils::dyn_dispatch::Vtables() -> Map<TypeId, Map<TypeId, VtableRecord>>& {
-  static auto vtables = Map<TypeId, Map<TypeId, VtableRecord>>();
-  return vtables;
+  static auto vtables = spp::utils::PerCompile<Map<TypeId, Map<TypeId, VtableRecord>>>();
+  return *vtables;
 }
 
 auto spp::analyse::utils::dyn_dispatch::Upcasts() -> Map<TypeId, Vec<TypeRef>>& {
-  static auto upcasts = Map<TypeId, Vec<TypeRef>>();
-  return upcasts;
+  static auto upcasts = spp::utils::PerCompile<Map<TypeId, Vec<TypeRef>>>();
+  return *upcasts;
 }
 
 auto spp::analyse::utils::dyn_dispatch::RequireVtableFor(
@@ -119,9 +120,13 @@ auto spp::analyse::utils::dyn_dispatch::WhyNotDispatchable(
     if (not gn->IsInherited) { return Reason{gn.get(), "has generic parameters of its own"}; }
   }
   for (auto const *param : decl.FnParamGroup->GetNonSelfParams()) {
-    if (type_predicates::DoesTypeNameSelf(*param->Type)) { return Reason{param->Type.get(), "names Self in a parameter"}; }
+    if (type_predicates::DoesTypeNameSelf(*param->Type.Get())) {
+      return Reason{param->Type.Written.get(), "names Self in a parameter"};
+    }
   }
-  if (type_predicates::DoesTypeNameSelf(*decl.ReturnType)) { return Reason{decl.ReturnType.get(), "returns Self"}; }
+  if (type_predicates::DoesTypeNameSelf(*decl.ReturnType.Get())) {
+    return Reason{decl.ReturnType.Written.get(), "returns Self"};
+  }
   return Nullopt;
 }
 
@@ -165,7 +170,7 @@ auto spp::analyse::utils::dyn_dispatch::SlotIndexOf(
 
 auto spp::analyse::utils::dyn_dispatch::SlotSignature(
   FunctionPrototypeAst const &proto) -> Str {
-  // Each type by identity: an instantiation's own ("InstanceTypeId"), else as declared, read in the function's scope.
+  // Each type by identity: an instantiation's own, else as declared, read in the function's scope.
   auto const *const scope = proto.GetAstScope();
   if (scope == nullptr) { Ice("a vtable slot's function has no scope: " + proto.PrintSignature("")); }
   const auto named = [scope](scopes::TypeId id) -> Str {
@@ -178,10 +183,10 @@ auto spp::analyse::utils::dyn_dispatch::SlotSignature(
   auto const *const self_param = proto.FnParamGroup->GetSelfParam();
   auto out = Str(self_param != nullptr and self_param->Conv != nullptr ? self_param->Conv->ToString() : "") + "self(";
   for (auto const *param : proto.FnParamGroup->GetNonSelfParams()) {
-    out += named(param->InstanceTypeId != nullptr ? param->InstanceTypeId : scope->TypeIdOf(*param->Type)) + ", ";
+    out += named(param->Type.IdIn(*scope)) + ", ";
   }
   out += ") -> ";
-  out += named(proto.InstanceReturnTypeId != nullptr ? proto.InstanceReturnTypeId : scope->TypeIdOf(*proto.ReturnType));
+  out += named(proto.ReturnType.IdIn(*scope));
   return out;
 }
 
@@ -269,9 +274,4 @@ auto spp::analyse::utils::dyn_dispatch::VtableSlots(
   if (by_concrete == vtables.end()) { return nullptr; }
   const auto hit = by_concrete->second.find(scopes::BareOf(w.Id));
   return hit != by_concrete->second.end() ? &hit->second.Slots : nullptr;
-}
-
-auto spp::analyse::utils::dyn_dispatch::ClearVtables() -> void {
-  Vtables().clear();
-  Upcasts().clear();
 }

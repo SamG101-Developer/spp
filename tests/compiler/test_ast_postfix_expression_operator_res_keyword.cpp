@@ -111,6 +111,39 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A binding typed wider than the resume's result ("&Str or GenDone" into a
+// variant with one more member) still holds the yielded borrow: the generator
+// cannot be dropped while it is used.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorResumeCoroutineAst,
+  test_invalid_res_generator_dropped_while_a_wider_variant_holds_its_yield,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r: &Str or std::generator::GenDone or Bool = a.res()
+    std::mem::ops::drop(a)
+    let y = r
+  }
+)");
+
+// The same holder, with the generator resumed again: the borrow it held is
+// gone.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorResumeCoroutineAst,
+  test_invalid_res_generator_resumed_again_while_a_wider_variant_holds_its_yield,
+  SppUninitializedMemoryUseError, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r: &Str or std::generator::GenDone or Bool = a.res()
+    let s = a.res()
+    let y = r
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstPostfixExpressionOperatorResumeCoroutineAst,
   test_valid_res_void_send_type, R"(

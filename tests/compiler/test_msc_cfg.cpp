@@ -1,5 +1,4 @@
-#include <spp/parse/macros.hpp>
-#include "test_macros.hpp"
+#include "test_macros_parse.hpp"
 
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
@@ -8,8 +7,6 @@ import spp.asts.identifier_ast;
 import spp.asts.module_implementation_ast;
 import spp.asts.module_prototype_ast;
 import spp.compiler.cfg;
-import spp.lex.lexer;
-import spp.parse.parser_spp;
 import genex;
 
 // "!cfg" drops members whose condition the target and build mode do not meet, before analysis. The fixtures use
@@ -205,4 +202,37 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cls A { }
   !public
   sup A { }
+)");
+
+// A module's own "cfg" is no "!cfg", and the prelude's own "!cfg" line does not find it.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCfg,
+  test_valid_function_named_cfg, R"(
+  fun cfg() -> U32 { ret 1_u32 }
+)");
+
+// An annotation of one's own named "cfg" leaves nothing out of a build, by its path or its bare name.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCfg,
+  test_valid_own_cfg_is_not_the_builtin, R"(
+  !annotation(target=Annotation::function)
+  cmp fun cfg(mode: &StrView = "", level: U32 = 0_u32) -> Void { }
+
+  !main::cfg(mode="!dev|rel") fun a() -> Void { }
+  !cfg(mode="!dev|rel") fun b() -> Void { }
+  !cfg(level=3_u32) fun c() -> Void { }
+  fun f() -> Void {
+    a()
+    b()
+    c()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCfg,
+  test_invalid_builtin_cfg_beside_own,
+  SppIdentifierUnknownError, R"(
+  fun cfg() -> U32 { ret 1_u32 }
+  !std::annotations::cfg(mode="!dev|rel") fun a() -> Void { }
+  fun f() -> Void { a() }
 )");

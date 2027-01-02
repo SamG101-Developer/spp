@@ -5,6 +5,7 @@ export module spp.asts.generic_parameter_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.interner;
 import spp.utils.types;
 import llvm;
@@ -12,40 +13,37 @@ import std;
 
 use_common(GenericParameterGroupAst);
 use(spp::asts, struct GenericParameterAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::GenericParameterGroupAst final : Ast {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(GenericParameterGroupAst);
 
   /// The "[" token that opens the generic parameter group.
-  Unique<TokenAst> TokL;
+  lex::Token TokL;
 
   /// The parameters in the group. This can contain both
   /// required and optional parameters.
   Vec<Unique<GenericParameterAst>> Params;
 
   /// The "]" token that closes the generic parameter group.
-  Unique<TokenAst> TokR;
+  lex::Token TokR;
 
   static auto NewEmpty() -> Unique<GenericParameterGroupAst>;
 
   static auto NewEmptyShared() -> Shared<GenericParameterGroupAst>;
 
   GenericParameterGroupAst(
-    decltype(TokL) &&tok_l,
+    lex::Token tok_l,
     decltype(Params) &&params,
-    decltype(TokR) &&tok_r);
+    lex::Token tok_r);
 
   ~GenericParameterGroupAst() override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   SPP_ATTR_NODISCARD auto GetOptionalParams() const -> Vec<GenericParameterAst*>;
 

@@ -4,22 +4,26 @@ import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_unary_expression_ast;
 import spp.asts.type_unary_expression_operator_borrow_ast;
 import spp.asts.type_unary_expression_operator_namespace_ast;
+import spp.utils.interner;
 import genex;
 
+// "name" interned, the first time it is made here.
+#define NAME_ID(name) \
+  [] { static const auto id = spp::utils::Intern(name); return id; }()
+
 #define MAKE_TYPE(ty) \
-  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), nullptr);
+  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, NAME_ID(ty), nullptr);
 
 #define MAKE_TYPE_WITH_GN(ty) \
-  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), std::move(generics));
+  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, NAME_ID(ty), std::move(generics));
 
 #define ADD_NAMESPACE(ns) \
-  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, Str(ns)), nullptr), std::move(type));
+  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, NAME_ID(ns))), std::move(type));
 
 #define ADD_BORROW() \
   type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorBorrowAst>(MakeUnique<ConventionRefAst>(nullptr)), std::move(type));
@@ -315,21 +319,6 @@ auto spp::asts::generate::common_types::TupleType(
   FINISH_TYPE()
 }
 
-auto spp::asts::generate::common_types::TryType(
-  std::size_t pos, Shared<TypeAst> output_type,
-  Shared<TypeAst> residual_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(output_type)
-  ADD_TYPE_GENERIC(residual_type)
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("Try")
-  ADD_NAMESPACE("try")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
 auto spp::asts::generate::common_types::FutureType(
   std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
   MAKE_GENERICS()
@@ -352,26 +341,6 @@ auto spp::asts::generate::common_types::ViewType(
   ADD_NAMESPACE("view")
   ADD_NAMESPACE("std")
   ADD_BORROW()
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::SomeType(
-  std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(inner_type)
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("Some")
-  ADD_NAMESPACE("option")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::None(
-  std::size_t pos) -> Shared<TypeAst> {
-  MAKE_TYPE("None")
-  ADD_NAMESPACE("option")
-  ADD_NAMESPACE("std")
   FINISH_TYPE()
 }
 
@@ -405,58 +374,6 @@ auto spp::asts::generate::common_types::GenOnceType(
 
   MAKE_TYPE_WITH_GN("GenOnce")
   ADD_NAMESPACE("generator")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::IndexMutType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("IndexMut")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::IndexRefType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("IndexRef")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::SliceMutType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("SliceMut")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::SliceRefType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("SliceRef")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
   ADD_NAMESPACE("std")
   FINISH_TYPE()
 }

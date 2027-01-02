@@ -224,3 +224,176 @@ TEST(VoidZeroSized, test_builder_refuses_a_void_value) {
   EXPECT_THROW(ctx.Builder.CreateRet(llvm::ConstantStruct::get(llvm::StructType::get(context), {})),
     spp::InternalCompilerError);
 }
+
+// A parameter written "Void" keeps its place among the others, and only a "Void" argument fills it (bug 175).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_void_argument_before_another, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun f() -> Void { let r = call(nothing(), 5_s32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_void_argument_between_others, R"(
+  fun nothing() -> Void { }
+  fun call(a: S32, v: Void, b: S32) -> S32 { ret a * 10_s32 + b }
+  fun f() -> Void { let r = call(1_s32, nothing(), 2_s32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_void_argument_before_a_pack, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32, ..xs: S32) -> S32 { ret a * 10_s32 + xs.1 }
+  fun f() -> Void { let r = call(nothing(), 1_s32, 7_s32, 2_s32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_void_argument_by_keyword, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun f() -> Void { let r = call(a=5_s32, v=nothing()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_void_argument_before_a_default, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32, b: S32 = 3_s32) -> S32 { ret a * 10_s32 + b }
+  fun f() -> Void { let r = call(nothing(), 1_s32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_void_argument_of_a_method, R"(
+  fun nothing() -> Void { }
+  cls A { !public k: S32 }
+  sup A { !public fun call(&self, v: Void, a: S32) -> S32 { ret self.k + a } }
+  fun f() -> Void { let r = A(k=1_s32).call(nothing(), 5_s32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_generic_function_after_a_written_void_parameter, R"(
+  fun nothing() -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  fun call(v: Void, f: FunRef[(S32,), S32]) -> S32 { ret f(8_s32) }
+  fun f() -> Void { let r = call(nothing(), id) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_void_parameter_left_out, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun f() -> Void { let r = call(5_s32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_value_for_a_void_parameter,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun f() -> Void { let r = call(1_s32, 5_s32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_value_for_a_void_parameter_by_keyword,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun f() -> Void { let r = call(v=1_s32, a=5_s32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_only_the_void_argument_given,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun f() -> Void { let r = call(nothing()) }
+)");
+
+// A "Void" parameter is none, so overloads that differ by one only are the same function twice (bug 176).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_overloads_differing_by_a_void_parameter,
+  SppFunctionPrototypeConflictError, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun call(a: S32) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_overloads_differing_by_a_void_parameter_declared_second,
+  SppFunctionPrototypeConflictError, R"(
+  fun nothing() -> Void { }
+  fun call(a: S32) -> S32 { ret a }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_overloads_of_only_a_void_parameter_and_none,
+  SppFunctionPrototypeConflictError, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void) -> S32 { ret 1_s32 }
+  fun call() -> S32 { ret 2_s32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_overloads_with_the_void_parameter_moved,
+  SppFunctionPrototypeConflictError, R"(
+  fun nothing() -> Void { }
+  fun call(a: S32, v: Void) -> S32 { ret a }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  VoidZeroSized,
+  test_invalid_methods_differing_by_a_void_parameter,
+  SppFunctionPrototypeConflictError, R"(
+  fun nothing() -> Void { }
+  cls A { }
+  sup A {
+    !public fun call(&self, v: Void) -> S32 { ret 1_s32 }
+    !public fun call(&self) -> S32 { ret 2_s32 }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_overloads_differing_by_more_than_a_void_parameter, R"(
+  fun nothing() -> Void { }
+  fun call(v: Void, a: S32) -> S32 { ret a }
+  fun call(a: Bool) -> S32 { ret 9_s32 }
+  fun f() -> Void { let r = call(nothing(), 5_s32) * 10_s32 + call(true) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_overloads_differing_by_a_borrowed_void, R"(
+  fun nothing() -> Void { }
+  fun call(v: &Void) -> S32 { ret 1_s32 }
+  fun call() -> S32 { ret 2_s32 }
+  fun f() -> Void { let r = call() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  VoidZeroSized,
+  test_valid_methods_differing_by_a_generic_parameter, R"(
+  fun nothing() -> Void { }
+  cls A[T] { !public k: S32 }
+  sup [T] A[T] {
+    !public fun m(&self, t: T) -> S32 { ret 1_s32 }
+    !public fun m(&self) -> S32 { ret 2_s32 }
+  }
+  fun f() -> Void { let r = A[S32](k=1_s32).m(5_s32) * 10_s32 + A[S32](k=1_s32).m() }
+)");

@@ -1,19 +1,18 @@
 ---
 name: syntax-rewrites-from-a-parser-dump
-description: "Rewrite a syntax change with a temporary parser dump of token offsets, not a regex; where the s++ snippets hide and the offset traps"
-updated: 2026-11-16
+description: "Rewrite a syntax change with a temporary parser dump of token offsets, not a regex; where the s++ snippets hide"
+updated: 2026-12-31
 ---
 
 For a syntax change a regex cannot place (the closure `(...)` to `|...|` change of 0.7.0: `()` looks like a tuple), let
-the current parser find the sites. Temporarily: record the token indices in the parse function, keep them in a
-registry keyed by the AST pointer, and erase the entry in the AST's destructor, so the ASTs that backtracking throws
-away drop out and only the final tree's remain. A throwaway gtest lexes and parses each listed file and prints byte
-offsets; a script swaps exactly those bytes, checking they hold the expected characters first.
+the current parser find the sites. Temporarily: record the token offsets in the parse function (`_Tokens[i].Offset`,
+bytes into the file since 2026-12-31), keep them in a registry keyed by the AST pointer, and erase the entry in the AST's
+destructor, so the ASTs that backtracking throws away drop out and only the final tree's remain. A throwaway gtest lexes
+and parses each listed file and prints the offsets; a script swaps exactly those bytes, checking they hold the expected
+characters first. An AST's own span is `PosStart() - PositionOf(0)`, also in bytes.
 
-**Offset traps:** a token carries no source offset. `Lexer` prepends a `"\n"` to the code, comments produce no tokens,
-and a CR is dropped. So align each token's `Data` against `"\n" + code` (skipping `#` to the end of the line), then
-subtract one. **GCC:** an exported `inline` variable in a module interface fails ("odr-used inline variable is not
-defined"); export a function under `SPP_EXP_CLS` (`export extern "C++"`), defined in the `.cpp`.
+**GCC:** an exported `inline` variable in a module interface fails ("odr-used inline variable is not defined"); export a
+function under `SPP_EXP_CLS` (`export extern "C++"`), defined in the `.cpp`.
 
 **Where the s++ is:** `.spp` files (std `src`/`tst`, `project`, `examples`, `tests/differential`, `benchmarks`,
 spp-stl `.triages` probes); gtest `R"(...)"` raw strings; codegen checks' heredocs **and** single-quoted shell strings

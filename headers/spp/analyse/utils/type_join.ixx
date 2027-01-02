@@ -2,14 +2,16 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.type_join;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::utils::type_join, class TypeJoin);
+use(spp::analyse::utils::type_join, struct AgreedType);
 use(spp::analyse::utils::type_join, struct JoinedValue);
-use(spp::asts, struct Ast);
 use(spp::asts, struct TypeAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
@@ -19,10 +21,31 @@ namespace spp::analyse::utils::type_join {
   /// in, and whether the path it is on leaves before the join (a
   /// branch that returns), which makes it no value at all.
   SPP_EXP_CLS struct JoinedValue {
-    Ast const *Site = nullptr;
+    asts::Site Site;
     Shared<TypeAst> Type;
     Scope const *TypeScope = nullptr;
     bool Diverges = false;
+  };
+
+  /// What the values of a join agree on: the type, and that type
+  /// resolved where it is read. Neither when no value was given.
+  SPP_EXP_CLS struct AgreedType {
+    Shared<TypeAst> Type;
+    Shared<TypeRef> Ref;
+
+    /// Where the first value that reaches the join is written (the
+    /// first of all, when none does), for an error about the whole:
+    /// the type may be what it is assigned to, which has no value.
+    asts::Site FirstSite;
+
+    /// Every value diverges.
+    bool Diverges = false;
+
+    /// Whether a value comes out of the join, other than "Void": a
+    /// path that ends without one (a "case" no branch matches, a
+    /// loop its condition ends) then needs an "else" to give it.
+    SPP_ATTR_NODISCARD auto GivesValue(
+      Scope const &scope) const -> bool;
   };
 }
 
@@ -38,27 +61,24 @@ namespace spp::analyse::utils::type_join {
 SPP_EXP_CLS class spp::analyse::utils::type_join::TypeJoin {
 public:
   /// A join that the values agree on among themselves, or on
-  /// "target" (read in "target_scope", written at "target_site")
-  /// when the whole is assigned to it.
-  explicit TypeJoin(
-    Shared<TypeAst> target = nullptr, Opt<Scope const&> target_scope = Nullopt, Opt<Ast const&> target_site = Nullopt);
+  /// "target" (read in "target_scope") when the whole is assigned
+  /// to it.
+  explicit TypeJoin(Shared<TypeAst> target = nullptr, Opt<Scope const&> target_scope = Nullopt);
 
   /// Give the join a value, in the order the values are written.
   auto Give(
-    Ast const &site, Shared<TypeAst> type, Scope const &type_scope, bool diverges)
+    asts::Site site, Shared<TypeAst> type, Scope const &type_scope, bool diverges)
     -> void;
 
-  /// The agreed value: its type, and the value (or the target)
-  /// it was taken from, marked "Diverges" when every value does.
-  /// A type mismatch is raised for the first value that does not
-  /// go into it. No type when none was given.
+  /// The type the values agree on. A type mismatch is raised for
+  /// the first value that does not go into it.
   SPP_ATTR_NODISCARD auto Solve() const
-    -> JoinedValue;
+    -> AgreedType;
 
   /// Instantiate the function named by each value as the
   /// overload "agreed" asks for ("fn_values::InstantiateFnValue").
   auto InstantiateFnValues(
-    JoinedValue const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
+    AgreedType const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
     -> void;
 
   /// Whether no value has been given.

@@ -1,7 +1,7 @@
 ---
 name: spp-run-binary-memory-cap
 description: "Why running the compiled S++ binary used to kill WSL, and the ulimit guard that stops it"
-updated: 2026-11-28
+updated: 2026-12-21
 ---
 
 Repeated "WSL crashed" events during 2026-08-31 were **not** the harness: the kernel OOM-killer was
@@ -32,7 +32,9 @@ reported 0/554 in the STL conformance step. Keep the `&&` elsewhere: `;` would r
 gtest runs do). bash's `ulimit -v` sets the hard limit too, so the per-test `ulimit -v <kb>` cannot raise it: every
 test prints `ulimit: error setting limit (Operation not permitted)`, "A test did not finish", and the suite reports
 0/516 - which looks like a compiler regression and is not. Start `spp test` before the `ulimit`, or from a fresh shell,
-or set `SPP_MEMORY_LIMIT_KB=0` for that one run.
+or set `SPP_MEMORY_LIMIT_KB=0` for that one run. The same holds for `tests/codegen/run.sh`: under a
+`ulimit -v`, `check-run-args`, `check-run-lib` and `check-transitive-deps` fail (`spp run` exits 2) and every other check
+passes (seen 2026-12-21); run the suite without one.
 
 **Do not remove this to "speed something up".** Without it, any non-terminating allocation loop in
 `.spp` code is a machine-killer, and those are easy to write — see `no-benchmark-runs` for the

@@ -764,3 +764,159 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let r = fut.await
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_valid_async_borrowing_method_on_a_temporary, R"(
+  cls Holder {
+    !public
+    n: S32
+  }
+
+  cls Outer {
+    !public
+    inner: Holder
+  }
+
+  sup Holder {
+    !public
+    fun read(&self, k: S32) -> S32 { ret self.n + k }
+
+    !public
+    fun eat(self, k: S32) -> S32 { ret self.n * k }
+  }
+
+  fun g() -> Void {
+    let f = async Holder(n=1).read(2)
+    let x = f.await
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_valid_async_moved_attribute_receiver_with_a_compound_argument, R"(
+  cls Holder {
+    !public
+    n: S32
+  }
+
+  cls Outer {
+    !public
+    inner: Holder
+  }
+
+  sup Holder {
+    !public
+    fun read(&self, k: S32) -> S32 { ret self.n + k }
+
+    !public
+    fun eat(self, k: S32) -> S32 { ret self.n * k }
+  }
+
+  fun g() -> Void {
+    let o = Outer(inner=Holder(n=1))
+    let h = Holder(n=2)
+    let f = async o.inner.eat(h.read(3))
+    let x = f.await
+  }
+)");
+
+// The receiver is evaluated before the arguments, so it is moved by the time one reads it, as in a call without "async".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_invalid_async_argument_reading_the_moved_attribute_receiver,
+  SppUninitializedMemoryUseError, R"(
+  cls Holder {
+    !public
+    n: S32
+  }
+
+  cls Outer {
+    !public
+    inner: Holder
+  }
+
+  sup Holder {
+    !public
+    fun read(&self, k: S32) -> S32 { ret self.n + k }
+
+    !public
+    fun eat(self, k: S32) -> S32 { ret self.n * k }
+  }
+
+  fun g() -> Void {
+    let o = Outer(inner=Holder(n=1))
+    let f = async o.inner.eat(o.inner.read(3))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_valid_async_nested_in_its_own_arguments, R"(
+  fun inc(a: S32) -> S32 { ret a + 1 }
+
+  fun g() -> Void {
+    let x = (async inc((async inc((async inc(1)).await)).await)).await
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_invalid_async_argument_that_never_finishes,
+  SppUnreachableCodeError, R"(
+  fun inc(a: S32) -> S32 { ret a + 1 }
+
+  fun g() -> Void {
+    let f = async inc({ ret })
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_valid_async_tuple_argument_naming_a_local, R"(
+  fun first(t: (S32, S32)) -> S32 { ret t.0 }
+
+  fun g() -> Void {
+    let x = 4
+    let f = async first((x, 2))
+    let y = f.await
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_valid_async_array_argument_naming_a_local, R"(
+  fun take(a: [S32; 2_uz], b: [S32; 3_uz]) -> Void { }
+
+  fun g() -> Void {
+    let x = 4
+    let f = async take([x, 2], [x; 3_uz])
+    f.await
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_valid_async_nested_tuple_argument, R"(
+  fun inc(a: S32) -> S32 { ret a + 1 }
+  fun take(a: ((S32, Str), S32)) -> Void { }
+
+  fun g() -> Void {
+    let s = Str::from("hello")
+    let f = async take(((inc(1), s), inc(2)))
+    f.await
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_invalid_async_using_a_local_moved_into_a_tuple_argument,
+  SppUninitializedMemoryUseError, R"(
+  fun take(a: (Str, S32)) -> Void { }
+
+  fun g() -> Void {
+    let s = Str::from("hello")
+    let f = async take((s, 1))
+    let t = s
+  }
+)");

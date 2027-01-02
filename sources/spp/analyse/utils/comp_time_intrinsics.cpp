@@ -1,12 +1,17 @@
 module;
 #include <spp/macros.hpp>
+#include <spp/analyse/macros.hpp>
 
 module spp.analyse.utils.comp_time_intrinsics;
+import spp.analyse.errors.semantic_error;
+import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.type_members;
+import spp.analyse.utils.type_predicates;
+import spp.asts.array_literal_explicit_elements_ast;
+import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.expression_ast;
@@ -15,17 +20,17 @@ import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_group_ast;
-import spp.asts.object_initializer_argument_keyword_ast;
-import spp.asts.object_initializer_argument_shorthand_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.token_ast;
+import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_size;
 import spp.codegen.llvm_target;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.numbers;
 import spp.utils.strings;
@@ -35,19 +40,19 @@ import llvm;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeSymbol);
-use_alias(spp::asts, Ast);
+use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
+use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, BooleanLiteralAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, FloatLiteralAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, IntegerLiteralAst);
-use_alias(spp::asts, ObjectInitializerArgumentAst);
-use_alias(spp::asts, ObjectInitializerArgumentKeywordAst);
-use_alias(spp::asts, ObjectInitializerArgumentShorthandAst);
 use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
+use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompTimeCallArgs);
+use_alias(spp::lex, SppTokenType);
 
 namespace spp::analyse::utils::comp_time_intrinsics {
   namespace {
@@ -73,7 +78,7 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     /// it by - what std's method for it calls ("S32::add" calls
     /// "sadd", "F32::ne" calls "one"); null where there is none.
     struct BinaryOp {
-      StrView Op;
+      SppTokenType Op;
       Unique<ExpressionAst> (*Int)(ExpressionAst const &, ExpressionAst const &);
       Unique<ExpressionAst> (*Float)(ExpressionAst const &, ExpressionAst const &);
       Unique<ExpressionAst> (*Bool)(ExpressionAst const &, ExpressionAst const &);
@@ -124,14 +129,6 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   static auto FloatLimit(
     CompTimeCtx const &ctx, bool max) -> Unique<FloatLiteralAst>;
 
-  /// The argument setting @p name in an object initializer,
-  /// if there is one. An autofill argument ("..old") sets no
-  /// attribute of its own, whatever its value is called.
-  static auto FindNamedArg(
-    ObjectInitializerAst const &init,
-    IdentifierAst const &name)
-    -> ObjectInitializerArgumentAst*;
-
   /// An intrinsic over two literals of one kind, read as the expressions a fold has.
   template <typename Lit, auto Fn>
   static auto Over(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
@@ -142,25 +139,25 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   static auto ShiftRightOfType(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
 
   static constexpr auto kBinaryOps = std::to_array<BinaryOp>({
-    {"+", Over<Int, StdIntrinsicsAdd>, Over<Flt, StdIntrinsicsFadd>, nullptr},
-    {"-", Over<Int, StdIntrinsicsSub>, Over<Flt, StdIntrinsicsFsub>, nullptr},
-    {"*", Over<Int, StdIntrinsicsMul>, Over<Flt, StdIntrinsicsFmul>, nullptr},
-    {"/", Over<Int, StdIntrinsicsDiv>, Over<Flt, StdIntrinsicsFdiv>, nullptr},
-    {"%", Over<Int, StdIntrinsicsRem>, Over<Flt, StdIntrinsicsFrem>, nullptr},
-    {"<<", Over<Int, StdIntrinsicsBitShl>, nullptr, nullptr},
-    {">>", ShiftRightOfType, nullptr, nullptr},
-    {"|", Over<Any, StdIntrinsicsBitIor>, nullptr, Over<Any, StdIntrinsicsBitIor>},
-    {"&", Over<Any, StdIntrinsicsBitAnd>, nullptr, Over<Any, StdIntrinsicsBitAnd>},
-    {"^", Over<Any, StdIntrinsicsBitXor>, nullptr, Over<Any, StdIntrinsicsBitXor>},
-    {"==", Over<Any, StdIntrinsicsEq>, Over<Flt, StdIntrinsicsOeq>, Over<Any, StdIntrinsicsEq>},
-    {"!=", Over<Any, StdIntrinsicsNe>, Over<Flt, StdIntrinsicsUne>, Over<Any, StdIntrinsicsNe>},
-    {"<", Over<Int, StdIntrinsicsLt>, Over<Flt, StdIntrinsicsOlt>, nullptr},
-    {"<=", Over<Int, StdIntrinsicsLe>, Over<Flt, StdIntrinsicsOle>, nullptr},
-    {">", Over<Int, StdIntrinsicsGt>, Over<Flt, StdIntrinsicsOgt>, nullptr},
-    {">=", Over<Int, StdIntrinsicsGe>, Over<Flt, StdIntrinsicsOge>, nullptr},
+    {SppTokenType::TK_ADD, Over<Int, StdIntrinsicsAdd>, Over<Flt, StdIntrinsicsFadd>, nullptr},
+    {SppTokenType::TK_SUB, Over<Int, StdIntrinsicsSub>, Over<Flt, StdIntrinsicsFsub>, nullptr},
+    {SppTokenType::TK_MUL, Over<Int, StdIntrinsicsMul>, Over<Flt, StdIntrinsicsFmul>, nullptr},
+    {SppTokenType::TK_DIV, Over<Int, StdIntrinsicsDiv>, Over<Flt, StdIntrinsicsFdiv>, nullptr},
+    {SppTokenType::TK_REM, Over<Int, StdIntrinsicsRem>, Over<Flt, StdIntrinsicsFrem>, nullptr},
+    {SppTokenType::TK_BIT_SHL, Over<Int, StdIntrinsicsBitShl>, nullptr, nullptr},
+    {SppTokenType::TK_BIT_SHR, ShiftRightOfType, nullptr, nullptr},
+    {SppTokenType::TK_BIT_IOR, Over<Any, StdIntrinsicsBitIor>, nullptr, Over<Any, StdIntrinsicsBitIor>},
+    {SppTokenType::TK_BIT_AND, Over<Any, StdIntrinsicsBitAnd>, nullptr, Over<Any, StdIntrinsicsBitAnd>},
+    {SppTokenType::TK_BIT_XOR, Over<Any, StdIntrinsicsBitXor>, nullptr, Over<Any, StdIntrinsicsBitXor>},
+    {SppTokenType::TK_EQ, Over<Any, StdIntrinsicsEq>, Over<Flt, StdIntrinsicsOeq>, Over<Any, StdIntrinsicsEq>},
+    {SppTokenType::TK_NE, Over<Any, StdIntrinsicsNe>, Over<Flt, StdIntrinsicsUne>, Over<Any, StdIntrinsicsNe>},
+    {SppTokenType::TK_LT, Over<Int, StdIntrinsicsLt>, Over<Flt, StdIntrinsicsOlt>, nullptr},
+    {SppTokenType::TK_LE, Over<Int, StdIntrinsicsLe>, Over<Flt, StdIntrinsicsOle>, nullptr},
+    {SppTokenType::TK_GT, Over<Int, StdIntrinsicsGt>, Over<Flt, StdIntrinsicsOgt>, nullptr},
+    {SppTokenType::TK_GE, Over<Int, StdIntrinsicsGe>, Over<Flt, StdIntrinsicsOge>, nullptr},
     // "and" and "or" are built in, short-circuiting, so no intrinsic folds them; over two values, they are "&", "|".
-    {"and", nullptr, nullptr, Over<Any, StdIntrinsicsBitAnd>},
-    {"or", nullptr, nullptr, Over<Any, StdIntrinsicsBitIor>},
+    {SppTokenType::KW_AND, nullptr, nullptr, Over<Any, StdIntrinsicsBitAnd>},
+    {SppTokenType::KW_OR, nullptr, nullptr, Over<Any, StdIntrinsicsBitIor>},
   });
 }
 
@@ -226,18 +223,6 @@ auto spp::analyse::utils::comp_time_intrinsics::FloatLimit(
   return FloatLiteralAst::FromApVal(max ? hi : lo, name);
 }
 
-auto spp::analyse::utils::comp_time_intrinsics::FindNamedArg(
-  ObjectInitializerAst const &init,
-  IdentifierAst const &name)
-  -> ObjectInitializerArgumentAst* {
-  for (auto const &arg : init.ArgGroup->Args) {
-    const auto shorthand = arg->To<ObjectInitializerArgumentShorthandAst>();
-    if (shorthand != nullptr and shorthand->TokEllipsis != nullptr) { continue; }
-    if (arg->Name != nullptr and *arg->Name == name) { return arg.get(); }
-  }
-  return nullptr;
-}
-
 template <typename Lit, auto Fn>
 auto spp::analyse::utils::comp_time_intrinsics::Over(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
   return Fn(*lhs.As<Lit>(), *rhs.As<Lit>());
@@ -252,99 +237,66 @@ auto spp::analyse::utils::comp_time_intrinsics::ShiftRightOfType(ExpressionAst c
   return StdIntrinsicsBitShr(l, r);
 }
 
-auto spp::analyse::utils::comp_time_intrinsics::SetCompTimeAttrValue(
-  ObjectInitializerAst const &object_in, Ast const &attribute_in,
-  Unique<ExpressionAst> &&value, ScopeManager const &sm) -> void {
-  auto const *object = &object_in;
-  auto const *attribute = &attribute_in;
-  // Firstly, we need to split the "attribute" as it may be
-  // a dotted path.
-  auto attr_path = Vec<Shared<IdentifierAst>>();
-  while (true) {
-    // Ensure we are looking at a postfix expression.
-    const auto postfix = attribute->To<PostfixExpressionAst>();
-    if (postfix == nullptr) { break; }
-
-    // Ensure the operator is a runtime member access.
-    const auto member_access = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-    if (member_access == nullptr) { break; }
-
-    // Push the member name to the path and continue down the
-    // lhs.
-    attr_path.push_back(member_access->Name);
-    attribute = postfix->Lhs.get();
-  }
-
-  // Reverse the attribute path to get the correct order. The
-  // root variable is not in it: that is "object".
-  attr_path |= genex::actions::reverse;
-
-  // Walk from the object down to the attribute being set. An
-  // attribute already holding an object initializer is walked
-  // into; one missing, or holding anything else, is given a
-  // new initializer of its type, seeded from its old value
-  // ("..old") so the rest of it is kept. The last attribute's
-  // value is replaced, or added if it is missing.
-  auto const *current = object;
-  auto current_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(object->Type.get()));
-
-  // An argument added for "name" of "current_sym" fills that attribute ("AttrIndex"): a path names a field, so the name
-  // is unique.
-  const auto named_arg = [](TypeSymbol const &owner, Shared<IdentifierAst> const &name, Unique<ExpressionAst> &&val) {
-    auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(AstCloneShared(name), nullptr, std::move(val));
-    const auto indices = type_members::AttrIndicesOf(type_members::GetAllAttrs(owner), *name);
-    if (not indices.empty()) { arg->AttrIndex = indices.front(); }
-    return arg;
+auto spp::analyse::utils::comp_time_intrinsics::CompTimePart(
+  ExpressionAst &value, IdentifierAst const &name, const std::size_t index) -> Unique<ExpressionAst>* {
+  const auto elem_of = [index](Vec<Unique<ExpressionAst>> &elems) {
+    return index < elems.size() ? &elems[index] : nullptr;
   };
-
-  for (auto i = 0uz; i < attr_path.size(); ++i) {
-    auto const &attr_name = attr_path[i];
-    auto *const arg = FindNamedArg(*current, *attr_name);
-    if (i + 1 == attr_path.size()) {
-      if (arg != nullptr) { arg->Val = std::move(value); }
-      else {
-        current->ArgGroup->Args.emplace_back(named_arg(*current_sym, attr_name, std::move(value)));
-      }
-      return;
-    }
-
-    auto const *const owner_sym = current_sym;
-    const auto attr_type = current_sym->LinkedScope->FindVarSymbol(FromPtr(attr_name.get()))->Type;
-    current_sym = current_sym->LinkedScope->FindTypeSymbol(FromPtr(attr_type.get()));
-    if (const auto inner = arg != nullptr ? arg->Val->To<ObjectInitializerAst>() : nullptr; inner != nullptr) {
-      current = inner;
-      continue;
-    }
-
-    auto new_init = MakeUnique<ObjectInitializerAst>(current_sym->FqName(), nullptr);
-    const auto new_init_ptr = new_init.get();
-    if (arg != nullptr) {
-      new_init->ArgGroup->Args.emplace_back(
-        ObjectInitializerArgumentShorthandAst::CreateAutoFillArg(std::move(arg->Val)));
-      arg->Val = std::move(new_init);
-    }
-    else {
-      current->ArgGroup->Args.emplace_back(named_arg(*owner_sym, attr_name, std::move(new_init)));
-    }
-    current = new_init_ptr;
+  if (const auto tup = value.To<TupleLiteralAst>(); tup != nullptr) { return elem_of(tup->Elems); }
+  if (const auto arr = value.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) { return elem_of(arr->Elems); }
+  if (const auto rep = value.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
+    return index < rep->Count() ? &rep->Elem : nullptr;
   }
+
+  const auto obj = value.To<ObjectInitializerAst>();
+  if (obj == nullptr) { return nullptr; }
+  const auto arg = genex::find_if(obj->ArgGroup->Args, [&](auto const &a) {
+    return a->Name != nullptr and *a->Name == name;
+  });
+  return arg != obj->ArgGroup->Args.end() ? &(*arg)->Val : nullptr;
 }
 
-auto spp::analyse::utils::comp_time_intrinsics::GetCompTimeAttrValue(
-  ObjectInitializerAst const &object,
-  IdentifierAst const &attribute)
-  -> Unique<ExpressionAst> {
-  // The argument setting the attribute, or else whatever an autofill argument ("..old") supplies for it.
-  if (const auto arg = FindNamedArg(object, attribute); arg != nullptr) { return AstClone(arg->Val); }
-  for (auto const &arg : object.ArgGroup->Args) {
-    const auto shorthand = arg->To<ObjectInitializerArgumentShorthandAst>();
-    const auto source = shorthand != nullptr and shorthand->TokEllipsis != nullptr
-      ? shorthand->Val->To<ObjectInitializerAst>()
-      : nullptr;
-    if (source == nullptr) { continue; }
-    if (auto value = GetCompTimeAttrValue(*source, attribute); value != nullptr) { return value; }
+auto spp::analyse::utils::comp_time_intrinsics::AssignCompTime(
+  ExpressionAst const &place, Unique<ExpressionAst> &&value, ScopeManager const &sm) -> void {
+  IMPORT_UTILS;
+
+  // The steps from the variable to the place, outermost last.
+  auto steps = Vec<PostfixExpressionOperatorRuntimeMemberAccessAst const*>();
+  auto root = asts::Unparenthesised(place);
+  while (const auto postfix = root->To<PostfixExpressionAst>()) {
+    const auto step = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
+    if (step == nullptr) { break; }
+    steps.push_back(step);
+    root = asts::Unparenthesised(*postfix->Lhs);
   }
-  return nullptr;
+
+  const auto id = root->To<IdentifierAst>();
+  const auto sym = id != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(id)) : nullptr;
+  RaiseIf<SppInvalidCompTimeOperationError>(sym == nullptr, ERR_ARGS(place));
+  if (steps.empty()) {
+    sym->CompTimeValue = std::move(value);
+    return;
+  }
+
+  // One element of a repeated array is about to differ from the others, so it
+  // is written out first.
+  const auto writable = [](auto &slot) -> ExpressionAst& {
+    if (const auto rep = slot->template To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
+      slot = rep->WrittenOut();
+    }
+    return *slot;
+  };
+
+  // Walk from the variable's value, made its own, down to the part.
+  RaiseIf<SppInvalidCompTimeOperationError>(sym->OwnCompTimeValue() == nullptr, ERR_ARGS(place));
+  auto *within = &writable(sym->CompTimeValue);
+  auto *part = static_cast<Unique<ExpressionAst>*>(nullptr);
+  for (const auto step : steps | genex::views::reverse) {
+    if (part != nullptr) { within = &writable(*part); }
+    part = CompTimePart(*within, *step->Name, step->ElementIndex().value_or(0));
+    RaiseIf<SppInvalidCompTimeOperationError>(part == nullptr, ERR_ARGS(place));
+  }
+  *part = std::move(value);
 }
 
 template <typename Op>
@@ -885,6 +837,20 @@ auto spp::analyse::utils::comp_time_intrinsics::ValueKeyOf(
   return Nullopt;
 }
 
+auto spp::analyse::utils::comp_time_intrinsics::ZeroKeyOf(
+  scopes::TypeRef const &type, scopes::Scope const &scope) -> Opt<scopes::CompKey> {
+  using scopes::CompKey;
+  using asts::generate::common_types_precompiled::SIZED_FLOAT;
+  using asts::generate::common_types_precompiled::SIZED_INTEGER;
+  if (type_predicates::IsTypeBool(type, scope)) { return CompKey::OfBool(false); }
+  if (not type.IsA(*SIZED_INTEGER, scope) and not type.IsA(*SIZED_FLOAT, scope)) { return Nullopt; }
+  const auto suffix = SizedNumericLiteralTypeName(FromPtr(type.Symbol));
+  if (suffix.empty()) { return Nullopt; }
+  return suffix.starts_with('f')
+    ? CompKey::OfFloat(spp::utils::numbers::IntToApFloat(0, suffix), suffix)
+    : CompKey::OfInt(*spp::utils::numbers::IntToApInt(0, suffix), suffix);
+}
+
 auto spp::analyse::utils::comp_time_intrinsics::LiteralOf(
   scopes::CompKey const &key) -> Unique<ExpressionAst> {
   if (key.Kind != scopes::CompKey::Part::Value) { return nullptr; }
@@ -897,7 +863,7 @@ auto spp::analyse::utils::comp_time_intrinsics::LiteralOf(
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::FoldBinaryOp(
-  const StrView op, ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
+  const SppTokenType op, ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
   // The intrinsic for the operator over this kind of operand;
   // operands of two kinds have none.
   const auto entry = genex::find_if(kBinaryOps, [op](auto const &e) { return e.Op == op; });
@@ -917,8 +883,9 @@ auto spp::analyse::utils::comp_time_intrinsics::FoldBinaryOp(
   }
 
   // What the call raises (E90, E91) does not fold.
-  if ((op == "/" or op == "%") and IsZeroDivisor(rhs)) { return nullptr; }
-  if ((op == "<<" or op == ">>") and IsShiftTooWide(*lhs.As<IntegerLiteralAst>(), *rhs.As<IntegerLiteralAst>())) {
+  if ((op == SppTokenType::TK_DIV or op == SppTokenType::TK_REM) and IsZeroDivisor(rhs)) { return nullptr; }
+  if ((op == SppTokenType::TK_BIT_SHL or op == SppTokenType::TK_BIT_SHR)
+    and IsShiftTooWide(*lhs.As<IntegerLiteralAst>(), *rhs.As<IntegerLiteralAst>())) {
     return nullptr;
   }
   return fn(lhs, rhs);

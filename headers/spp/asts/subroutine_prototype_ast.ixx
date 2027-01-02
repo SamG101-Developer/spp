@@ -5,6 +5,7 @@ export module spp.asts.subroutine_prototype_ast;
 import spp.asts.ast_kind;
 import spp.asts.function_prototype_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
@@ -16,18 +17,15 @@ SPP_EXP_CLS struct spp::asts::SubroutinePrototypeAst final : FunctionPrototypeAs
 
   SubroutinePrototypeAst(
     decltype(Annotations) &&annotations,
-    decltype(TokCmp) &&tok_cmp,
-    decltype(TokFun) &&tok_fun,
+    lex::Token tok_cmp,
+    lex::Token tok_fun,
     decltype(Name) name,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(FnParamGroup) &&param_group,
-    decltype(TokArrow) &&tok_arrow,
-    decltype(ReturnType) return_type,
+    Shared<TypeAst> return_type,
     decltype(Impl) &&impl);
 
   ~SubroutinePrototypeAst() override;
-
-  SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override;
 
   SPP_ATTR_NODISCARD auto CloneSignature() const -> Unique<FunctionPrototypeAst> override;
 
@@ -35,8 +33,4 @@ SPP_EXP_CLS struct spp::asts::SubroutinePrototypeAst final : FunctionPrototypeAs
 
 protected:
   auto _AfterBody(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-private:
-  SPP_ATTR_NODISCARD auto _CloneWithImpl(
-    decltype(Impl) &&impl) const -> Unique<SubroutinePrototypeAst>;
 };

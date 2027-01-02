@@ -17,7 +17,6 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -32,47 +31,32 @@ use_alias(spp::asts::meta, CompilerMetaData);
 SPP_MOD_BEGIN
 spp::asts::SubroutinePrototypeAst::SubroutinePrototypeAst(
   decltype(Annotations) &&annotations,
-  decltype(TokCmp) &&tok_cmp,
-  decltype(TokFun) &&tok_fun,
+  const lex::Token tok_cmp,
+  const lex::Token tok_fun,
   decltype(Name) name,
   decltype(GnParamGroup) &&generic_param_group,
   decltype(FnParamGroup) &&param_group,
-  decltype(TokArrow) &&tok_arrow,
-  decltype(ReturnType) return_type,
+  Shared<TypeAst> return_type,
   decltype(Impl) &&impl) :
   FunctionPrototypeAst(
-    std::move(annotations), std::move(tok_cmp), std::move(tok_fun), std::move(name),
-    std::move(generic_param_group), std::move(param_group), std::move(tok_arrow),
+    std::move(annotations), tok_cmp, tok_fun.Or(lex::SppTokenType::KW_FUN), std::move(name),
+    std::move(generic_param_group), std::move(param_group),
     std::move(return_type), std::move(impl)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokFun, lex::SppTokenType::KW_FUN, "fun");
 }
 
 spp::asts::SubroutinePrototypeAst::~SubroutinePrototypeAst() = default;
 
-auto spp::asts::SubroutinePrototypeAst::Clone() const -> Unique<Ast> {
-  return _CloneWithImpl(AstClone(Impl));
-}
-
 auto spp::asts::SubroutinePrototypeAst::CloneSignature() const -> Unique<FunctionPrototypeAst> {
-  return _CloneWithImpl(nullptr);
-}
-
-auto spp::asts::SubroutinePrototypeAst::_CloneWithImpl(
-  decltype(Impl) &&impl) const -> Unique<SubroutinePrototypeAst> {
-  IMPORT_UTILS;
-  // A signature-only clone (an instantiation) takes no copy of the template's body snapshot.
-  const auto with_body = impl != nullptr;
   auto ast = MakeUnique<SubroutinePrototypeAst>(
-    AstCloneVec(Annotations),
-    AstClone(TokCmp),
-    AstClone(TokFun),
+    decltype(Annotations)(),
+    TokCmp,
+    TokFun,
     AstClone(Name),
     AstClone(GnParamGroup),
     AstClone(FnParamGroup),
-    AstClone(TokArrow),
-    AstClone(ReturnType),
-    std::move(impl));
-  _CloneStateInto(*ast, with_body);
+    ReturnType.Written,
+    nullptr);
+  _CloneStateInto(*ast);
   return ast;
 }
 
@@ -81,7 +65,7 @@ auto spp::asts::SubroutinePrototypeAst::_AfterBody(
   IMPORT_UTILS;
   // Check for a void return type.
   const auto is_void = type_predicates::IsTypeVoid(
-    TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope);
+    ReturnType.In(*sm.CurrentScope), *sm.CurrentScope);
 
   // Check there is a return statement at the end (for non-void
   // functions).
@@ -94,7 +78,7 @@ auto spp::asts::SubroutinePrototypeAst::_AfterBody(
   const auto body_diverges = Impl->Diverges(sm, meta);
   RaiseIf<SppFunctionSubroutineMissingReturnStatementError>(
     not is_void and not annotation_blocks_ret and not body_diverges,
-    ERR_ARGS(*final_member, *ReturnType, *ReturnType));
+    ERR_ARGS(final_member, *ReturnType.Written, *ReturnType.Get()));
 
   // Ffi functions cannot be generic, otherwise we get
   // multiple prototypes for the singular C function,

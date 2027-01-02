@@ -6,6 +6,8 @@ module;
 export module spp.analyse.errors.semantic_error_builder;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
+import spp.asts.site;
+import spp.asts.type_ast;
 import spp.utils.error_formatter;
 import spp.utils.errors;
 import spp.utils.ice;
@@ -15,7 +17,6 @@ import genex;
 import std;
 
 use(spp::asts, struct Ast);
-use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
 use_alias(spp::analyse::scopes, Scope);
@@ -74,7 +75,7 @@ namespace spp {
       if constexpr (detail::kIsErrType<std::remove_cvref_t<T>>) {
         auto type = arg.Ref.AstIn(*arg.In);
         SPP_ASSERT(type != nullptr);
-        if (arg.At != nullptr) { type = type->WithSourceSpanAt(*arg.At); }
+        if (arg.At != nullptr) { type = asts::TypeAst::WithSourceSpanAt(std::move(type), *arg.At); }
         named.emplace_back(type);
         return static_cast<asts::Ast const&>(*type);
       }
@@ -157,12 +158,12 @@ private:
 
     auto footer = error.ErrorInfo.end();
     for (auto it = error.ErrorInfo.begin(); it != error.ErrorInfo.end(); ++it) {
-      const auto quotes = it->Ast != nullptr
+      const auto quotes = it->At != nullptr
         and (it->Kind == ErrorInformationKind::ERROR or it->Kind == ErrorInformationKind::CONTEXT);
-      if (quotes and ErrorFormatter::Owning(*it->Ast) == site_file) { return; }
+      if (quotes and ErrorFormatter::Owning(it->At) == site_file) { return; }
       if (it->Kind == ErrorInformationKind::FOOTER and footer == error.ErrorInfo.end()) { footer = it; }
     }
-    error.ErrorInfo.insert(footer, {.Ast = site, .Kind = ErrorInformationKind::CONTEXT, .Tag = "Instantiated here", .Msg = ""});
+    error.ErrorInfo.insert(footer, {.At = *site, .Kind = ErrorInformationKind::CONTEXT, .Tag = "Instantiated here", .Msg = ""});
   }
 
 };

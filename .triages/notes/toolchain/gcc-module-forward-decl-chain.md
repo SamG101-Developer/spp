@@ -1,7 +1,7 @@
 ---
 name: gcc-module-forward-decl-chain
 description: "Every AST forward decl is SPP_EXP_CLS in the module purview (SPP_FWD_CLS was deleted) because GCC mishandles non-exported and GMF extern \\\"C++\\\" decls across modules; plus the redeclare-every-intermediate rule"
-updated: 2026-12-02
+updated: 2026-12-28
 ---
 
 **Current policy (2026-09-11):** every forward decl in the AST headers is `SPP_EXP_CLS` (`export extern "C++"`) inside the module purview. The per-file form is `SPP_AST_COMMON_FWD_DECL(Self) { SPP_EXP_CLS struct X; }`, placed after the imports; the macro also declares `ScopeManager`, `CompilerMetaData` and the exported self decl. `SPP_FWD_CLS` was deleted from `macros.hpp`. The global module fragment holds `#include`s only. Keep it this way until GCC is fixed. At that point the goal is non-exported (`extern "C++"`) purview decls - The maintainer doesn't want these names exported.
@@ -17,6 +17,10 @@ GCC 17 trunk gets `extern "C++"` forward decls across modules wrong in three way
 **Form since 2026-09-13:** the headers use `SPP_AST_COMMON_FWD_DECL(Self);` followed by one `use(ns, struct X);` per decl (the `use` macro emits the exported purview decl plus a `using namespace`). The conversion broke the build twice, both by dropping decls that only existed for these bugs: `ast.ixx` lost its own self decl (every importer then saw `Ast` as incomplete, "expected class-name" at `: Ast`), and `literal_ast.ixx` / `primary_expression_ast.ixx` lost `GenericArgumentAst` / `ExpressionAst` (bug 1: `TupleLiteralAst::ReadExpr` "does not override"). A decl that looks unused in a header may be a bug workaround - diff the decl set against HEAD before removing any.
 
 **How to apply:**
+- **A new class put between a base and its overriders needs the decls too** (2026-12-25): `ElementsLiteralAst`, added
+  between `LiteralAst` and the array and tuple literals, had to repeat `ExprSubst` and each literal its overriders take.
+  Only CI's GCC 16 said so: local GCC 17 dev and clang accept it without. A four-module copy of the chain (base, two
+  intermediates, overrider) built with GCC 15.2 shows the error, so test a new intermediate that way.
 - New forward decls go in the purview as `SPP_EXP_CLS`; never `extern "C++"` alone, and never in the GMF.
 - Don't flip them to non-exported to "tidy up" while GCC still has these bugs.
 - When testing a GCC fix, repro with the project's `-Wall -Wextra -Werror` and grep for `warning` as well as `error|note`. I missed the GMF warning at first by filtering it out.
@@ -33,6 +37,9 @@ GCC 17 trunk gets `extern "C++"` forward decls across modules wrong in three way
   (`Ast` is reachable only through `statement_ast`). Replacing the `use` with `import spp.asts.ast;` fixed it.
 - 2026-12-02: again: `use(spp::analyse::scopes, struct TypeKey);` added to `sup_blocks.ixx` ICEd it the same way;
   `import spp.analyse.scopes.type_key;` (a low-level module, no cycle) fixed it.
+- 2026-12-27: again, from the other side: `import spp.analyse.utils.loan_utils;` added to `drop_utils.ixx` beside its
+  `use(spp::analyse::utils::loan_utils, struct Loan);`. One or the other, never both: a script that adds imports to files
+  naming a type must skip the ones that forward declare it.
 
 Related: `expression-generic-substitution`, [[msvc-requires-clause-token-match]].
 - 2026-10-08: "fatal error: failed to load pendings for 'std::allocator'" plus "failed to read compiled module cluster
@@ -46,3 +53,6 @@ Related: `expression-generic-substitution`, [[msvc-requires-clause-token-match]]
   in a GMF (in an interface, or a header included into a unit) plus `import llvm` in the same TU ICEs GCC at the first
   call that mixes them ("canonical types differ for identical types"). Import `llvm` in the interface instead; see
   [[llvm-passes-plain-tu]].
+- 2026-12-28: the `std::allocator` pendings error again, in `type_key.cpp` (memo maps, and three AST modules imported for one
+  read), after a `Vec` member left `type_identifier_ast.ixx`. Fixed by asking the symbol (`TypeSymbol::FirstGnParamId`) and
+  dropping the AST imports: look for that before splitting a unit.

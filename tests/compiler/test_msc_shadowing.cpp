@@ -135,7 +135,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 // A name means the binding written before the point reading it, in every stage, not only the one that made the
 // symbols: each "let" declares its binding where it is written (see "Scope::HideLetBindings"). A destructure that
 // shadows its own inputs reads them through its hidden temporary, which a per-"let" patch never covered - the value
-// "(b, a)" read the new "a" and "b" from stage 8 on.
+// "(b, a)" read the new "a" and "b" from the memory check on.
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestShadowing,
@@ -156,8 +156,9 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// An "is" narrows its subject from where it is written onwards. Stage 7 left the narrowed symbol filed for the whole
-// scope, so a "case" over the subject before the "is" was checked and generated against it already narrowed to
+// An "is" narrows its subject from where it is written onwards. Analysis left
+// the narrowed symbol filed for the whole scope, so a "case" over the subject
+// before the "is" was checked and generated against it already narrowed to
 // "Some", not the "Opt" it is.
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(

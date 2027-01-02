@@ -1,26 +1,27 @@
 ---
 name: narrower-overload-wins
 description: IsWithin (pattern + constraints, type and comp) orders overloads and every member an instance reaches through several blocks; narrowest wins, none narrowest is an error at the instance
-updated: 2026-11-28
+updated: 2027-01-01
 ---
 
 Since 2026-11-27 overloads and `sup` blocks that differ only by their constraints or block pattern are told apart by
 one relation, "within": A is within B when A's pattern binds B's and B's constraints hold for what they are bound to.
 A generic meets the constraints it declares (`UnmetConstraint`), so `[T: A and B]` is within `[T: A]`, and
 `sup Foo[S32]` is within `sup [T] Foo[T]`. The relation is `scopes::UnifyTypeIds(..., check_constraints=true)`, read
-on the templates (`Scope::NonGnScope`, `GetNonGnImpl`):
+on the templates (`Scope::NonGnScope`, `Template`):
 
 - `sup_blocks::IsWithin(a, b, bindings)`: block patterns, a block's head plus its super class when both are `ext`
   blocks, unified in one pass (a pack of the two). `sup_blocks::BlockBinding(a, b)` is the same unification without
   constraints: `b`'s block generics in `a`'s terms. `fn_signatures::SigTermsOf` renames a sibling block's generics
   through it, so `CallsAlike` pairs methods of twin blocks.
 - `fn_signatures::IsWithin(fn_a, params_a, fn_b, params_b)`: the enclosing blocks, then each paired parameter type,
-  with borrows of either kind treated as the same.
+  with borrows of either kind treated as the same. The functions' own generics pair by position only where no parameter's
+  type bound one, so `g[T](a: Mk[T])` is within `g[T](a: T)` (2027-01-01; E52 before).
 
 How each place uses it:
 - **Declaration conflict, E23** (`CheckForConflictingOverload`): the same signature conflicts only when each is
   within the other. `f[T: A](a: T)` beside `f[T: B](a: T)`, or `f[T]` beside `f[T: A]`, is allowed.
-- **Call, E52** (`SelectBestRanked`): when argument ranks and arity looseness tie, the strictly narrower candidate
+- **Call or function value, E52** (`BestRanked`): when argument ranks and arity looseness tie, the strictly narrower candidate
   wins.
 - **Members an instance reaches through several of its blocks at one level** (`sup_attachment::SettleMemberClashes`,
   run once all of an instance's blocks are attached). One rule covers every kind: an `ext` of one super class, a
@@ -46,6 +47,11 @@ How each place uses it:
 the more-constrained overload wins, for sups as well as functions.
 
 **How to apply:** route any new specificity question through these two `IsWithin`s; don't add another ordering.
-Comp predicates take part through `scopes::CompBindingsMeetConstraints`, which `UnifyTypeIds` runs as `BindType`
-checks type constraints. A new kind of block member clash belongs in `SettleMemberClashes`, not in a check of its
+Both kinds of constraint are checked once the match is whole, each read through every binding
+(`TypeBindingsMeetConstraints`, `CompBindingsMeetConstraints`), so `Tag[U]` on `T` reads `U` as what it is bound to.
+A variant member chosen during the match also checks the type constraints it settles (`ChoiceMeetsConstraints`), so
+one breaking `Copy` is undone and the next tried (`T or Vec[T]` given `Vec[S32]` is `T = S32`); one still naming an
+unbound parameter waits for the end, and is not retried.
+Until 2026-12-21 type constraints were checked in `BindType`, as written, with `U` the declaring block's own
+parameter whatever the order: `sup [T: Tag[Q]] X[T, Q]` was not within `sup [T: Tag[U], U] X[T, U]` (E52, #37). A new kind of block member clash belongs in `SettleMemberClashes`, not in a check of its
 own. See [[cmp-generic-constraints-design]], [[sup-attach-fixed-point]].

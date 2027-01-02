@@ -317,7 +317,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   CmpStatementAst,
-  test_valid_operator_constant_read_by_a_stage_7_fold, R"(
+  test_valid_operator_constant_read_by_a_fold_in_analysis, R"(
   cmp b: USize = 1_uz + 2_uz
 
   fun f() -> Void {
@@ -327,7 +327,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   CmpStatementAst,
-  test_valid_operator_constant_read_by_a_stage_7_fold_before_it, R"(
+  test_valid_operator_constant_read_by_a_fold_in_analysis_before_it, R"(
   fun f() -> Void {
     let x: [S32; 3_uz] = [1; b]
   }
@@ -337,7 +337,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   CmpStatementAst,
-  test_valid_constant_chain_through_a_cmp_fun_read_by_a_stage_7_fold, R"(
+  test_valid_constant_chain_through_a_cmp_fun_read_by_a_fold_in_analysis, R"(
   cmp a: USize = b + 1_uz
   cmp b: USize = ct()
   cmp fun ct() -> USize { ret 3_uz }
@@ -349,7 +349,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   CmpStatementAst,
-  test_invalid_constant_read_by_a_stage_7_fold_mismatching, SppTypeMismatchError, R"(
+  test_invalid_constant_read_by_a_fold_in_analysis_mismatching, SppTypeMismatchError, R"(
   fun f() -> Void {
     let x: [S32; 5_uz] = [1; b]
   }
@@ -361,4 +361,58 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   CmpStatementAst,
   test_invalid_constant_reading_itself_through_an_operator, SppCompTimeConstantError, R"(
   cmp a: USize = 1_uz + a
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CmpStatementTypeOnQuery,
+  test_valid_type_argument_of_a_type_declared_below, R"(
+  cls Sz[cmp n: U32] { }
+  fun f(s: Sz[k]) -> Void { }
+  type Al = U32
+  cmp k: Al = 4_u32
+  fun g() -> Void { f(Sz[4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CmpStatementTypeOnQuery,
+  test_valid_member_argument_of_a_type_declared_below, R"(
+  cls Sz[cmp n: U32] { }
+  cls C { }
+  fun f(s: Sz[C::k]) -> Void { }
+  type Al = U32
+  sup C { !public cmp k: Al = 4_u32 }
+  fun g() -> Void { f(Sz[4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CmpStatementTypeOnQuery,
+  test_valid_type_names_a_constant_declared_below, R"(
+  cls Sz[cmp n: U32] { }
+  cmp a: Sz[b] = Sz[3_u32]()
+  cmp b: U32 = 3_u32
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CmpStatementTypeOnQuery,
+  test_invalid_types_name_each_others_constants,
+  SppTypeMismatchError, R"(
+  cls Sz[cmp n: U32] { }
+  cmp a: Sz[b] = Sz[1_u32]()
+  cmp b: Sz[a] = Sz[1_u32]()
+)");
+
+// A type is no value, as it is none in a "let".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CmpStatementAst,
+  test_invalid_type_as_the_value,
+  SppInvalidPrimaryExpressionError, R"(
+  cmp n: S32 = S32
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CmpStatementAst,
+  test_invalid_type_as_the_value_in_a_sup_block,
+  SppInvalidPrimaryExpressionError, R"(
+  cls A { }
+  sup A { cmp n: S32 = S32 }
 )");

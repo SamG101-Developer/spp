@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
@@ -18,12 +19,7 @@ import spp.asts.closure_expression_capture_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.let_statement_initialized_ast;
-import spp.asts.local_variable_single_identifier_alias_ast;
-import spp.asts.local_variable_single_identifier_ast;
-import spp.asts.object_initializer_argument_group_ast;
-import spp.asts.object_initializer_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -33,6 +29,7 @@ import spp.lex.tokens;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
@@ -48,114 +45,103 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::NewEmpty() -> Unique<ClosureEx
 }
 
 spp::asts::ClosureExpressionCaptureGroupAst::ClosureExpressionCaptureGroupAst(
-  decltype(TokCaps) &&tok_caps,
+  const lex::Token tok_caps,
   decltype(Captures) &&captures) :
-  TokCaps(std::move(tok_caps)),
+  TokCaps(tok_caps.Or(lex::SppTokenType::KW_CAPS)),
   Captures(std::move(captures)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokCaps, SppTokenType::KW_CAPS, "caps");
 }
 
 spp::asts::ClosureExpressionCaptureGroupAst::~ClosureExpressionCaptureGroupAst() = default;
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::PosStart() const -> std::size_t {
   // Use the "caps" token.
-  return TokCaps != nullptr ? TokCaps->PosStart() : Captures.empty() ? 0 : Captures.front()->PosStart();
+  return TokCaps != nullptr ? TokCaps.PosStart() : Captures.empty() ? 0 : Captures.front()->PosStart();
 }
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::PosEnd() const -> std::size_t {
   // Use the final capture.
-  return not Captures.empty() ? Captures.back()->PosEnd() : TokCaps != nullptr ? TokCaps->PosEnd() : 0;
+  return not Captures.empty() ? Captures.back()->PosEnd() : TokCaps != nullptr ? TokCaps.PosEnd() : 0;
 }
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<ClosureExpressionCaptureGroupAst>(
-    AstClone(TokCaps),
+    TokCaps,
     AstCloneVec(Captures));
 }
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::ToString() const -> Str {
   SPP_STRING_START;
   if (Captures.empty()) { SPP_STRING_END; }
-  SPP_STRING_APPEND(TokCaps).append(" ");
+  SPP_STRING_APPEND_RAW(TokCaps.Text()).append(" ");
   SPP_STRING_EXTEND(Captures, ", ");
   SPP_STRING_END;
 }
 
-auto spp::asts::ClosureExpressionCaptureGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClosureExpressionCaptureGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+
   // Add the capture variables after analysis, otherwise their
   // symbol checks refer to the new captures, not the original
   // asts from the argument group analysis.
   for (auto const &cap : Captures) {
-    // Create a "let" statement to insert the symbol into the
-    // current scope.
-    auto cap_val = AstClone(cap->Val->To<IdentifierAst>());
-    const auto let = MakeLet(AstClone(cap_val), AstClone(cap->Val));
+    // The closure's own copy of the variable, held as it is
+    // captured. No walk of the body reaches a "let" for it, so it
+    // is none: it is declared up front, as a parameter is.
+    auto const *const outer_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
+    const auto name = AstCloneShared(cap->Val->To<IdentifierAst>());
+    const auto type = TypeAst::WithSourceSpanAtIfNone(cap->Val->InferType(sm, meta), *name);
+    const auto sym = MakeShared<VariableSymbol>(
+      name, type->WithConvention(AstClone(cap->Conv)), sm.CurrentScope, VariableKind::Capture);
+    memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*name);
+    sym->MemInfo->AstBorrowed = cap->Conv.get();
 
     // A generic parameter bound to a callable is called through
     // its constraint, not its own type, and a capture of it has
     // to keep that: "|caps f| { f() }" inside a "FunMov"-constrained
     // generic consumes "f", whatever closure it is.
-    const auto outer_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
-    const auto indirect_type = outer_sym != nullptr ? outer_sym->IndirectFnType : nullptr;
-    let->Stage7_AnalyseSemantics(sm, meta);
-
-    // The closure declares its captures up front; no walk reaches
-    // this "let".
-    sm.CurrentScope->UnrecordLetBinding(*cap->Val->To<IdentifierAst>());
-
-    // Apply the borrow to the symbol.
-    const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
-    if (indirect_type != nullptr) { sym->IndirectFnType = indirect_type; }
-    sym->Kind = VariableKind::Capture;
-    const auto conv = cap->Conv.get();
-    sym->MemInfo->AstBorrowed = conv;
-    sym->Type = sym->Type->WithConvention(AstClone(cap->Conv));
+    if (outer_sym != nullptr) { sym->IndirectFnType = outer_sym->IndirectFnType; }
+    sm.CurrentScope->AddVarSymbol(sym);
   }
 }
 
-auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+auto spp::asts::ClosureExpressionCaptureGroupAst::CheckCaptures(
+  Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Any borrowed captures need pinning and marking as extended
   // borrows.
-  const auto ass_sym = mem_utils::AssignmentTargetSymbol(
-    *meta.CurrentLambdaOuterScope, meta);
+  auto *const ass_sym = meta.Value != nullptr ? meta.Value->Holder : nullptr;
 
   // A closure made into a "ret" ("ret |caps &k| ..", or one an "async" call or a returned call keeps) leaves the
   // function with what it borrows: refused when the return type can keep it.
-  auto const *const ret_target = mem_utils::IntoReturn(meta) ? meta.AssignmentTarget.get() : nullptr;
-  auto const *const ret_type = ret_target != nullptr and meta.EnclosingFnRetType != nullptr
-    ? TypeRef::Of(*meta.EnclosingFnRetType, *meta.CurrentLambdaOuterScope).Symbol
-    : nullptr;
-  const auto leaves_fn = ret_type != nullptr and ret_type->CanHoldBorrows();
+  const auto ret_target = meta.Value != nullptr and meta.Value->Leaves ? meta.Value->Into : Site();
+  const auto leaves_fn = ret_target != nullptr and meta.EnclosingFnRetType != nullptr
+    and TypeRef::Of(*meta.EnclosingFnRetType, outer).CanHoldBorrows();
 
   // What holds the closure: whatever its value is assigned into, the closure itself or the result of a call it is
   // passed to. A result whose type cannot hold a borrow ("Str", "Res[S32, E]") is not keeping the closure; only the
   // call held it, while it ran ("call_loans").
-  const auto holder_type = ass_sym != nullptr ? ass_sym->TypeRefIn(*meta.CurrentLambdaOuterScope).Symbol : nullptr;
+  const auto holder_type = ass_sym != nullptr ? ass_sym->TypeRefIn(outer).Symbol : nullptr;
   const auto holder_keeps = ass_sym != nullptr and (holder_type == nullptr or holder_type->CanHoldBorrows());
-  auto &outer_loans = memory_state::LoansOf(*meta.CurrentLambdaOuterScope);
+  auto &outer_loans = memory_state::LoansOf(outer);
   for (auto const &cap : Captures) {
     // The closure's own copy of the capture is initialised here,
     // as a parameter is. A loop body is checked twice against the
     // same scopes, so without this the second pass would still see
     // whatever the body did to the copy on the first.
-    const auto inner_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
+    const auto cap_val = cap->Val->To<IdentifierAst>();
+    const auto inner_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap_val));
+    const auto outer_cap_sym = outer.FindVarSymbol(FromPtr(cap_val));
     if (inner_sym != nullptr) {
       memory_state::StateOf(*sm.CurrentScope, *inner_sym).InitializedBy(*cap);
     }
 
     if (cap->Conv != nullptr) {
-      RaiseIf<analyse::errors::SppMovingEscapingBorrowedMemoryError>(leaves_fn, ERR_ARGS(*cap, *ret_target));
+      RaiseIf<analyse::errors::SppMovingEscapingBorrowedMemoryError>(leaves_fn, ERR_ARGS(*cap, ret_target));
 
       // Mark the borrow on the closure's own copy of the symbol.
-      const auto cap_val = cap->Val->To<IdentifierAst>();
-      const auto cap_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap_val));
-      cap_sym->MemInfo->AstBorrowed = cap->Conv.get();
+      inner_sym->MemInfo->AstBorrowed = cap->Conv.get();
 
       // The closure object outlives the expression that created
       // it, so a borrowed capture escapes the frame in the same
@@ -163,42 +149,35 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // loan held by the closure's holder, in the body the closure
       // is written in, so the captured value can't move whilst the
       // closure holds it, and the closure itself can't move either.
-      const auto outer_cap_sym = meta.CurrentLambdaOuterScope->FindVarSymbol(FromPtr(cap_val));
       if (holder_keeps and outer_cap_sym != nullptr) {
-        const auto is_mut = *cap->Conv == ConventionTag::MUT;
-        const auto borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope);
-        outer_loans.emplace_back(memory_state::Loan{
-          .Borrowed = borrowed, .IsMut = is_mut, .Holder = ass_sym, .Pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta)});
-
         // A borrow of a holder of loans reaches what it borrows ("|caps &c|" of a closure over "&s", which "async
-        // c()" makes): the closure's holder holds those loans too, as a "let" sharing them would.
-        memory_state::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym);
+        // c()" makes): the closure's holder holds those loans too ("Lend").
+        loan_utils::Lend(outer_loans, loan_utils::Loan{
+          .Borrowed = regions::PlaceAtOf(*cap->Val, outer, meta),
+          .IsMut = *cap->Conv == ConventionTag::MUT, .Holder = ass_sym});
       }
     }
     else {
       // Mark the symbol from the outer context as moved, unless
       // the capture copies it, in which case no action needs to
       // be taken.
-      const auto cap_sym = meta.CurrentLambdaOuterScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
-      const auto cap_type = cap_sym->TypeRefIn(*meta.CurrentLambdaOuterScope);
-      const auto consumes = cap->ConsumesCapture(*meta.CurrentLambdaOuterScope);
+      const auto cap_type = outer_cap_sym->TypeRefIn(outer);
+      const auto consumes = cap->ConsumesCapture(outer);
       if (consumes) {
-        memory_state::StateOf(*meta.CurrentLambdaOuterScope, *cap_sym).MovedBy(*cap);
+        memory_state::StateOf(outer, *outer_cap_sym).MovedBy(*cap);
       }
 
       // A holder of loans captured ("$0" an "async" call binds "v[0]" to) takes them into the closure, as a "let" it is
       // moved into does: the closure's holder holds them from here (a copy shares them).
       if (holder_keeps) {
-        const auto pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta);
-        if (consumes) { memory_state::TransferLoans(outer_loans, *cap_sym, *ass_sym, pending); }
-        else { memory_state::ShareLoans(outer_loans, *cap_sym, *ass_sym); }
+        loan_utils::FollowValue(outer_loans, *outer_cap_sym, *ass_sym, consumes, false);
       }
 
       // A closure dropped uncalled drops what it captured by value, which
       // nothing written calls, so its destructor may never have been
       // instantiated: without one a "Vec" would free its buffer without
       // dropping its elements.
-      drop_utils::EnsureDropInstantiated(cap_type, sm, meta, {}, FromPtr(cap.get()));
+      drop_utils::EnsureDropInstantiated(cap_type, sm, meta, {}, *cap);
     }
   }
 }

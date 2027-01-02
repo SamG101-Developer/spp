@@ -98,9 +98,9 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 // declaration lowers into a mock constant named "drop" in the enclosing "sup" scope, and the call still has to reach
 // the free function rather than that mock - the shape every composite "Drop" in the standard library is written in.
 //
-// Note this does *not* cover the module-scope resolution fix in "overload_resolution". Reproducing that needs the import
-// written above the declarations, which a file with no prelude gets and a test snippet cannot: the prelude is appended
-// to the snippet, and writing "use std::mem::ops::drop" here would duplicate it, which is itself an error (see
+// Note this does *not* cover the module-scope resolution fix in "overload_resolution". Reproducing that needs the
+// import written above the declarations, which a test snippet cannot have: the prelude's imports come after the
+// snippet's own members, and writing "use std::mem::ops::drop" here would duplicate it, which is itself an error (see
 // "test_invalid_use_variable_statement_duplicate_of_prelude"). That fix is only observable in the standard library.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAstDestructors,
@@ -218,6 +218,28 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
   sup Holder {
     fun take(self) -> Str {
+      ret self.val
+    }
+  }
+)");
+
+// A method called "drop" that takes more than "self" is no destructor, so
+// "self" is an ordinary value in it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstDestructors,
+  test_invalid_partial_move_in_a_method_only_named_drop,
+  SppPartialMoveOfDestructibleValueError, R"(
+  cls Holder { !public val: Str }
+
+  sup Holder ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+      let Holder(val) = self
+      std::mem::ops::drop(val)
+    }
+  }
+
+  sup Holder {
+    fun drop(self, k: S32) -> Str {
       ret self.val
     }
   }

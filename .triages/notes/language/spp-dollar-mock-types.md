@@ -5,7 +5,7 @@ updated: 2026-12-14
 ---
 
 A `$`-prefixed type (`TypeIdentifierAst::IsCompilerGeneratedType()`, i.e. `Name[0] == '$'`) is a nominal type standing
-in for a callable: one per named function since stage 1, and - as of the thread-safety work - one per closure
+in for a callable: one per named function since pre-processing, and - as of the thread-safety work - one per closure
 expression. Three things about them are not obvious:
 
 1. `TypeEq` already falls back to `TypeFuncEq` when either side is a `$` type (`type_compare.cpp`, the
@@ -20,7 +20,7 @@ expression. Three things about them are not obvious:
    module-scoped registration gives `SppIdentifierUnknownError` on the `$closure...` name.
 
 4. A named function used as a value (`spawn(f)`, `call_it(f)`) is the per-function `cmp f: $F = $F()` constant from
-   `FunctionPrototypeAst::Stage1_PreProcess`. The constant fold skips `$` types (Stage 9 then, Stage 7 since
+   `FunctionPrototypeAst::PreProcess`. The constant fold skips `$` types (Stage 9 then, Stage 7 since
    2026-10-26), so until 2026-09-11 Stage 10 emitted it as
    `{null, null}` and any call through it jumped to address 0 (seen as a segfault in `closure.fn..` on a spawned
    thread). Fixed 2026-09-12 in the slim form (a ~680-line first version was rejected as too big):
@@ -28,9 +28,9 @@ expression. Three things about them are not obvious:
      the function's name + owner scope via `fn_values::GetFnValueName`, so ordinary overload resolution does
      overloads/generics. Covers generic params (`spawn(f)`) and untyped `let f = overloaded`. The `cmp` constant stays
      `{null, null}` and nothing reads it (except an intrinsic/FFI taking the raw pair, e.g. `CClosure::from(named)`).
-   - **Named-function mocks are `Copy`** (`ClassPrototypeAst::Stage5`), since a direct call no longer consumes the
+   - **Named-function mocks are `Copy`**, since a direct call no longer consumes the
      callee the way a closure call's `_ClosureDummyArg` does.
-   - **Concrete `FunXxx` slots** (param, typed `let`, `ret`, assignment, attribute) need a real pair: Stage 7 calls
+   - **Concrete `FunXxx` slots** (param, typed `let`, `ret`, assignment, attribute) need a real pair: analysis calls
      `fn_values::InstantiateFnValue` after its `TypeEq`; codegen calls `codegen::CoerceToFnValue` next to
      `CoerceToVariant`, which re-chooses via `FindFnValue` (`FindRequiredFnInstance`) and builds
      `{<mangled>.as_value thunk, null}` (`BuildFnValue`; the thunk drops the env arg).
@@ -51,6 +51,6 @@ expression. Three things about them are not obvious:
 **Why:** (2) and (3) each cost a full debug cycle - (3) an unknown-identifier error deep in std, (2) a segfault.
 
 **How to apply:** when adding any new synthetic nominal type, copy the dummy-scope pattern in
-`GenericParameterTypeAst::Stage2_GenTopLvlScopes` (bare `ClassPrototypeAst` + `Scope` + `TypeSymbol`, ownership parked
+`GenericParameterTypeAst::DeclareNames` (bare `ClassPrototypeAst` + `Scope` + `TypeSymbol`, ownership parked
 in a static cleared from `ScopeManager::Cleanup`), and remember `IsCopyable` only walks sup scopes for a type that has
 generic arguments - see [[zero-type-implies-copy]].

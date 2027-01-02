@@ -11,7 +11,6 @@ import std;
 use_common(CasePatternVariantDestructureAttributeBindingAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAttributeBindingAst final : CasePatternVariantAst {
   SPP_AST_KEY_FUNCTIONS(CasePatternVariantDestructureAttributeBindingAst);
@@ -20,17 +19,12 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAttributeBindingAst f
   /// destructured.
   Shared<IdentifierAst> Name;
 
-  /// The "=" token separating the attribute name from the
-  /// value in the destructure binding.
-  Unique<TokenAst> TokAssign;
-
   /// The value of the attribute. This can be a further
   /// destructure or a literal.
   Unique<CasePatternVariantAst> Val;
 
   CasePatternVariantDestructureAttributeBindingAst(
     decltype(Name) &&name,
-    decltype(TokAssign) &&tok_assign,
     decltype(Val) &&val);
 
   ~CasePatternVariantDestructureAttributeBindingAst() override;

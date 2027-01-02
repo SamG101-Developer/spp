@@ -139,6 +139,16 @@ namespace spp::codegen {
   static constexpr auto kTableSymbol = "__spp_lines";
 
   static constexpr auto kRegisterFn = "sppc_set_source_lines";
+
+  /// Print what LLVM's DWARF reader warns of, as it would itself, but for
+  /// Hexagon's ".eh_frame" relocations: it cannot apply them, warns of each,
+  /// and a line table does not need them.
+  static auto PrintDwarfWarning(llvm::Error warning) -> void;
+}
+
+auto spp::codegen::PrintDwarfWarning(llvm::Error warning) -> void {
+  const auto text = llvm::toString(std::move(warning));
+  if (not text.contains("R_HEX_32_PCREL")) { llvm::errs() << "warning: " << text << "\n"; }
 }
 
 auto spp::codegen::BuildLineTable(
@@ -149,15 +159,26 @@ auto spp::codegen::BuildLineTable(
     return Nullopt;
   }
   auto const &object = *owned->getBinary();
+
+  // A Mach-O object's sections have an address each, and its debug info holds
+  // the addresses as they are, so it is read without its relocations. LLVM
+  // cannot apply them: not at all on AArch64, and without the offset into the
+  // section on x86-64, either of which leaves functions without their lines.
+  const auto is_macho = object.isMachO();
   auto layout = SectionLayout();
   auto next = std::uint64_t{0x10000};
   for (auto const &section : object.sections()) {
     if (not section.isText()) { continue; }
-    layout.Bases[section.getIndex()] = next;
+    layout.Bases[section.getIndex()] = is_macho ? section.getAddress() : next;
     next = (next + section.getSize() + 31) & ~std::uint64_t{15};
   }
   const auto dwarf = llvm::DWARFContext::create(
-    object, llvm::DWARFContext::ProcessDebugRelocations::Process, &layout);
+    object,
+    is_macho
+      ? llvm::DWARFContext::ProcessDebugRelocations::Ignore
+      : llvm::DWARFContext::ProcessDebugRelocations::Process,
+    &layout, "", [](llvm::Error error) { llvm::errs() << "error: " << llvm::toString(std::move(error)) << "\n"; },
+    PrintDwarfWarning);
 
   // Each function's code, by section and at its section's place: from its
   // symbol to the next one, or to its section's end. Mach-O's symbols have no
@@ -194,6 +215,16 @@ auto spp::codegen::BuildLineTable(
     by_section[index].push_back({base + *address - (*section)->getAddress(), plain.str()});
   }
 
+  // The section a range of code is in, which only a relocation names: without
+  // them, the one its address is in.
+  const auto section_of = [&](auto const &range) -> std::uint64_t {
+    if (not is_macho) { return range.SectionIndex; }
+    const auto it = genex::find_if(section_ends, [&](auto const &section) {
+      return layout.Bases[section.first] <= range.LowPC and range.LowPC < section.second;
+    });
+    return it != section_ends.end() ? it->first : range.SectionIndex;
+  };
+
   // Where each inlined call's code starts and ends. A line-table row need not
   // change there: a row with no line (code the compiler made) can run on into
   // an inlined call, whose caller's line is then the one to report. The ranges
@@ -213,13 +244,14 @@ auto spp::codegen::BuildLineTable(
         continue;
       }
       for (auto const &r : *ranges) {
+        const auto section = section_of(r);
         if (is_fn) {
-          fn_ranges[r.SectionIndex].emplace_back(r.LowPC, r.HighPC);
+          fn_ranges[section].emplace_back(r.LowPC, r.HighPC);
           continue;
         }
-        inline_edges[r.SectionIndex].push_back(r.LowPC);
-        inline_edges[r.SectionIndex].push_back(r.HighPC);
-        inline_ranges[r.SectionIndex].emplace_back(r.LowPC, r.HighPC);
+        inline_edges[section].push_back(r.LowPC);
+        inline_edges[section].push_back(r.HighPC);
+        inline_ranges[section].emplace_back(r.LowPC, r.HighPC);
       }
     }
   }

@@ -328,3 +328,240 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let r = x.await
   }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_beside_an_unnamed_generator_borrowing_it,
+  SppMemoryOverlapUsageError, R"(
+  cor g(a: &mut U64) -> Gen[U64] { }
+
+  fun h(a: &mut U64, b: Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    h(&mut x, g(&mut x))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_after_an_unnamed_generator_borrowing_it,
+  SppMemoryOverlapUsageError, R"(
+  cor g(a: &mut U64) -> Gen[U64] { }
+
+  fun h(b: Gen[U64], a: &mut U64) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    h(g(&mut x), &mut x)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_beside_an_unnamed_generator_ref_borrowing_it,
+  SppMemoryOverlapUsageError, R"(
+  cor g(a: &U64) -> Gen[U64] { }
+
+  fun h(a: &mut U64, b: Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    h(&mut x, g(&x))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_beside_an_unnamed_future_borrowing_it,
+  SppMemoryOverlapUsageError, R"(
+  fun g(a: &mut U64) -> U64 { ret 1_u64 }
+
+  fun h[T](a: &mut U64, b: T) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    h(&mut x, async g(&mut x))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_while_a_generator_passed_through_a_call_borrows_it,
+  SppMemoryOverlapUsageError, R"(
+  cor g(a: &mut U64) -> Gen[U64] { }
+
+  fun id[T](t: T) -> T { ret t }
+
+  fun h(a: &mut U64, b: &mut Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    let mut c = id(g(&mut x))
+    h(&mut x, &mut c)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_beside_an_unnamed_generator_passed_through_a_call,
+  SppMemoryOverlapUsageError, R"(
+  cor g(a: &mut U64) -> Gen[U64] { }
+
+  fun id[T](t: T) -> T { ret t }
+
+  fun h(a: &mut U64, b: Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    h(&mut x, id(g(&mut x)))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_mut_borrow_beside_an_unnamed_generator_borrowing_another_place, R"(
+  cor g(a: &mut U64) -> Gen[U64] { }
+
+  fun h(a: &mut U64, b: Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    let mut y = 0_u64
+    h(&mut x, g(&mut y))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_mut_borrow_after_an_unnamed_generator_is_consumed_into_a_value, R"(
+  cor g(a: &mut U64) -> Gen[U64] { }
+
+  fun count(b: Gen[U64]) -> U64 { ret 0_u64 }
+
+  fun h(a: &mut U64) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    let n = count(g(&mut x))
+    h(&mut x)
+    std::hints::black_box(&n)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_mut_borrow_after_an_unnamed_generator_statement_ends, R"(
+  cor g(a: &mut U64) -> Gen[U64] { }
+
+  fun id[T](t: T) -> T { ret t }
+
+  fun h(a: &mut U64) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 0_u64
+    id(g(&mut x))
+    h(&mut x)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_beside_an_unnamed_generator_method_borrowing_it,
+  SppMemoryOverlapUsageError, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&mut self) -> Gen[U64] { }
+  }
+
+  fun h(a: &mut A, b: Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut a = A()
+    h(&mut a, a.items())
+  }
+)");
+
+// A method call on an unnamed generator borrows the generator, which is reached through what it pins: the receiver's
+// borrow holds those pins, rather than the call holding them apart (they overlapped: E20 on "a.items().res()").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_resume_of_an_unnamed_generator_method_borrowing_mutably, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&mut self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun f() -> Void {
+    let mut a = A()
+    let r = a.items().res()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_resume_of_an_unnamed_generator_method_borrowing_immutably, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun f() -> Void {
+    let a = A()
+    let r = a.items().res()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_borrow_of_an_unnamed_generator_method, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&mut self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun peek(g: &Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut a = A()
+    peek(&a.items())
+  }
+)");
+
+// Held by the borrow of the generator, a "&mut" pin makes that borrow exclusive: beside "&a" it still overlaps.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_ref_borrow_beside_a_borrowed_unnamed_generator_method_borrowing_mutably,
+  SppMemoryOverlapUsageError, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&mut self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun h(a: &A, g: &Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut a = A()
+    h(&a, &a.items())
+  }
+)");
+
+// A borrowed generator that is no place (a free call's) holds its pins through the call, as before.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_beside_a_borrowed_unnamed_generator_borrowing_it,
+  SppMemoryOverlapUsageError, R"(
+  cor g(x: &mut U64) -> Gen[U64] { gen 1_u64 }
+
+  fun h(x: &mut U64, c: &mut Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 1_u64
+    h(&mut x, &mut g(&mut x))
+  }
+)");

@@ -304,10 +304,11 @@ jobs:
 
   # Report-only, so it stays out of ci-success: five minutes a
   # target from the corpus the nightly run keeps, on a change to
-  # what the targets reach. Behind cppcheck, as the lanes are.
+  # what the targets reach. After the Linux lanes, finished or
+  # not, as cross-codegen is, to leave runners to the test cells.
   fuzz:
     name: Fuzz (Advisory)
-    needs: [ changes, cppcheck ]
+    needs: [ changes, cppcheck, linux-gcc, linux-clang, linux-arm-gcc, linux-arm-clang ]
     if: |
       !cancelled()
       && needs.cppcheck.result != 'failure'

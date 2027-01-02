@@ -19,24 +19,28 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::asts, Ast);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 SPP_MOD_BEGIN
 spp::analyse::utils::type_join::TypeJoin::TypeJoin(
-  Shared<TypeAst> target, Opt<Scope const&> target_scope, Opt<Ast const&> target_site) :
-  _Target{.Site = ToPtr(target_site), .Type = std::move(target), .TypeScope = ToPtr(target_scope)} {
+  Shared<TypeAst> target, Opt<Scope const&> target_scope) :
+  _Target{.Type = std::move(target), .TypeScope = ToPtr(target_scope)} {
+}
+
+auto spp::analyse::utils::type_join::AgreedType::GivesValue(
+  Scope const &scope) const -> bool {
+  return Type != nullptr and not Diverges and not Ref->IsNever and not type_predicates::IsTypeVoid(*Ref, scope);
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::Give(
-  Ast const &site, Shared<TypeAst> type, Scope const &type_scope, const bool diverges)
+  const asts::Site site, Shared<TypeAst> type, Scope const &type_scope, const bool diverges)
   -> void {
-  _Values.push_back({.Site = &site, .Type = std::move(type), .TypeScope = &type_scope, .Diverges = diverges});
+  _Values.push_back({.Site = site, .Type = std::move(type), .TypeScope = &type_scope, .Diverges = diverges});
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::Solve() const
-  -> JoinedValue {
+  -> AgreedType {
   using errors::SppTypeMismatchError;
   const auto ref_of = [](JoinedValue const &v) { return TypeRef::Of(*v.Type, *v.TypeScope); };
 
@@ -51,7 +55,8 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
     valued = _Values | genex::views::filter([](auto const &v) { return v.Type->IsNeverType(); }) | genex::to<Vec>();
   }
   if (valued.empty()) { valued = _Values; }
-  if (valued.empty()) { return JoinedValue(); }
+  if (valued.empty()) { return AgreedType(); }
+  const auto first_site = valued.front().Site;
 
   // The target, when every value fits it; otherwise the widest
   // variant among the values; otherwise the first value with a type
@@ -84,27 +89,29 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
     agreed = first != valued.end() ? *first : valued.front();
   }
 
-  // Every other value goes into it. A "!" value fits any type.
-  if (every_value_diverges) {
-    agreed.Diverges = true;
-    return agreed;
-  }
+  const auto settle = [&] {
+    return AgreedType{
+      .Type = agreed.Type, .Ref = MakeShared<TypeRef>(ref_of(agreed)), .FirstSite = first_site,
+      .Diverges = every_value_diverges};
+  };
+
+  // Every other value goes into it. A "!" value fits any type,
+  // and the target is only agreed on when they all do.
+  if (every_value_diverges or fits_target) { return settle(); }
   for (auto const &v : valued) {
     if (v.Site == agreed.Site and v.Type == agreed.Type) { continue; }
     if (type_compare::Assignable(ref_of(agreed), ref_of(v), *agreed.TypeScope, *v.TypeScope)) { continue; }
-    auto const &expected_at = agreed.Site != nullptr ? *agreed.Site : *v.Site;
-    Raise<SppTypeMismatchError>(ERR_ARGS(expected_at, *agreed.Type, *v.Site, *v.Type));
+    Raise<SppTypeMismatchError>(ERR_ARGS(agreed.Site, *agreed.Type, v.Site, *v.Type));
   }
-  return agreed;
+  return settle();
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::InstantiateFnValues(
-  JoinedValue const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
+  AgreedType const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
   -> void {
   if (agreed.Type == nullptr) { return; }
-  const auto agreed_ref = TypeRef::Of(*agreed.Type, *agreed.TypeScope);
   for (auto const &v : _Values) {
-    fn_values::InstantiateFnValue(TypeRef::Of(*v.Type, *v.TypeScope), agreed_ref, sm, meta);
+    fn_values::InstantiateFnValue(v.Site, TypeRef::Of(*v.Type, *v.TypeScope), *agreed.Ref, sm, meta);
   }
 }
 

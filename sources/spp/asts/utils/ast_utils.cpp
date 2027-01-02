@@ -1,13 +1,17 @@
 module spp.asts.utils.ast_utils;
+import spp.asts.annotation_ast;
 import spp.asts.ast;
+import spp.asts.class_attribute_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_member_ast;
 import spp.asts.class_prototype_ast;
+import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_implementation_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.module_implementation_ast;
@@ -24,8 +28,10 @@ import spp.asts.statement_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.asts.type_statement_ast;
+import spp.asts.use_statement_ast;
+import spp.asts.use_statement_variable_ast;
 import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.uid;
@@ -50,6 +56,20 @@ auto spp::asts::AstMembers(
   if (const auto sup = ast.To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Impl->Members; }
   if (const auto ext = ast.To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Impl->Members; }
   Ice(ast, "AstMembers: not a module or sup body");
+}
+
+auto spp::asts::AstAnnotations(
+  Ast &ast) -> Vec<Unique<AnnotationAst>>* {
+  if (const auto fun = ast.To<FunctionPrototypeAst>(); fun != nullptr) { return &fun->Annotations; }
+  if (const auto cls = ast.To<ClassPrototypeAst>(); cls != nullptr) { return &cls->Annotations; }
+  if (const auto attr = ast.To<ClassAttributeAst>(); attr != nullptr) { return &attr->Annotations; }
+  if (const auto type = ast.To<TypeStatementAst>(); type != nullptr) { return &type->Annotations; }
+  if (const auto cmp = ast.To<CmpStatementAst>(); cmp != nullptr) { return &cmp->Annotations; }
+  if (const auto use = ast.To<UseStatementAst>(); use != nullptr) { return &use->HeldAnnotations(); }
+  if (const auto use = ast.To<UseStatementVariableAst>(); use != nullptr) { return &use->HeldAnnotations(); }
+  if (const auto sup = ast.To<SupPrototypeFunctionsAst>(); sup != nullptr) { return &sup->Annotations; }
+  if (const auto ext = ast.To<SupPrototypeExtensionAst>(); ext != nullptr) { return &ext->Annotations; }
+  return nullptr;
 }
 
 auto spp::asts::AstBody(
@@ -114,13 +134,6 @@ auto spp::asts::IsFuncCall(Ast const &ast) -> bool {
     and postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr;
 }
 
-/// [CHECKED]
-auto spp::asts::IsNotExpression(Ast const &ast) -> bool {
-  const auto postfix = ast.To<PostfixExpressionAst>();
-  return postfix != nullptr
-    and postfix->Op->To<PostfixExpressionOperatorKeywordNotAst>() != nullptr;
-}
-
 auto spp::asts::BindLocal(
   Unique<ExpressionAst> &slot, Vec<Unique<StatementAst>> &prelude,
   const std::size_t pos) -> Unique<IdentifierAst> {
@@ -135,7 +148,13 @@ auto spp::asts::BindLocal(
 auto spp::asts::MakeLet(
   Shared<IdentifierAst> name, Unique<ExpressionAst> &&value, const bool is_mut)
   -> Unique<LetStatementInitializedAst> {
-  auto mut = is_mut ? MakeUnique<TokenAst>(name->PosStart(), lex::SppTokenType::KW_MUT, "mut") : nullptr;
-  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(std::move(mut), std::move(name), nullptr);
-  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
+  const auto mut = is_mut ? lex::Token(lex::SppTokenType::KW_MUT, name->PosStart()) : lex::Token();
+  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(mut, std::move(name), nullptr);
+  return MakeLet(std::move(var), std::move(value));
+}
+
+auto spp::asts::MakeLet(
+  Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value)
+  -> Unique<LetStatementInitializedAst> {
+  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, std::move(value));
 }

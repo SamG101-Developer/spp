@@ -26,7 +26,7 @@ is this class:
 
 **Traps:**
 - `AnalyseWrittenType` substitutes `Self` into a copy, so a hook set before it is lost. Substitute first, then set
-  the hook, then run `Stage7`, as the object initializer does.
+  the hook, then run `Analyse`, as the object initializer does.
 - Pass a resolved type to an error through `ErrTypeAt`, never `*scope->TypeAstOf(id)`: see [[err-args-hold-references]]
   (that temporary segfaulted E129).
 

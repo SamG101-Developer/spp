@@ -16,8 +16,6 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionOperatorAst : Ast {
 
   ~TypePostfixExpressionOperatorAst() override;
 
-  auto operator<=>(TypePostfixExpressionOperatorAst const &) const -> Ordering;
-
   auto operator==(TypePostfixExpressionOperatorAst const &) const -> bool;
 
   SPP_ATTR_NODISCARD virtual auto EqualsNestedType(

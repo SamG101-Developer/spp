@@ -6,7 +6,7 @@ updated: 2026-11-23
 
 `FindOrMakeTypeSymbol` (symbols.cpp) makes a missing instantiation on read only when its identity is **closed**
 (`IsClosedTypeId`). An **open** one, naming a parameter of the template being analysed (`Res[K[A], E]` inside
-`fun f[A]`), is made by *analysing* the type (its `Stage7_AnalyseSemantics`), which a written type always is. And
+`fun f[A]`), is made by *analysing* the type (its `Analyse`), which a written type always is. And
 `TypeRef::Of(TypeId, Scope)` never makes anything.
 
 So a type the compiler builds itself, rather than one the user wrote, has no symbol in a template until something

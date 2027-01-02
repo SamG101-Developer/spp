@@ -1,7 +1,7 @@
 ---
 name: prefer-proper-fixes
-description: "Before proposing any fix, map every path that reaches the crash, fix the root in one place covering them all (removing redundant workarounds), and unit test every path"
-updated: 2026-12-13
+description: "Before proposing any fix, map every path that reaches the crash, fix the root in one place covering them all (removing redundant workarounds), and unit test every path; 2-3 bugs of one family mean stop and look for the deeper cause"
+updated: 2027-01-01
 ---
 
 Always favour the proper fix, even when it means a deeper or architectural change. Don't settle for a band-aid that
@@ -27,8 +27,15 @@ covers only the reported shape.
   `Void` crash too, so the fix became lowering `Void` as a zero-sized type ([[void-is-zero-sized]]), with no
   rejection at all. When the same kind of crash keeps coming back, step back and look at the whole family across
   every AST before placing another check.
+- 2027-01-01, comp value keys. Bugs 153 to 156 and 160 were one family, each fixed where it showed, and `expr_parts.cpp` grew
+  from 496 to 774 lines. The maintainer: "why not uniform 1 place its determined and works everywhere? im starting to see
+  multiple bugs of the same family so might be time to take a step back, and find the deeper proper fix, remove
+  patches/workarounds, and simplify code". The cause was that keying a value also ran it, by two sets of rules.
 
 **How to apply:**
+- **Two or three bugs of one family: stop.** Before the next fix, look for the cause they share, and propose that with what it
+  lets go. Signs: a new exception to a rule added last time, the same thing treated differently in two places, one file
+  growing with each fix.
 - Before proposing a fix, list every way the crash or bad state can be reached: written in source, built by the
   compiler, substituted by an instantiation, folded at comp time, inferred from a literal. Probe each one.
 - Put the check at the one point all those paths go through (for a type, where it is made or instantiated, not each

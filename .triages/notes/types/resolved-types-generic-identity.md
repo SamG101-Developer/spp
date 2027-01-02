@@ -1,8 +1,11 @@
 ---
 name: resolved-types-generic-identity
 description: "Since 2026-09-14 generics resolve by identity (stamps + Scope::Canon, ParamId/BindsParamId, instances keyed in the template's Instances map), not by spelling; the rules that each broke std when violated"
-updated: 2026-09-15
+updated: 2026-12-30
 ---
+
+**Checked 2026-12-30:** stages 3 to 6, `Canon`, `StampWrittenParts` and `OnInstantiationMissing` are gone. What follows is the history, in the names
+of the time ([[stage-names]]).
 
 The "resolved types" rewrite (2026-09-14, builds 88-122) replaced name-based generic resolution. Before it, a type
 was an AST re-resolved by spelling in whatever scope read it, so a caller's `T` read inside a callee instance whose own
@@ -16,7 +19,7 @@ param was also `T` meant the callee's (a hygiene bug), and instances were keyed 
   `FindTypeSymbol`/`FindVarSymbol` honour a stamp via `Scope::Canon`/`CanonVar`: a param maps to this scope's binding
   with the matching id, a closed class to itself, an open instance is re-keyed from this scope.
 - **Instance identity:** `Scope::InstanceIdentityKey(args)` -> `template->Instances[key]`, with `InstanceOf` and
-  `ArgsId` on the instance. Function instances use `GenericSubstitution::ArgsId`.
+  `ArgsId` on the instance. Function instances are filed the same way (`InstanceList`).
 - **A binding's `FqName` is what it is bound to** (else its `GenericVal`); `BoundName` was folded into it.
 - `TypeEq`'s spelling match (unbound `T` == bound `T`) is **gone**; `drop(buffer)` in iterator.spp is the canary.
 

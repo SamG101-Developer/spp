@@ -18,16 +18,16 @@
         }                                  \
     }
 
-#define PARSE_ZERO_OR_MORE(out, f, s)          \
+// Any number of "f", with the separator given last between them, or none.
+#define PARSE_ZERO_OR_MORE(out, f, ...)        \
     auto out = Vec<decltype(f())>();           \
     {                                          \
-        auto done_1_parse = false;             \
         auto temp_index = _Pos;                \
         while (true) {                         \
-            if (done_1_parse) {                \
-                PARSE_OPTIONAL(sep, s);        \
+            __VA_OPT__(if (not out.empty()) {  \
+                PARSE_OPTIONAL(sep, __VA_ARGS__); \
                 if (sep == nullptr) { break; } \
-            }                                  \
+            })                                 \
             auto ast = f();                    \
             if (ast == nullptr) {              \
                 _Pos = temp_index;             \
@@ -35,29 +35,27 @@
             }                                  \
             else {                             \
                 out.emplace_back(std::move(ast)); \
-                done_1_parse = true;           \
                 temp_index = _Pos;             \
             }                                  \
         }                                      \
     }
 
-#define PARSE_ONE_OR_MORE(out, f, s) \
-    PARSE_ZERO_OR_MORE(out, f, s)    \
+#define PARSE_ONE_OR_MORE(out, f, ...) \
+    PARSE_ZERO_OR_MORE(out, f __VA_OPT__(,) __VA_ARGS__) \
     if (out.empty()) {             \
         return nullptr;              \
     }
 
-#define PARSE_TWO_OR_MORE(out, f, s) \
-    PARSE_ONE_OR_MORE(out, f, s)     \
+#define PARSE_TWO_OR_MORE(out, f, ...) \
+    PARSE_ONE_OR_MORE(out, f __VA_OPT__(,) __VA_ARGS__) \
     if (out.size() < 2) {             \
         return nullptr;              \
     }
 
-#define PARSE_NEGATE(invalid)                \
-    if (_Pos < _TokensLen) {                 \
-        if (_Tokens[_Pos].Type == invalid) { \
-            return nullptr;                  \
-        }                                    \
+// Fail if the next token is "invalid", with nothing between it and the last.
+#define PARSE_NEGATE(invalid)                                              \
+    if (_Tokens[_Pos].Type == invalid and not _Tokens[_Pos].AfterBlank) { \
+        return nullptr;                                                    \
     }
 
 // Apply m(d, x) to each x in the variadic list; 256 rescans, so up to 256 elements.
@@ -93,6 +91,3 @@
 
 #define FORWARD_AST(ast) \
     ast
-
-#define INJECT_CODE(code, method) \
-    spp::parse::ParserSpp(spp::lex::Lexer((code)).Lex()).method()

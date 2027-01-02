@@ -1,8 +1,9 @@
-- [Multi-character tokens are glued](multi-character-tokens-are-glued.md) — "::", "->", "<<=", number parts written together; _GlueScope makes ParseTokenRaw skip no whitespace
+- [Multi-character tokens are glued](multi-character-tokens-are-glued.md) — whole tokens, longest match, one enum; what the parser still joins (floats, b"x", suffixes); ret/exit end at a line break
 - [Parser memoises expressions](parser-memoises-expressions.md) — ParseExpression/ParseTypeExpression replay per position (else ~3.5x per nesting level); recurse through them; key on new state
 - [Affine ownership](affine-ownership.md) — move at most once; compiler drops at each lifetime end; drop-point table; no drop flags
 - [Drop needs forced instantiation](drop-needs-forced-instantiation.md) — every synthesised drop calls EnsureDropInstantiated; a miss drops field by field (Vec loses its elements)
 - [zero_type is not Copy](zero-type-implies-copy.md) — layout only; a marker moves unless Copy
+- [Copy is direct only](copy-is-direct-only.md) — never taken from a super class; IsCopyable answers for moves and for `T: Copy`
 - [Markers only from own package](markers-only-from-own-package.md) — Copy/Drop/FwdRef/FwdMut: declaring package only (E111)
 - [Soundness audit 2026-09](spp-soundness-audit-2026-09.md) — linear checks gone; Copy-instance rule, loop exit joins, polymorphic recursion E109
 - [Borrow is a param convention](borrow-is-param-convention.md) — f[T](x: T) can't take &Str
@@ -16,6 +17,7 @@
 - [Pattern solver](pattern-solver.md) — N9.2: MatchPlan checks; gtest cannot see pattern miscompiles; run check-case-patterns
 - [Nested case with no else](nested-case-in-generic-segfaults.md) — no-else case is Void, not Never
 - [Destructure alias scope](spp-destructure-alias-scope.md) — `x as y` only in object destructures
+- [Destructure names every attribute](destructure-names-every-attribute.md) — inherited ones too, once each, or ends in `..` (E47, E14); read them with GetAllAttrs
 - [Closures are |..| delimited](closures-are-bar-delimited.md) — `|a: T caps b| body`; `||` no params; a line-leading `|` is never bit-or
 - [Closure return types](closure-return-types.md) — `|x: T| -> R { ret .. }`
 - [Closure captures in loops](closure-captures-in-loops.md) — fixed; loop tests need a 2nd pass
@@ -24,16 +26,21 @@
 - [Copied capture is FunMov](closure-copied-capture-is-fun-mov.md) — copyable by-value capture still FunMov: FunRef is Copy, heap env would leak; reverted 2026-11-19
 - [$ mock types](spp-dollar-mock-types.md) — TypeFuncEq for $ types; IsTypeFunction yes
 - [GenDone sentinel](generator-gen-done-sentinel.md) — finished Gen answers GenDone; E110
-- [GenOnce frame ends on read](gen-once-frame-ends-on-read.md) — the frame finishes on read; what it drops (a guard) goes before the borrow is used; locks are closure-scoped
-- [Resume ends yields](resume-ends-mut-yields.md) — 2nd g.res() ends every earlier borrowed yield (& too); drop/move of the gen ends them; yield shares gen loans
+- [GenOnce frame lifetime](gen-once-frame-lifetime.md) — frame in the caller; by-value finishes at the statement end, borrowed at the scope end; code after a gen never runs
+- [Resume ends yields](resume-ends-mut-yields.md) — 2nd g.res() ends every earlier borrowed yield (& too); drop/move of the gen ends them; a resume or rebinding ends all the holder's loans
+- [Unnamed generator pins](unnamed-generator-pins.md) — a generator/future with no name lends to a hidden holder (`HeldValue::Given`) its call reads; an index is no holder
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
-- [!extends desugar](extends-annotation-desugar.md) — stage-1 desugar to unconditional empty sup blocks; `()` required; std must ship with it (prelude)
+- [!extends desugar](extends-annotation-desugar.md) — pre-processing desugar to unconditional empty sup blocks; `()` required; std must ship with it (prelude)
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
 - [Void is zero-sized](void-is-zero-sized.md) — lowers to {} (void only as return); by-value Void params stripped, borrows kept; IRBuilder refuses void values
 - [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
+- [Loans through holders](loans-through-holders.md) — a borrow rooted at a frame/closure/generator/borrow binding holds what it borrows: Lend, Reached, root-held args
+- [Temporary regions release loans](temporary-regions-release-loans.md) — an ended temporary holds no loans; one still borrowed from past the region (fixpoint) lives on
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)
 - [Value checks at value positions](abstract-generic-arguments.md) — E45/E133 judged where a value is held (let, attr, param, return, object init, call), as written; no per-name check or flags; &A stays E45
-- [User callables extend closure types](user-callables-extend-closure-types.md) — user `ext FunMut` inherits closure Drop/Copy; call_mut tuple cannot hold borrows; avoid until Call* split
+- [Functors extend closure types](user-callables-extend-closure-types.md) — f(x) is f.call_ref(x), ordinary parameters, own drop and layout; IsFunctor; meets a Fun* constraint, is not a Fun* value (by design)
 - [async of a Gen is lazy](async-of-generator-is-lazy.md) — `async g()` is Fut[Gen[..]]: the body runs at each res on the awaiting thread; GenOnce runs on the task
 - [Trait impl method rules](trait-impl-method-rules.md) — impl params named as the trait's (E62), no !public (E81), same-signature inherent method is E23
+- [Calls hand on loans](calls-hand-on-what-they-are-given.md) — what arguments borrow is held by the result and each `&mut` argument; `$kept` temporaries; the way is not the value
+- [Values hold their loans](values-hold-their-loans.md) — `meta.Value` holds what a let/assignment/exit value borrows until it is taken; edges end it

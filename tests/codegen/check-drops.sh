@@ -16,8 +16,9 @@
 # scope ends, early returns, overwrites of a local and of a field, a borrowed temporary, the rest of a temporary a part
 # was read off, a part a destructure skipped, a discarded temporary, an "is" binding, the paths of a join (a "case" and
 # a loop's exit and condition), a loop condition's temporary per evaluation, a "case" over a temporary it keeps, and
-# "self" left whole at the end of its own "drop". The unit tests only build these, so a destructor that never runs is
-# only seen by running it.
+# "self" left whole at the end of its own "drop". What an unfinished value holds is dropped by an exit, newest
+# first (check-ownership checks that it is dropped once). The unit tests only build these, so a destructor that never
+# runs is only seen by running it.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-drops.sh [path/to/spp]
 
@@ -509,6 +510,17 @@ fun borrowed_temporary() -> Void {
 fun part_of_temporary() -> Void {
     let a = Pair2(a=Noisy(n=340_u64), b=Noisy(n=341_u64)).a
     std::console::println("after statement")
+}
+
+cls Based {
+    !public own: Noisy
+}
+sup Based ext Pair2 { }
+
+fun skipped_inherited() -> Void {
+    let d = Based(own=Noisy(n=352_u64), a=Noisy(n=353_u64), b=Noisy(n=354_u64))
+    let Based(own, a, ..) = d
+    std::console::println("after destructure")
 }
 
 fun skipped_part() -> Void {
@@ -1016,6 +1028,8 @@ fun main() -> Void {
     part_of_temporary()
     std::console::println("skipped destructure part")
     skipped_part()
+    std::console::println("skipped inherited part")
+    skipped_inherited()
     std::console::println("discarded temporary")
     discarded()
     std::console::println("is binding")
@@ -1165,6 +1179,11 @@ skipped destructure part
 after destructure
 dropped 350
 dropped 351
+skipped inherited part
+after destructure
+dropped 353
+dropped 352
+dropped 354
 discarded temporary
 dropped 360
 after
@@ -1420,6 +1439,672 @@ dropped 400
 end
 OUT
 
+# A "GenOnce" whose body holds a "Drop" value across its "gen" (N14.16): one yielding by value finishes when its value
+# is read, dropping what it owns there; one yielding a borrow keeps its frame while the borrow is used, and drops what
+# it owns when the scope holding the borrow ends.
+read -r -d '' GEN_ONCE <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public cor get(&self) -> std::generator::GenOnce[&U64] {
+        let guard = Noisy(n=1_u64)
+        gen &self.v
+    }
+
+    !public cor take(&self) -> std::generator::GenOnce[U64] {
+        let guard = Noisy(n=2_u64)
+        gen self.v.clone()
+    }
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    {
+        let r = h.get()
+        let c = r.clone()
+        std::console::println("read borrowed {}", c)
+    }
+    std::console::println("after borrowed")
+    {
+        let x = h.take()
+        std::console::println("read value {}", x)
+    }
+    std::console::println("after value")
+}
+SPP
+
+read -r -d '' GEN_ONCE_WANT <<'OUT'
+read borrowed 5
+dropped 1
+after borrowed
+dropped 2
+read value 5
+after value
+OUT
+
+# The same frames at their edges: a borrow into what the body built, from a ramp kept out of line
+# ("!std::llvm::no_inline", so the frame is the caller's buffer, not inlined away); a "ret" and an "exit" between
+# the read and the end of the scope, which finish the frame on the way out; a loop body reading both kinds each
+# iteration, each frame finished before the next.
+read -r -d '' GEN_ONCE_EDGES <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public cor get(&self) -> std::generator::GenOnce[&U64] {
+        let guard = Noisy(n=1_u64)
+        gen &self.v
+    }
+
+    !public cor take(&self) -> std::generator::GenOnce[U64] {
+        let guard = Noisy(n=2_u64)
+        gen self.v.clone()
+    }
+
+    !public
+    !std::llvm::no_inline
+    cor view(&self) -> std::generator::GenOnce[&Noisy] {
+        let local = Noisy(n=self.v + 5_u64)
+        gen &local
+    }
+}
+
+fun from_frame(h: &Holder) -> Void {
+    let r = h.view()
+    std::console::println("read frame {}", r.n.clone())
+}
+
+fun early_ret(h: &Holder, flag: Bool) -> Void {
+    let r = h.get()
+    std::console::println("early read {}", r.clone())
+    case flag { ret }
+    std::console::println("not taken")
+}
+
+fun early_exit(h: &Holder) -> Void {
+    loop true {
+        let r = h.get()
+        std::console::println("loop read {}", r.clone())
+        exit
+    }
+    std::console::println("after exit")
+}
+
+fun each_iteration(h: &Holder) -> Void {
+    let mut i = 0_u64
+    loop i < 3_u64 {
+        let x = h.take()
+        let r = h.get()
+        std::console::println("iteration {} {}", x, r.clone())
+        i = i + 1_u64
+    }
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    from_frame(&h)
+    std::console::println("after frame")
+    early_ret(&h, true)
+    std::console::println("after ret")
+    early_ret(&h, false)
+    std::console::println("after fallthrough")
+    early_exit(&h)
+    each_iteration(&h)
+    std::console::println("end")
+}
+SPP
+
+read -r -d '' GEN_ONCE_EDGES_WANT <<'OUT'
+read frame 10
+dropped 10
+after frame
+early read 5
+dropped 1
+after ret
+early read 5
+not taken
+dropped 1
+after fallthrough
+loop read 5
+dropped 1
+after exit
+dropped 2
+iteration 5 5
+dropped 1
+dropped 2
+iteration 5 5
+dropped 1
+dropped 2
+iteration 5 5
+dropped 1
+end
+OUT
+
+# A "GenOnce" frame given to a binding declared outside a loop and reassigned in it: each iteration's frame is
+# finished when the next replaces it, the last with the binding's scope; a loop running no times finishes none.
+read -r -d '' GEN_ONCE_REASSIGNED <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public
+    !std::llvm::no_inline
+    cor view(&self, n: U64) -> std::generator::GenOnce[&Noisy] {
+        let local = Noisy(n=n)
+        gen &local
+    }
+}
+
+fun reassigned(h: &Holder, count: U64) -> Void {
+    let mut a = h.view(9_u64)
+    let mut i = 0_u64
+    loop i < count {
+        a = h.view(i)
+        std::console::println("read {}", a.n.clone())
+        i = i + 1_u64
+    }
+    std::console::println("after loop")
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    reassigned(&h, 3_u64)
+    reassigned(&h, 0_u64)
+    std::console::println("end")
+}
+SPP
+
+read -r -d '' GEN_ONCE_REASSIGNED_WANT <<'OUT'
+read 0
+dropped 0
+read 1
+dropped 1
+read 2
+after loop
+dropped 2
+dropped 9
+after loop
+dropped 9
+end
+OUT
+
+# A write through a value worked out ("v[mut i]", a call) drops what it writes over, as one through a name does, and what
+# working it out moved is not dropped again.
+read -r -d '' WRITES <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+cls Holder {
+    !public x: Noisy
+}
+
+fun index_of(x: Noisy) -> USize {
+    ret 0_uz
+}
+
+fun main() -> Void {
+    let mut v = Vec[Holder]::new()
+    v.append(Holder(x=Noisy(n=1)))
+    v[mut 0_uz].x = Noisy(n=2)
+    println("field written")
+    v[mut 0_uz]@ = Holder(x=Noisy(n=3))
+    println("element written")
+    let i = Noisy(n=9)
+    v[mut index_of(i)].x = Noisy(n=4)
+    println("done")
+}
+SPP
+
+read -r -d '' WRITES_WANT <<'OUT'
+dropped 1
+field written
+dropped 2
+element written
+dropped 9
+dropped 3
+done
+dropped 4
+OUT
+
+# An exit drops what an unfinished value holds, newest first, before the scopes it leaves. That each part is dropped once
+# is check-ownership's.
+read -r -d '' HELD <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+fun make(n: S32) -> Noisy { ret Noisy(n=n) }
+fun two(a: Noisy, b: Noisy, n: S32) -> S32 { ret n }
+
+fun leaves(o: Opt[S32]) -> Opt[S32] {
+    let a = make(1)
+    let b = make(2)
+    let r = two(make(3), b, {
+        let t = make(4)
+        two(a, make(5), o?)
+    })
+    ret None
+}
+
+fun main() -> Void { leaves(None) }
+SPP
+
+read -r -d '' HELD_WANT <<'OUT'
+dropped 5
+dropped 1
+dropped 2
+dropped 3
+dropped 4
+OUT
+
+# A parameter written as a pattern takes its argument apart: each name has its part's value, in an instance, a closure, a
+# method and a coroutine too, and what the pattern skips is dropped by the function. It read zeroes, and dropped nothing.
+read -r -d '' PATTERNS <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+cls Pair {
+    !public x: S32
+    !public y: Noisy
+}
+
+cls Scale {
+    !public k: S32
+}
+
+sup Scale {
+    !public
+    fun apply(&self, (a, b): (S32, S32), c: S32) -> S32 { ret self.k * a + b + c }
+}
+
+fun taken((v, i): (Vec[S32], USize)) -> S32 { ret v[i]@ }
+
+fun swap[T]((a, b): (T, T)) -> (T, T) { ret (b, a) }
+
+fun object(Pair(x, y): Pair) -> S32 { ret x + y.n }
+
+fun skipped((a, _): (S32, Noisy)) -> S32 { ret a }
+
+fun rest((a, ..others): (S32, S32, S32)) -> S32 { ret a + others.0 * others.1 }
+
+fun changed((mut a, b): (S32, S32)) -> S32 {
+    a += b
+    ret a
+}
+
+fun array([a, _, c]: Arr[S32, 3_uz]) -> S32 { ret a * 10 + c }
+
+fun optional(z: S32, (a, b): (S32, S32) = (3, 4)) -> S32 { ret z + a * b }
+
+cor yields((a, y): (S32, Noisy)) -> Gen[S32] {
+    gen a
+    gen y.n
+}
+
+fun main() -> Void {
+    println("{}", taken((Vec[S32]::from(&[1, 2, 3]), 1_uz)))
+    let (p, q) = swap((1, 2))
+    let (r, s) = swap((true, false))
+    println("{} {} {} {}", p, q, r, s)
+    println("{}", object(Pair(x=5, y=Noisy(n=7))))
+    println("{}", skipped((1, Noisy(n=2))))
+    println("{} {} {}", rest((1, 2, 3)), changed((1, 2)), array([1, 2, 3]))
+    println("{} {}", optional(1), optional(1, (5, 6)))
+    println("{}", Scale(k=2).apply((3, 4), 5))
+    let closure = |(a, b): (S32, S32)| a * 10 + b
+    println("{}", closure((1, 2)))
+    loop x in yields((8, Noisy(n=9))) { println("{}", x) }
+    let unused = yields((1, Noisy(n=3)))
+    std::mem::ops::drop(unused)
+    println("done")
+}
+SPP
+
+read -r -d '' PATTERNS_WANT <<'OUT'
+2
+2 1 false true
+dropped 7
+12
+dropped 2
+1
+7 3 13
+13 31
+15
+12
+8
+9
+dropped 9
+dropped 3
+done
+OUT
+
+# An array with an element moved on only some paths: the others drop that element where the paths meet, and the rest are
+# dropped once, at the scope's end. Only element 0 counted as the rest, so any other was dropped at both. And a part left
+# in an element a destructure took apart is dropped by its own destructor, which nothing else here instantiates: past
+# element 0 it was never run.
+read -r -d '' ARRAY_JOINS <<'SPP'
+cls Noisy { !public n: U64 }
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("dropped {}", self.n)
+        let Noisy(..) = self
+    }
+}
+
+cls Pair {
+    !public a: Noisy
+    !public b: Noisy
+}
+
+cls Holder { !public xs: [Noisy; 3_uz] }
+
+fun mk(n: U64) -> Noisy { ret Noisy(n=n) }
+
+fun eat(x: Noisy) -> Void { std::console::println("ate {}", x.n) }
+
+fun first(b: Bool) -> Void {
+    let a = [mk(1_u64), mk(2_u64), mk(3_u64)]
+    case b { eat(a.0) }
+    std::console::println("met")
+}
+
+fun middle(b: Bool) -> Void {
+    let a = [mk(1_u64), mk(2_u64), mk(3_u64)]
+    case b { eat(a.1) }
+    std::console::println("met")
+}
+
+fun either(b: Bool) -> Void {
+    let a = [mk(1_u64), mk(2_u64), mk(3_u64)]
+    case b { eat(a.1) } else { eat(a.2) }
+    std::console::println("met")
+}
+
+fun part_of_one(b: Bool) -> Void {
+    let a = [Pair(a=mk(1_u64), b=mk(2_u64)), Pair(a=mk(3_u64), b=mk(4_u64))]
+    case b { eat(a.1.b) }
+    std::console::println("met")
+}
+
+fun nested(b: Bool) -> Void {
+    let a = [[mk(1_u64), mk(2_u64)], [mk(3_u64), mk(4_u64)]]
+    case b { eat(a.0.1) }
+    std::console::println("met")
+}
+
+fun in_object(b: Bool) -> Void {
+    let h = Holder(xs=[mk(1_u64), mk(2_u64), mk(3_u64)])
+    case b { eat(h.xs.2) }
+    std::console::println("met")
+}
+
+cls Wrap[T] { !public x: T }
+
+sup [T] Wrap[T] ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("dropped wrap")
+        let Wrap(..) = self
+    }
+}
+
+sup [T] Wrap[T] {
+    !public fun take(self) -> T {
+        let Wrap(x) = self
+        ret x
+    }
+}
+
+cls Split {
+    !public v: Wrap[U64]
+    !public m: U64
+}
+
+sup Split ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let Split(v, m) = self
+        std::console::println("dropped split {} {}", m, v.take())
+    }
+}
+
+sup Split {
+    !public fun last(xs: [Split; 2_uz]) -> U64 {
+        let [_, Split(m, ..)] = xs
+        ret m
+    }
+}
+
+fun main() -> Void {
+    std::console::println("first")
+    first(false)
+    first(true)
+    std::console::println("middle")
+    middle(false)
+    middle(true)
+    std::console::println("either")
+    either(false)
+    either(true)
+    std::console::println("part of one")
+    part_of_one(false)
+    part_of_one(true)
+    std::console::println("nested")
+    nested(false)
+    nested(true)
+    std::console::println("in object")
+    in_object(false)
+    in_object(true)
+    std::console::println("taken apart")
+    std::console::println("{}", Split::last([Split(v=Wrap(x=7_u64), m=7_u64), Split(v=Wrap(x=8_u64), m=8_u64)]))
+}
+SPP
+
+read -r -d '' ARRAY_JOINS_WANT <<'OUT'
+first
+dropped 1
+met
+dropped 3
+dropped 2
+ate 1
+dropped 1
+met
+dropped 3
+dropped 2
+middle
+dropped 2
+met
+dropped 3
+dropped 1
+ate 2
+dropped 2
+met
+dropped 3
+dropped 1
+either
+ate 3
+dropped 3
+dropped 2
+met
+dropped 1
+ate 2
+dropped 2
+dropped 3
+met
+dropped 1
+part of one
+dropped 4
+met
+dropped 3
+dropped 2
+dropped 1
+ate 4
+dropped 4
+met
+dropped 3
+dropped 2
+dropped 1
+nested
+dropped 2
+met
+dropped 4
+dropped 3
+dropped 1
+ate 2
+dropped 2
+met
+dropped 4
+dropped 3
+dropped 1
+in object
+dropped 3
+met
+dropped 2
+dropped 1
+ate 3
+dropped 3
+met
+dropped 2
+dropped 1
+taken apart
+dropped wrap
+dropped split 7 7
+8
+OUT
+
+# A method called "drop" that is not the destructor (it takes more than "self") ends with "self" dropped as any other
+# method does. It went by the name, so "self" lost its parts and never ran its own destructor.
+read -r -d '' NAMED_DROP <<'SPP'
+cls Noisy { !public n: U64 }
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("dropped {}", self.n)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder { !public x: Noisy }
+
+sup Holder ext std::ops::drop::Drop {
+    fun drop(self) -> Void { std::console::println("dropped holder") }
+}
+
+sup Holder {
+    !public fun lose(self, k: U64) -> Void { std::console::println("lose {}", k) }
+    !public fun drop(self, k: U64) -> Void { std::console::println("drop {}", k) }
+    !public fun drop(self, k: Bool) -> Void {
+        case k { ret }
+        std::console::println("not k")
+    }
+}
+
+cls Wrap[T] { !public x: T }
+
+sup [T] Wrap[T] {
+    !public fun drop(self, k: U64) -> Void { std::console::println("drop {}", k) }
+}
+
+sup [T] Wrap[T] ext std::ops::drop::Drop {
+    fun drop(self) -> Void { std::console::println("dropped wrap") }
+}
+
+fun holder(n: U64) -> Holder { ret Holder(x=Noisy(n=n)) }
+
+fun main() -> Void {
+    holder(1_u64).lose(1_u64)
+    holder(2_u64).drop(2_u64)
+    let h = holder(3_u64)
+    h.drop(true)
+    holder(4_u64).drop(false)
+    Wrap(x=Noisy(n=5_u64)).drop(5_u64)
+    std::mem::ops::drop(holder(6_u64))
+}
+SPP
+
+read -r -d '' NAMED_DROP_WANT <<'OUT'
+lose 1
+dropped holder
+dropped 1
+drop 2
+dropped holder
+dropped 2
+dropped holder
+dropped 3
+not k
+dropped holder
+dropped 4
+drop 5
+dropped wrap
+dropped 5
+dropped holder
+dropped 6
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1445,5 +2130,13 @@ check_program() {
 
 check_program drops "${PROGRAM}" "${WANT}"
 check_program affine-drops "${AFFINE}" "${AFFINE_WANT}"
+check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
+check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
+check_program computed-writes "${WRITES}" "${WRITES_WANT}"
+check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
+check_program held-order "${HELD}" "${HELD_WANT}"
+check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
+check_program array-joins "${ARRAY_JOINS}" "${ARRAY_JOINS_WANT}"
+check_program named-drop "${NAMED_DROP}" "${NAMED_DROP_WANT}"
 
 finish

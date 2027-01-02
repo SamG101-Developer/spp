@@ -1,7 +1,6 @@
 module;
 #include <spp/macros.hpp>
 #include <spp/analyse/macros.hpp>
-#include <spp/parse/macros.hpp>
 
 module spp.analyse.utils.expr_utils;
 import spp.analyse.errors.semantic_error;
@@ -9,14 +8,16 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
+import spp.asts.elements_literal_ast;
 import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
@@ -27,20 +28,20 @@ import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
 import spp.asts.let_statement_initialized_ast;
+import spp.asts.literal_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
+import spp.asts.loop_expression_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.statement_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.lex.lexer;
 import spp.lex.tokens;
-import spp.parse.parser_spp;
 import spp.utils.ice;
 import spp.utils.uid;
 import genex;
@@ -57,13 +58,13 @@ use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, InnerScopeExpressionAst);
 use_alias(spp::asts, LetStatementInitializedAst);
+use_alias(spp::asts, LoopExpressionAst);
 use_alias(spp::asts, PostfixExpressionAst);
-use_alias(spp::asts, StatementAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 
 auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
-  ExpressionAst &tuple, Ast const &tok, ScopeManager &sm, CompilerMetaData &meta)
+  ExpressionAst &tuple, const asts::Site tok, ScopeManager &sm, CompilerMetaData &meta)
   -> Opt<TupleSpread> {
   using errors::SppExpansionOfNonTupleError;
 
@@ -100,19 +101,24 @@ auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
   // "t.0", "t.1", ...: each element read through its own access.
   const auto count = ref.Symbol->TypeArgRefs().size();
   for (auto i = 0uz; i < count; ++i) { spread.Elems.emplace_back(ElementAccess(*read, i)); }
+
+  // The first element makes the temporary, so it is made where the spread is written: after what is before it.
+  if (spread.Temp != nullptr and count > 0) {
+    meta.Facts->Lower(*spread.Elems.front(), {nullptr, {std::move(spread.Temp)}});
+  }
   return spread;
 }
 
 auto spp::analyse::utils::expr_utils::BoundWhenTrue(
-  ExpressionAst const &cond) -> Vec<Shared<VariableSymbol>> {
-  if (auto const *const is_expr = cond.To<asts::IsExpressionAst>(); is_expr != nullptr) { return is_expr->Bound(); }
+  ExpressionAst const &cond, CompilerMetaData const &meta) -> Vec<Shared<VariableSymbol>> {
+  if (auto const *const is_expr = cond.To<asts::IsExpressionAst>(); is_expr != nullptr) { return meta.Facts->Bound.Of(*is_expr); }
   if (auto const *const paren = cond.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
-    return BoundWhenTrue(*paren->Expr);
+    return BoundWhenTrue(*paren->Expr, meta);
   }
-  auto const *const binary = cond.To<asts::BinaryExpressionAst>();
-  if (binary == nullptr or binary->TokOp->TokenType != lex::SppTokenType::KW_AND) { return {}; }
-  auto bound = BoundWhenTrue(*binary->Lhs);
-  bound.append_range(BoundWhenTrue(*binary->Rhs));
+  const auto op = operator_desugaring::OperationOf(cond);
+  if (not op.has_value() or op->Op != lex::SppTokenType::KW_AND) { return {}; }
+  auto bound = BoundWhenTrue(op->Lhs, meta);
+  bound.append_range(BoundWhenTrue(op->Rhs, meta));
   return bound;
 }
 
@@ -121,17 +127,33 @@ auto spp::analyse::utils::expr_utils::IsPlace(
   return scope.FindVarSymbolOutermost(value).first != nullptr;
 }
 
+auto spp::analyse::utils::expr_utils::IsPlainLiteral(
+  ExpressionAst const &value) -> bool {
+  return value.To<asts::LiteralAst>() != nullptr and value.To<asts::ElementsLiteralAst>() == nullptr;
+}
+
+auto spp::analyse::utils::expr_utils::HasSlottedElements(
+  ExpressionAst const &value) -> bool {
+  return asts::Unparenthesised(value)->To<asts::ElementsLiteralAst>() != nullptr;
+}
+
+auto spp::analyse::utils::expr_utils::BindHidden(
+  Unique<ExpressionAst> &&value, Ast const &at, const StrView prefix, Scope &scope, const bool is_mut,
+  Scope *const home) -> Hoisted {
+  auto name = MakeShared<IdentifierAst>(at.PosStart(), Str(prefix) + "." + spp::utils::Uid());
+  name->TakeSpanOf(at);
+  auto let = asts::MakeLet(name, std::move(value), is_mut);
+  let->Var->As<asts::LocalVariableSingleIdentifierAst>()->DeclareIn = home != nullptr ? home : scope.TemporaryHome();
+  return {.Let = std::move(let), .Name = std::move(name)};
+}
+
 auto spp::analyse::utils::expr_utils::HoistOnce(
   ExpressionAst const &value, const StrView uid_prefix, ScopeManager &sm, CompilerMetaData &meta, const bool analyse)
   -> Hoisted {
   if (IsPlace(value, *sm.CurrentScope)) { return {}; }
-  auto name = MakeShared<asts::IdentifierAst>(value.PosStart(), Str(uid_prefix) + "." + spp::utils::Uid());
-  // Held by the condition around an "and"'s right operand, if it is made in one ("Scope::TemporaryHome").
-  auto var = MakeUnique<asts::LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
-  var->DeclareIn = sm.CurrentScope->TemporaryHome();
-  auto let = MakeUnique<asts::LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, AstClone(&value));
-  if (analyse) { let->Stage7_AnalyseSemantics(sm, meta); }
-  return {.Let = std::move(let), .Name = std::move(name)};
+  auto hoisted = BindHidden(AstClone(&value), value, uid_prefix, *sm.CurrentScope);
+  if (analyse) { hoisted.Let->Analyse(sm, meta); }
+  return hoisted;
 }
 
 auto spp::analyse::utils::expr_utils::ElementAccess(
@@ -155,23 +177,16 @@ auto spp::analyse::utils::expr_utils::IsPrimaryExprTypeValid(
         and type_sym->TypeArgRefs().empty()));
   }
 
-  // Only allow tokens when they're explicit allowed,
-  // like "5 + .."
-  if (expr.To<asts::TokenAst>() != nullptr) { return false; }
   return true;
 }
 
 auto spp::analyse::utils::expr_utils::MarkValueDiscarded(
-  Ast &member) -> void {
+  Ast const &member, CompilerMetaData const &meta) -> void {
   // As "DiscardValue" walks in: a bare block's value is
   // its final statement.
-  if (auto *const case_expr = member.To<CaseExpressionAst>()) {
-    case_expr->ValueDiscarded = true;
-    return;
-  }
-  if (auto *const block = member.To<InnerScopeExpressionAst>(); block != nullptr) {
-    block->ValueDiscarded = true;
-    if (not block->Members.empty()) { MarkValueDiscarded(*block->FinalMember()); }
+  meta.Facts->Discarded.Mark(member);
+  if (auto const *const block = member.To<InnerScopeExpressionAst>(); block != nullptr and not block->Members.empty()) {
+    MarkValueDiscarded(*block->FinalMember().Node, meta);
   }
 }
 
@@ -180,20 +195,21 @@ auto spp::analyse::utils::expr_utils::DiscardValue(
   ScopeManager const &sm, CompilerMetaData &meta) -> void {
   using errors::SppDiscardedValueError;
   auto &member = *owner.Members[i];
-  auto *const scope = owner.GetAstScope();
-  if (scope == nullptr) { return; }
+  auto tm = sm.NewManagerIn(owner);
+  auto const &scope = *tm.CurrentScope;
 
   // A "case" written as a statement discards whatever its branches
   // end on, each in its own body; a bare block, its final statement.
   if (auto const *const case_expr = member.To<CaseExpressionAst>()) {
+    const auto case_sm = tm.NewManagerIn(*case_expr);
     for (auto const &branch : case_expr->Branches) {
       if (branch->Body == nullptr or branch->Body->Members.empty()) { continue; }
-      DiscardValue(*branch->Body, branch->Body->Members.size() - 1, sm, meta);
+      DiscardValue(*branch->Body, branch->Body->Members.size() - 1, case_sm.NewManagerIn(*branch), meta);
     }
     return;
   }
   if (auto *const block = member.To<InnerScopeExpressionAst>()) {
-    if (not block->Members.empty()) { DiscardValue(*block, block->Members.size() - 1, sm, meta); }
+    if (not block->Members.empty()) { DiscardValue(*block, block->Members.size() - 1, tm, meta); }
     return;
   }
 
@@ -202,31 +218,37 @@ auto spp::analyse::utils::expr_utils::DiscardValue(
   // statement was written in.
   const auto expr = member.To<ExpressionAst>();
   if (expr == nullptr) { return; }
-  auto tm = sm.NewManagerAt(FromPtr(scope));
-  const auto type = [&] {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.IgnoreMissingElseBranchForInference = true;
-    return expr->InferType(tm, meta);
-  }();
-  if (type == nullptr) { Ice(member, *scope, "discarded expression has no inferred type"); }
+  const auto type = expr->InferType(tm, meta);
+  if (type == nullptr) { Ice(member, scope, "discarded expression has no inferred type"); }
   if (type->IsNeverType()) { return; }
 
   // A value of a "!must_use" type is there to be looked at, and so is
   // a variant that may hold one ("Res" may be a "Fail").
   const auto ref = expr->InferTypeRef(tm, meta).WithoutConvention();
   const auto must_use = [](TypeRef const &r) { return r.Symbol != nullptr and r.Symbol->IsMustUse(); };
-  if (must_use(ref) or (type_predicates::IsTypeVariant(ref, *scope)
-    and genex::any_of(type_members::VariantMemberRefs(ref, *scope), must_use))) {
+  if (must_use(ref) or (type_predicates::IsTypeVariant(ref, scope)
+    and genex::any_of(type_members::VariantMemberRefs(ref, scope), must_use))) {
     const auto type_name = type->ToString();
     Raise<SppDiscardedValueError>(ERR_ARGS(member, StrView(type_name)));
   }
+}
+
+auto spp::analyse::utils::expr_utils::DropsDiscarded(
+  Ast &member, ScopeManager &sm, CompilerMetaData &meta) -> bool {
+  // As "DiscardValue": a "case" or a block discards within itself, and
+  // only an expression that finishes leaves a value.
+  auto *const expr = member.To<ExpressionAst>();
+  if (expr == nullptr or member.To<CaseExpressionAst>() != nullptr
+    or member.To<InnerScopeExpressionAst>() != nullptr) { return false; }
+  if (expr->InferType(sm, meta)->IsNeverType()) { return false; }
 
   // A temporary nothing takes is dropped once made. A place
   // ("x", "x.a") written as a statement takes nothing from it, nor
   // does a field read off a temporary ("mk().a"): the temporary is
   // dropped whole, as for a borrowed read.
-  if (auto *const field = drop_utils::FieldReadOffTemporary(*expr, tm, meta); field != nullptr) {
-    field->ReadByBorrow = true;
+  if (auto const *const field = drop_utils::FieldReadOffTemporary(*expr, sm, meta); field != nullptr) {
+    meta.Facts->ReadByBorrow.Mark(*field);
+    return false;
   }
-  else if (drop_utils::IsTemporary(*expr, tm, meta)) { owner.SetDropsDiscarded(i); }
+  return drop_utils::IsTemporary(*expr, sm, meta);
 }

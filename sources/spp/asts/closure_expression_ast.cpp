@@ -10,12 +10,15 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.param_patterns;
+import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -26,13 +29,14 @@ import spp.asts.closure_expression_capture_ast;
 import spp.asts.closure_expression_capture_group_ast;
 import spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.convention_ast;
+import spp.asts.expression_ast;
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
 import spp.asts.gen_expression_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
-import spp.asts.token_ast;
+import spp.asts.site;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
@@ -51,6 +55,8 @@ import spp.codegen.llvm_mangle;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
+import spp.utils.interner;
+import spp.utils.per_compile;
 import spp.utils.uid;
 import genex;
 
@@ -67,29 +73,36 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
+namespace spp::asts {
+  /// Each minted closure type's function type, by the type's name
+  /// ("ClosureExpressionAst::MockFnType").
+  static auto MockFnTypes() -> Map<spp::utils::InternedId, Shared<TypeAst>>&;
+}
+
+auto spp::asts::MockFnTypes() -> Map<spp::utils::InternedId, Shared<TypeAst>>& {
+  static auto types = spp::utils::PerCompile<Map<spp::utils::InternedId, Shared<TypeAst>>>();
+  return *types;
+}
+
 SPP_MOD_BEGIN
 spp::asts::ClosureExpressionAst::ClosureExpressionAst(
-  decltype(Tok) &&tok,
+  const lex::Token tok,
   decltype(PcGroup) &&pc_group,
-  decltype(TokArrow) &&tok_arrow,
   decltype(ReturnType) return_type,
   decltype(Body) &&body) :
-  Tok(std::move(tok)),
+  Tok(tok),
   PcGroup(std::move(pc_group)),
-  TokArrow(std::move(tok_arrow)),
   ReturnType(std::move(return_type)),
   Body(std::move(body)) {
   using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->Tok, SppTokenType::KW_FUN, "fun", this->PcGroup != nullptr ? this->PcGroup->PosStart() : 0);
-  _TrueRetType = nullptr;
+  Tok = Tok.Or(SppTokenType::KW_FUN, PcGroup != nullptr ? PcGroup->PosStart() : 0);
 }
 
 spp::asts::ClosureExpressionAst::~ClosureExpressionAst() = default;
 
 auto spp::asts::ClosureExpressionAst::PosStart() const -> std::size_t {
   // Use the "cor" token if present, otherwise the pc group.
-  return Tok ? Tok->PosStart() : PcGroup->PosStart();
+  return Tok ? Tok.PosStart() : PcGroup->PosStart();
 }
 
 auto spp::asts::ClosureExpressionAst::PosEnd() const -> std::size_t {
@@ -99,25 +112,18 @@ auto spp::asts::ClosureExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::ClosureExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto c = MakeUnique<ClosureExpressionAst>(
-    AstClone(Tok),
+  return MakeUnique<ClosureExpressionAst>(
+    Tok,
     AstClone(PcGroup),
-    AstClone(TokArrow),
     AstCloneShared(ReturnType),
     AstClone(Body));
-  c->_TrueRetType = _TrueRetType;
-  c->_MockType = _MockType;
-  c->_Drops = _Drops;
-  c->ForFuture = ForFuture;
-  return c;
 }
 
 auto spp::asts::ClosureExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (Tok->TokenType != lex::SppTokenType::KW_FUN) { SPP_STRING_APPEND(Tok).append(" "); }
+  if (Tok.Kind() != lex::SppTokenType::KW_FUN) { SPP_STRING_APPEND_RAW(Tok.Text()).append(" "); }
   SPP_STRING_APPEND(PcGroup).append(" ");
-  SPP_STRING_APPEND(TokArrow).append(TokArrow ? " " : "");
-  SPP_STRING_APPEND(ReturnType).append(ReturnType ? " " : "");
+  if (ReturnType != nullptr) { SPP_STRING_APPEND_RAW("-> ").append(ReturnType->ToString()).append(" "); }
   SPP_STRING_APPEND(Body);
   SPP_STRING_END;
 }
@@ -127,28 +133,46 @@ auto spp::asts::ClosureExpressionAst::HasBorrowedCaptures() const -> bool {
   return genex::any_of(PcGroup->CaptureGroup->Captures, [](auto const &cap) { return cap->Conv != nullptr; });
 }
 
-auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClosureExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Todo: coroutine closures need the generator state that
   //  "CoroutinePrototypeAst" sets up; until then they are refused.
   RaiseIf<SppFeatureNotYetSupportedError>(
-    Tok != nullptr and Tok->TokenType == lex::SppTokenType::KW_COR,
-    ERR_ARGS(NotYetSupportedFeature::CoroutineClosure, *this, *Tok));
+    Tok.Kind() == lex::SppTokenType::KW_COR,
+    ERR_ARGS(NotYetSupportedFeature::CoroutineClosure, *this, Tok));
 
-  // Save the current scope for later resetting.
-  const auto parent_scope = sm.CurrentScope;
+  param_patterns::MoveIntoBody(*PcGroup->ParamGroup, Body);
   {
     const auto _meta_guard = MetaGuard(meta, true);
-    PcGroup->Stage7_AnalyseSemantics(sm, meta);
+    PcGroup->Analyse(sm, meta);
+
+    // The scope for the parameters and captures.
+    // Todo: It is parented at the module (below) to prevent
+    //  locals leakage. But does this pull in module constants
+    //  still? Potentially need to route in the topmost global
+    //  scope? Add unit tests.
+    auto outer_name = ScopeBlockName::FromParts(
+      "closure-outer", {}, PcGroup->PosStart());
+    const auto _outer_guard = sm.Open(std::move(outer_name), *PcGroup);
+    PcGroup->AnalyseOwnSymbols(sm, meta);
+    if (auto const *const block = Body->To<InnerScopeExpressionAst>(); block != nullptr) {
+      param_patterns::CheckNames(*PcGroup->ParamGroup, block->Members);
+    }
 
     const auto inherited_type_generics = sm.CurrentScope->GetAllTypeSymbols()
       | genex::views::filter([](auto const &sym) { return sym->IsGn(); })
       | genex::to<Vec>();
 
+    // Not one hidden here by a parameter, a capture or a local of its name. The
+    // name is looked up afresh, as the symbol's own is stamped as the generic.
+    const auto is_seen = [&sm](VariableSymbol const &sym) {
+      const auto name = IdentifierAst(0uz, sym.Name->NameId());
+      return sm.CurrentScope->FindVarSymbol(name) == &sym;
+    };
     const auto inherited_comp_generics = sm.CurrentScope->GetAllVarSymbols()
-      | genex::views::filter([](auto const &sym) { return sym->IsGn(); })
+      | genex::views::filter([&is_seen](auto const &sym) { return sym->IsGn() and is_seen(*sym); })
       | genex::to<Vec>();
 
     // "Self" is inherited for the same reason the generics are. The scope this
@@ -161,7 +185,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // Update the meta args with the closure information for
     // body analysis; the heavy guard above puts the enclosing
     // function's back.
-    meta.EnclosingFnScope = sm.CurrentScope; // this will be the closure-outer scope
+    meta.EnclosingFnScope = sm.CurrentScope;
 
     // Everything the closure inherits goes in before anything is analysed against it. The scope is re-parented to the
     // module above, so a name only reaches the closure if it is put here: the outer scope, where the return type is
@@ -181,19 +205,19 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
 
     auto scope_name = ScopeBlockName::FromParts(
       "closure-inner", {}, PosStart());
-    sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-    meta.EnterFn(FromPtr(Tok.get()), nullptr, nullptr, *meta.EnclosingFnScope);
+    const auto _inner_guard = sm.Open(std::move(scope_name), *this);
+    meta.EnterFn(Tok, nullptr, nullptr, *meta.EnclosingFnScope);
 
     // A declared return type is seeded here, so that a "ret"
     // in the body is checked against it and coerced into it -
     // the same path a subroutine's body takes.
     // The written type is what an error about it points at: the analysed one may be rebuilt ("Self" replaced).
+    auto declared_ret = Shared<TypeAst>();
     if (ReturnType != nullptr) {
-      const auto written_ret = ReturnType;
-      ReturnType = type_resolution::AnalyseWrittenType(*ReturnType, sm, meta);
-      common_errors::RequireHoldableByValue(*ReturnType, *written_ret, "return value", *sm.CurrentScope, meta);
-      meta.EnclosingFnRetType = ReturnType;
-      meta.EnclosingFnSourceRetType = written_ret;
+      declared_ret = type_resolution::AnalyseWrittenType(*ReturnType, sm, meta);
+      common_errors::RequireHoldableByValue(*declared_ret, *ReturnType, "return value", *sm.CurrentScope, meta);
+      meta.EnclosingFnRetType = declared_ret;
+      meta.EnclosingFnSourceRetType = ReturnType;
     }
 
     // A closure that is defined inside of a loop cannot touch
@@ -201,37 +225,43 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // in the loop. Prevent this by clearing loop info.
     meta.EnclosingLoops.clear();
 
+    // Prevent the body inheriting external assignments (as the memory check
+    // does): its value is not the one assigned, but goes where its declared
+    // return type says.
+    meta.ClearAssignmentTarget();
+    meta.AssignmentTargetType = declared_ret;
+
     // With no written return type, the "ret"s agree on one, as a
     // "case"'s branches do ("type_join::TypeJoin"), and so does the
     // body's own value when it can finish without one. A coroutine
     // closure's "gen"s agree on its yield type the same way.
     auto ret_join = type_join::TypeJoin();
     const auto infers_ret = ReturnType == nullptr;
-    const auto is_cor = Tok->TokenType == lex::SppTokenType::KW_COR;
+    const auto is_cor = Tok.Kind() == lex::SppTokenType::KW_COR;
     meta.ClosureRetJoin = infers_ret ? &ret_join : nullptr;
 
     // Analyse the body of the closure.
-    Body->Stage7_AnalyseSemantics(sm, meta);
+    Body->Analyse(sm, meta);
     if (infers_ret and is_cor and not ret_join.Empty()) {
       // The generator yields the agreed type, and each "gen" is
       // resolved against it where it is written.
       const auto agreed = ret_join.Solve();
       auto gen_type = generate::common_types::GenType(PosStart(), agreed.Type);
-      gen_type->Stage7_AnalyseSemantics(sm, meta);
+      gen_type->Analyse(sm, meta);
       meta.EnclosingFnRetType = gen_type;
       meta.EnclosingFnSourceRetType = agreed.Type;
       for (auto const &value : ret_join.Values()) {
         auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(value.TypeScope)));
-        const_cast<GenExpressionAst*>(value.Site->To<GenExpressionAst>())->ResolveYield(
+        const_cast<GenExpressionAst*>(value.Site.Node->To<GenExpressionAst>())->ResolveYield(
           gen_type, value.Type, tm, meta);
       }
     }
     else if (infers_ret and not ret_join.Empty()) {
       if (not Body->Diverges(sm, meta)) {
         auto const *const block = Body->To<InnerScopeExpressionAst>();
-        auto const *const final_member = block != nullptr ? block->FinalMember() : nullptr;
+        const auto final_member = block != nullptr ? block->FinalMember() : Site();
         ret_join.Give(
-          final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(Body.get()),
+          final_member != nullptr ? final_member : Site(*Body),
           Body->InferType(sm, meta), *sm.CurrentScope, false);
       }
       const auto agreed = ret_join.Solve();
@@ -240,49 +270,60 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
         ? generate::common_types_precompiled::NeverAt(PosStart())
         : agreed.Type;
     }
-    _TrueRetType = meta.EnclosingFnRetType != nullptr
+    const auto ret_type = meta.EnclosingFnRetType != nullptr
       ? meta.EnclosingFnRetType
       : Body->InferType(sm, meta);
-    _TrueRetType->Stage7_AnalyseSemantics(sm, meta);
+    ret_type->Analyse(sm, meta);
+    meta.Facts->Closures.Set(*this, {.RetType = ret_type});
 
-    // A function named as the body's value stands for the
-    // overload the declared return type asks for.
-    if (ReturnType != nullptr) {
+    if (declared_ret != nullptr) {
+      // The body's own value is checked as a "ret"'s is, where the body
+      // reaches its end and the closure gives one.
+      const auto declared = TypeRef::Of(*declared_ret, *sm.CurrentScope);
+      const auto body_type = Body->InferType(sm, meta);
+      auto const *const block = Body->To<InnerScopeExpressionAst>();
+      const auto last = block != nullptr ? block->FinalMember() : Site();
+      RaiseIf<SppTypeMismatchError>(
+        not type_predicates::IsTypeVoid(declared, *sm.CurrentScope) and not Body->Diverges(sm, meta)
+        and not type_compare::Assignable(
+          declared, TypeRef::Of(*body_type, *sm.CurrentScope), *sm.CurrentScope, *sm.CurrentScope),
+        ERR_ARGS(
+          *ReturnType, *declared_ret,
+          last != nullptr ? last : Site(*Body), *body_type));
+
+      // A function named as the body's value stands for the
+      // overload the declared return type asks for.
       fn_values::InstantiateFnValue(
-        Body->InferTypeRef(sm, meta), TypeRef::Of(*ReturnType, *sm.CurrentScope), sm, meta);
+        last != nullptr ? last : asts::Site(*Body), Body->InferTypeRef(sm, meta),
+        TypeRef::Of(*declared_ret, *sm.CurrentScope), sm, meta);
     }
 
     // The return type is inferred rather than declared, so it
     // never passes through the function prototype's return type
     // borrow check.
-    if (Tok->TokenType == lex::SppTokenType::KW_FUN) {
-      common_errors::RequireNotBorrowed(*_TrueRetType, *this, "function return type", sm);
+    if (Tok.Kind() == lex::SppTokenType::KW_FUN) {
+      common_errors::RequireNotBorrowed(*ret_type, *this, "function return type", sm);
     }
   }
 
-  // Set the scope back.
-  sm.CurrentScope = parent_scope;
-
   // Minted last, because the functional type it superimposes is
   // not known until the body has given up its return type.
-  _MockType = _MakeMockType(sm, meta);
+  meta.Facts->Closures.Edit(*this).Type = _MakeMockType(sm, meta);
 }
 
-auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
+auto spp::asts::ClosureExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Save the current scope for later resetting.
-  const auto parent_scope = sm.CurrentScope;
   {
     const auto _meta_guard = MetaGuard(meta, true);
-    PcGroup->Stage8_CheckMemory(sm, meta);
+    auto &written_in = *sm.CurrentScope;
+    PcGroup->CheckMemory(sm, meta);
 
-    // The parameters and captures are in the scope the group
-    // has just moved into, "closure-outer", and that is the
-    // closure's function scope. A "ret" in the body walks up
-    // to and including it, so the parameters in it have to be
-    // consumed by then. Set after moving into the body's scope
-    // instead, the walk stopped one short of them.
+    // The parameters and captures are in "closure-outer", and
+    // that is the closure's function scope. A "ret" in the body
+    // walks up to and including it, so the parameters in it have
+    // to be consumed by then.
+    const auto _outer_guard = sm.Enter(*PcGroup);
     const auto outer_scope = sm.CurrentScope;
 
     // The flow starts before the parameters and captures are
@@ -290,8 +331,9 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     // other symbol in a body. "closure-outer"'s parent is the
     // module, so without it they had no flow to go to.
     const auto _flow = memory_state::BodyFlow(*outer_scope);
-    PcGroup->CheckOwnSymbolsMemory(sm, meta);
+    PcGroup->CheckOwnSymbolsMemory(written_in, sm, meta);
     meta.EnclosingFnScope = outer_scope;
+    meta.DefaultValueScope = nullptr;
 
     // Prevent the body inheriting external assignments.
     meta.ClearAssignmentTarget();
@@ -303,14 +345,17 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     // is returned as surely as a "ret" returns one, so it is checked
     // as one is: into the return, as the closure's return type, so
     // a coroutine made from a capture is known to leave with it.
-    sm.MoveToNextScope();
+    // One made by an "async" hands its value to the future, which
+    // holds what it borrows until it is awaited: that is no return.
+    const auto _inner_guard = sm.Enter(*this);
     {
       const auto _body_guard = MetaGuard(meta);
-      if (not ForFuture) {
-        meta.AssignmentTarget = mem_utils::ReturnTarget(Body->PosStart());
-        meta.EnclosingFnRetType = _TrueRetType;
+      const auto held = memory_state::HeldValue::Leaving(*sm.CurrentScope, *Body);
+      if (not meta.Facts->SourceOf(*this).has_value()) {
+        meta.Value = &held;
+        meta.EnclosingFnRetType = meta.Facts->Closures.Of(*this).RetType;
       }
-      Body->Stage8_CheckMemory(sm, meta);
+      Body->CheckMemory(sm, meta);
     }
 
     // An expression body ("|caps g| g") is the value returned, so it is moved
@@ -322,16 +367,9 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
 
     // A body that falls off its end drops what its parameters still
     // own there, as a function's does.
-    if (not diverges) {
-      _Drops.End = drop_utils::EndRegion(*outer_scope, *Body, sm, meta);
-    }
-
-    // Leave both closure scopes reading as Stage 7 left them. They
-    // are left by setting the scope back, not by moving out: the
-    // outer one's parent is the module, not the enclosing function.
-    outer_scope->RevealNestedLetBindings();
+    meta.Facts->Ends.Set(
+      *this, diverges ? Vec<drop_utils::OwnedValue>() : drop_utils::EndRegion(*outer_scope, *Body, sm, meta));
   }
-  sm.CurrentScope = parent_scope;
 }
 
 auto spp::asts::ClosureExpressionAst::_BuildDropCaptures(
@@ -371,7 +409,7 @@ auto spp::asts::ClosureExpressionAst::_BuildDropCaptures(
   return drop_fn;
 }
 
-auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
+auto spp::asts::ClosureExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS_AND_UID;
   // Strategy: build an "environment" struct for the closure,
@@ -398,12 +436,13 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   // function sig is "(env: $ClosureX, ...params: Params) -> RetType").
   auto llvm_param_types = PcGroup->ParamGroup->GetAllParams()
     | genex::views::transform([&](auto const &param) {
-      return codegen::GetLlvmTypeOf(TypeRef::Of(*param->Type, *sm.CurrentScope), ctx);
+      return codegen::GetLlvmTypeOf(param->Type.In(*sm.CurrentScope), ctx);
     })
     | genex::to<Vec>();
   llvm_param_types.insert(llvm_param_types.begin(), ctx.Builder.getPtrTy());
+  auto const &ret_type = meta.Facts->Closures.Of(*this).RetType;
   const auto llvm_ret_ty = codegen::DeclaredReturnType(
-    codegen::GetLlvmTypeOf(TypeRef::Of(*_TrueRetType, *sm.CurrentScope), ctx), ctx);
+    codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm.CurrentScope), ctx), ctx);
 
   // A "..a: T" parameter is never C varargs, as for a function: the call passes the trailing arguments as one tuple,
   // through a fixed-arity type.
@@ -436,13 +475,13 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       ? codegen::FnParamAttrs()
       : codegen::FnParamAttrs{.IsBorrow = true, .Pointee = closure_env_ty}};
   for (auto const *const param : PcGroup->ParamGroup->GetAllParams()) {
-    auto const *const conv = param->Type->GetConvention();
+    auto const *const conv = param->Type.Get()->GetConvention();
     if (conv == nullptr) {
       param_attrs.emplace_back();
       continue;
     }
     param_attrs.push_back(codegen::BorrowParamAttrs(
-      TypeRef::Of(*param->Type->WithoutConvention(), *sm.CurrentScope), *conv == ConventionTag::MUT, false,
+      TypeRef::Of(*param->Type.Get()->WithoutConvention(), *sm.CurrentScope), *conv == ConventionTag::MUT, false,
       *sm.CurrentScope, ctx));
   }
   codegen::ApplyFnAttrs(*llvm_fn, param_attrs, 0);
@@ -461,24 +500,25 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     const auto guard = llvm::IRBuilderBase::InsertPointGuard(ctx.Builder);
     const auto _fn_guard = MetaGuard(meta, true);
     codegen::BeginFnBody(ctx, *llvm_fn, PosStart());
-    meta.EnterFn(FromPtr(Tok.get()), _TrueRetType, _TrueRetType, *sm.CurrentScope);
+    meta.EnterFn(Tok, ret_type, ret_type, *sm.CurrentScope);
+    // Not the enclosing coroutine's: a "ret" here returns from the closure,
+    // rather than joining that coroutine's final block.
+    meta.LlvmGenerator = nullptr;
     const auto closure_temporaries = codegen::TemporaryDepth(ctx);
     meta.TemporaryBase = closure_temporaries;
 
-    // For now, just skip scopes and return a nullptr.
-    const auto parent_scope = sm.CurrentScope;
     {
       const auto _meta_guard = MetaGuard(meta);
 
-      // Copy stage 8 meta reset changes to prevent leakage between
+      // Copy the memory check's meta reset changes to prevent leakage between
       // info from outside the closure and inside the closure.
       meta.ClearAssignmentTarget();
-      meta.LlvmAssignmentTarget = nullptr;
 
-      PcGroup->CodeGenInClosure(closure_env_ty, sm, meta, ctx);
+      const auto _outer_guard = sm.Enter(*PcGroup);
       const auto outer_scope = sm.CurrentScope;
-      sm.MoveToNextScope();
-      auto body_val = Body->Stage11_CodeGen(sm, meta, ctx);
+      PcGroup->CodeGenInClosure(closure_env_ty, sm, meta, ctx);
+      const auto _inner_guard = sm.Enter(*this);
+      auto body_val = Body->CodeGen(sm, meta, ctx);
 
       // Terminate the closure function with a return of the body's
       // value (closures return their body implicitly), as a "ret"
@@ -499,24 +539,19 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
 
         // Coerced as a "ret" coerces: a member into a variant return
         // type, and a named function into a function type.
-        if (body_val != nullptr and not llvm_ret_ty->isVoidTy() and _TrueRetType != nullptr) {
-          const auto ret_ref = TypeRef::Of(*_TrueRetType, *sm.CurrentScope);
+        if (body_val != nullptr and not llvm_ret_ty->isVoidTy()) {
+          const auto ret_ref = TypeRef::Of(*ret_type, *sm.CurrentScope);
           body_val = codegen::CoerceToSlot(body_val, ret_ref, body_ref, sm, "closure.ret.variant", ctx);
         }
         codegen::EmitTemporaryDrops(closure_temporaries, sm, meta, ctx);
-        codegen::EmitOwnedDrops(*outer_scope, _Drops.End, *this, sm, meta, ctx);
+        codegen::EmitOwnedDrops(*outer_scope, meta.Facts->Ends.Of(*this), *this, sm, meta, ctx);
         codegen::EmitFnReturn(body_val, ctx);
       }
 
       // The closure's temporaries belong to its own function: none is
       // left for the statement the closure is written in.
       codegen::PopTemporaries(closure_temporaries, ctx);
-
-      // Leave both closure scopes reading as Stage 7 left them
-      // (see Stage 8).
-      outer_scope->RevealNestedLetBindings();
     }
-    sm.CurrentScope = parent_scope;
   }
 
   // An environment holding a capture by value may outlive this frame (the closure is moved out of it), so it goes on
@@ -543,7 +578,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     // the pointer - writing through the latter overwrote the local.
     const auto val = capture->Conv != nullptr
       ? codegen::LlvmAddrOf(*capture->Val, sm, meta, ctx)
-      : capture->Val->Stage11_CodeGen(sm, meta, ctx);
+      : capture->Val->CodeGen(sm, meta, ctx);
     ctx.Builder.CreateStore(val, field_ptr);
   }
 
@@ -559,10 +594,11 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
 auto spp::asts::ClosureExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // A closure is its own special type, which superimposes the
-  // functional one. Before stage 7 has minted it there is nothing
+  // functional one. Before analysis has minted it there is nothing
   // to give but the functional type itself, which is what every
   // reader saw before closures had a type of their own.
-  return _MockType != nullptr ? _MockType : _FnType(sm, meta);
+  const auto resolved = meta.Facts->Closures.Find(*this);
+  return resolved.has_value() and resolved->Type != nullptr ? resolved->Type : _FnType(sm, meta);
 }
 
 auto spp::asts::ClosureExpressionAst::InferTypeRef(
@@ -583,17 +619,18 @@ auto spp::asts::ClosureExpressionAst::_StrongestCapture() const -> std::uint8_t 
 auto spp::asts::ClosureExpressionAst::_FnType(
   ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
   auto param_types = PcGroup->ParamGroup->Params
-    | genex::views::transform([](auto const &x) { return x->Type; })
+    | genex::views::transform([](auto const &x) { return x->Type.Get(); })
     | genex::to<Vec>();
 
   // The most constraining capture decides the kind ("_StrongestCapture"). A copied capture still makes a FunMov: its
   // env is on the heap, and a FunRef is Copy and never dropped, so the env would leak; the consuming call frees it.
+  const auto resolved = meta.Facts->Closures.Find(*this);
   const auto ty = generate::common_types::FunTypeFor(
     PosStart(), _StrongestCapture(), generate::common_types::TupleType(PosStart(), std::move(param_types)),
-    _TrueRetType);
+    resolved.has_value() ? resolved->RetType : nullptr);
 
   // Analyse the type and return it.
-  ty->Stage7_AnalyseSemantics(sm, meta);
+  ty->Analyse(sm, meta);
   return ty;
 }
 
@@ -629,14 +666,14 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // the symbol table.
   const auto mock_sym = MakeShared<TypeSymbol>(
     mock_name, mock_ast.get(), mock_scope.get(),
-    mod_scope, TypeKind::ClosureMock, false, utils::Visibility::kPublic);
+    mod_scope, TypeKind::ClosureMock, utils::Visibility::kPublic);
 
   // Hook the genuine function type into the closure mock type's
   // sup scope list, as happens with normal overload resolution
   // of functions / methods.
   // Attached here, so nothing attaches it again on read (which would start the list afresh).
   mock_scope->EditSups([&](Vec<Scope*> &sups) { sups.emplace_back(fun_sym->LinkedScope); });
-  mock_scope->SupsAttached = true;
+  mock_scope->Sups = Scope::SupsState::kSettled;
   mock_scope->LinkedTypeSymbol = mock_sym;
 
   // Use the captures to determine if the closure can be copied
@@ -660,31 +697,17 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // Add the $closure type symbol into the module scope and save
   // then scope into the temp scopes for persistence.
   mod_scope->AddTypeSymbol(mock_sym);
-  _MockFnTypes.insert_or_assign(mock_name->Name, fun_type);
-  _MockAsts.emplace_back(std::move(mock_ast));
+  MockFnTypes().insert_or_assign(mock_name->NameId(), fun_type);
+  sm.Tree().TempAsts.emplace_back(std::move(mock_ast));
   sm.Tree().TempScopes.emplace_back(
     std::move(mock_scope));
   return mock_name;
 }
 
-auto spp::asts::ClosureExpressionAst::ClearMockAsts() -> void {
-  // Empty the temp asts (manual memory freeing).
-  _MockAsts.clear();
-  _MockFnTypes.clear();
-}
-
 auto spp::asts::ClosureExpressionAst::MockFnType(
   const StrView mock_name) -> TypeAst const* {
-  const auto it = _MockFnTypes.find(Str(mock_name));
-  return it != _MockFnTypes.end() ? it->second.get() : nullptr;
-}
-
-auto spp::asts::ClosureExpressionAst::IsAllowedInDefault() const -> bool {
-  // A "ret" in a closure's body only leaves the closure, but
-  // a closure still creates scopes of its own, which a copy
-  // of the default would need in its use site's walk. For now,
-  // ban it.
-  return false;
+  const auto it = MockFnTypes().find(spp::utils::Intern(mock_name));
+  return it != MockFnTypes().end() ? it->second.get() : nullptr;
 }
 
 SPP_MOD_END

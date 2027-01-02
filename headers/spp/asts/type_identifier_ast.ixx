@@ -24,7 +24,6 @@ use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::analyse::utils::generic_inference, struct Evidence);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts::meta, enum class CompilerStage);
 
 /// A type expression represented by a single type name; the
 /// type analogue of the expression IdentifierAst.
@@ -49,7 +48,7 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
 
   /// Create a TypeIdentifierAst from a raw string. No parsing
   /// is done, so generics cannot be included in the string;
-  /// use "ParserSpp" with the "INJECT_CODE" macro for that.
+  /// use "ParserSpp(code)" for that.
   static auto FromString(Str const &identifier) -> Shared<TypeIdentifierAst>;
 
   explicit TypeIdentifierAst(
@@ -63,6 +62,15 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
     Str &&name,
     utils::InternedId name_id,
     decltype(GnArgGroup) generic_arg_group);
+
+  /// A name already interned, without interning its text again.
+  TypeIdentifierAst(
+    std::size_t pos,
+    utils::InternedId name_id,
+    decltype(GnArgGroup) generic_arg_group);
+
+  /// "Self", interned.
+  static auto SelfNameId() -> utils::InternedId;
 
   /// "Name" interned: what a symbol table keys the type by.
   SPP_ATTR_NODISCARD SPP_ATTR_ALWAYS_INLINE auto NameId() const noexcept -> utils::InternedId { return _NameId; }
@@ -78,7 +86,7 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   SPP_ATTR_NODISCARD auto Equals(
     ExpressionAst const &other) const -> Ordering override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm,
+  auto Analyse(ScopeManager &sm,
     CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto IsNeverType() const noexcept
@@ -145,35 +153,9 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   auto InferFrom(
     analyse::utils::generic_inference::Evidence &&evidence) -> void;
 
-  /// Run the visibility checks that names written in a signature
-  /// or an attribute type deferred (see "_CheckVisibility"), now
-  /// every class's visibility is on its symbol. Called once stage 5
-  /// has finished for every module.
-  static auto CheckPendingVisibility(ScopeManager &sm) -> void;
-
-  /// Forget what a compile kept, as one starts: every deferred
-  /// check (one that stopped early would leave scopes behind that
-  /// are gone), and the instances checked ("_MarkChecked"),
-  /// whose identities are the old compile's.
-  static auto ClearCompileState() -> void;
-
 private:
   /// Copy what a clone keeps beyond its constructor's arguments.
   auto _CopyStateTo(TypeIdentifierAst &t) const -> void;
-
-  /// A written name's visibility check, deferred: a copy of the
-  /// name (for the error's position, the node read may be a
-  /// temporary), what it named, and where it was named from.
-  struct PendingVisibility {
-    Shared<TypeIdentifierAst> Written;
-    TypeSymbol const *Sym;
-    Scope *From;
-  };
-
-  /// A class's visibility reaches its symbol only in stage 5 (from
-  /// its annotation, read in stage 4), so a name read before then
-  /// is checked once stage 5 is done for every module.
-  inline static Vec<PendingVisibility> _PendingVisibility = {};
 
   /// Check this written name can be named where "sm" is: a type
   /// declared in a "sup" block by the type-level rule, anything
@@ -193,12 +175,17 @@ private:
 
   bool _IsSelfType;
 
-  /// Whether analysis has resolved this node: a later analysis
-  /// resolves nothing again, and only makes the checks its stage
-  /// newly allows ("_RecheckArgs"), which is how a prototype
-  /// enforces generic constraints early enough to keep error
-  /// ordering sensible.
-  bool _HasAnalysed;
+  /// How far analysis has got with this name.
+  enum class State {
+    kNew,      // not resolved, or not all of it could be yet
+    kResolved, // what it is, and its instance, are recorded
+    kChecked   // that it is allowed was asked too ("_Check")
+  };
+
+  /// It is resolved once and checked once, often apart: a
+  /// signature's types say what they are before what they name can
+  /// be checked. Not cloned: a clone resolves afresh.
+  State _State = State::kNew;
 
   bool _IsSourceWritten;
 
@@ -207,25 +194,9 @@ private:
   /// "ToView"'s spelling with the arguments, kept once analysed.
   mutable Str _CachedStringification;
 
-  /// The symbol the name's head resolved to (a template, alias or generic), kept for the checks a later analysis runs
-  /// without resolving again ("_RecheckArgs"). Not cloned: a clone resolves afresh.
+  /// The symbol the name's head resolved to (a template, alias or generic), kept for the checks a later analysis makes
+  /// without resolving again ("_Check"). Not cloned: a clone resolves afresh.
   TypeSymbol *_ResolvedSym = nullptr;
-
-  /// Record this name's instance as having passed the checks due now ("_ChecksDue"); see "TypeArgsChecked" in the
-  /// implementation.
-  auto _MarkChecked(CompilerMetaData const &meta) const -> void;
-
-  /// Whether the resolution was made before the sups are attached with an argument that needs them to be typed: a comp
-  /// value that is no literal or name ("Wrap[Wrap[3_uz]::doubled]"), or a type argument resolved so itself. Its
-  /// identity is then provisional, so the first analysis from the pre-analysis stage on resolves it again.
-  bool _Provisional = false;
-
-  /// "_Provisional", for this name's resolution as it was just made.
-  SPP_ATTR_NODISCARD auto _ResolvedProvisionally(
-    CompilerMetaData const &meta) const -> bool;
-
-  /// The latest stage "_RecheckArgs" ran at: it runs once per stage, as that is when a check can newly become due.
-  CompilerStage _RecheckedAt = {};
 
   /// Analyse the (named) generic arguments: abstract types allowed, as naming one produces no value of it, and borrows
   /// too under a type that holds no value of its arguments ("names_only").
@@ -237,14 +208,15 @@ private:
   auto _NamesOnly(TypeSymbol &type_sym, ScopeManager &sm,
     CompilerMetaData &meta) const -> bool;
 
-  /// On an analysis after the one that resolved this name: the nested arguments' own checks, then the argument checks
-  /// that were not yet due when it was resolved, by solving again over the arguments it named. Nothing is resolved again.
-  auto _RecheckArgs(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// What a name resolved before it was to be checked has left: a
+  /// pack or a borrow where there can be none, the nested arguments'
+  /// own checks, and its arguments against their parameters. Once,
+  /// at "TypeDepth::kCheck"; nothing is resolved again.
+  auto _Check(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// A borrow written as a generic argument of a type that stores
-  /// its arguments (E-second-class borrow); "tmpl" is found when
-  /// null.
-  auto _CheckBorrowedArgs(Scope const &scope, Opt<TypeSymbol&> tmpl,
+  /// its arguments (E2).
+  auto _CheckBorrowedArgs(Scope const &scope, TypeSymbol &tmpl,
     CompilerMetaData const &meta) const -> void;
 
   /// A type pack named where a type is wanted ("_TypePack").
@@ -264,10 +236,6 @@ private:
     bool names_only, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
 
-  /// Which argument checks a solve makes at this stage: the type
-  /// arguments' constraints, and the comp arguments' types.
-  SPP_ATTR_NODISCARD static auto _ChecksDue(CompilerMetaData const &meta) -> Pair<bool, bool>;
-
   /// Solve the arguments not written (the evidence, constraints and
   /// defaults) and write the solution into this name; the identity
   /// of the instance the solution names (made or not), if it names
@@ -280,13 +248,13 @@ private:
   /// Find or make the instantiation this name's solution names
   /// ("solved"), else the one its written arguments key, and stamp
   /// it: a name is an instance when its solution is one, whatever it
-  /// writes.
+  /// writes. False when it cannot be made yet ("comp_generics::IsPending").
   auto _FindOrMakeInstance(
     TypeSymbol &type_sym, analyse::scopes::TypeId solved, ScopeManager &sm,
-    CompilerMetaData &meta) -> void;
+    CompilerMetaData &meta) -> bool;
 
   /// The unbound type pack this name, written as a type on its own, resolved to: E124 wherever it is analysed again
-  /// ("Stage7_AnalyseSemantics"). Not cloned, as an instance binds the pack.
+  /// ("Analyse"). Not cloned, as an instance binds the pack.
   TypeSymbol const *_TypePack = nullptr;
 
   /// The identity of the template (or alias) this name's head resolved to where it was analysed with arguments ("Alloc"

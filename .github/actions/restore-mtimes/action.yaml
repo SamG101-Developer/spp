@@ -1,5 +1,5 @@
 name: restore-mtimes
-description: "Rewrite tracked files' mtimes from commit history so cached build trees stay usable."
+description: "Date the sources a restored build tree was built from as old, so only the others are rebuilt."
 
 runs:
   using: composite

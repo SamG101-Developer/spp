@@ -1,12 +1,11 @@
 #include "test_macros.hpp"
 
 import spp.asts.string_literal_ast;
-import spp.lex.lexer;
 import spp.parse.parser_spp;
 
 namespace {
   auto ParseString(spp::Str const &code) -> spp::Unique<spp::asts::StringLiteralAst> {
-    auto parser = spp::parse::ParserSpp(spp::lex::Lexer(code).Lex());
+    auto parser = spp::parse::ParserSpp(code);
     auto ast = parser.ParseLiteralString();
     EXPECT_NE(ast, nullptr) << code << " did not parse";
     return ast;

@@ -42,6 +42,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct ConventionMutAst;
   SPP_EXP_CLS struct ConventionRefAst;
   SPP_EXP_CLS struct CoroutinePrototypeAst;
+  SPP_EXP_CLS struct ElementsLiteralAst;
   SPP_EXP_CLS struct ExpressionAst;
   SPP_EXP_CLS struct FloatLiteralAst;
   SPP_EXP_CLS struct FoldExpressionAst;
@@ -65,6 +66,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct GenericParameterAst;
   SPP_EXP_CLS struct GenericParameterGroupAst;
   SPP_EXP_CLS struct GenericParameterTypeConstraintsAst;
+  SPP_EXP_CLS struct HeldValueAst;
   SPP_EXP_CLS struct IdentifierAst;
   SPP_EXP_CLS struct InnerScopeExpressionAst;
   SPP_EXP_CLS struct IntegerLiteralAst;
@@ -83,6 +85,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct LocalVariableDestructureTupleAst;
   SPP_EXP_CLS struct LocalVariableSingleIdentifierAliasAst;
   SPP_EXP_CLS struct LocalVariableSingleIdentifierAst;
+  SPP_EXP_CLS struct LogicalExpressionAst;
   SPP_EXP_CLS struct LoopConditionalExpressionAst;
   SPP_EXP_CLS struct LoopControlFlowStatementAst;
   SPP_EXP_CLS struct LoopElseStatementAst;
@@ -95,6 +98,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct ObjectInitializerArgumentKeywordAst;
   SPP_EXP_CLS struct ObjectInitializerArgumentShorthandAst;
   SPP_EXP_CLS struct ObjectInitializerAst;
+  SPP_EXP_CLS struct OperandRefAst;
   SPP_EXP_CLS struct ParenthesisedExpressionAst;
   SPP_EXP_CLS struct PatternGuardAst;
   SPP_EXP_CLS struct PostfixExpressionAst;
@@ -118,7 +122,6 @@ namespace spp::asts {
   SPP_EXP_CLS struct SupImplementationAst;
   SPP_EXP_CLS struct SupPrototypeExtensionAst;
   SPP_EXP_CLS struct SupPrototypeFunctionsAst;
-  SPP_EXP_CLS struct TokenAst;
   SPP_EXP_CLS struct TupleLiteralAst;
   SPP_EXP_CLS struct TypeAst;
   SPP_EXP_CLS struct TypeIdentifierAst;
@@ -390,6 +393,13 @@ namespace spp::asts {
   };
 
   template <>
+  struct AstKindRange<ElementsLiteralAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kElementsLiteralAst;
+    static constexpr auto Last = AstKind::kTupleLiteralAst;
+  };
+
+  template <>
   struct AstKindRange<ExpressionAst> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kExpressionAst;
@@ -551,6 +561,13 @@ namespace spp::asts {
   };
 
   template <>
+  struct AstKindRange<HeldValueAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kHeldValueAst;
+    static constexpr auto Last = AstKind::kHeldValueAst;
+  };
+
+  template <>
   struct AstKindRange<IdentifierAst> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kIdentifierAst;
@@ -603,7 +620,7 @@ namespace spp::asts {
   struct AstKindRange<LiteralAst> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kLiteralAst;
-    static constexpr auto Last = AstKind::kTupleLiteralAst;
+    static constexpr auto Last = AstKind::kStringLiteralAst;
   };
 
   template <>
@@ -674,6 +691,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kLocalVariableSingleIdentifierAst;
     static constexpr auto Last = AstKind::kLocalVariableSingleIdentifierAst;
+  };
+
+  template <>
+  struct AstKindRange<LogicalExpressionAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kLogicalExpressionAst;
+    static constexpr auto Last = AstKind::kLogicalExpressionAst;
   };
 
   template <>
@@ -758,6 +782,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kObjectInitializerAst;
     static constexpr auto Last = AstKind::kObjectInitializerAst;
+  };
+
+  template <>
+  struct AstKindRange<OperandRefAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kOperandRefAst;
+    static constexpr auto Last = AstKind::kOperandRefAst;
   };
 
   template <>
@@ -919,13 +950,6 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kSupPrototypeFunctionsAst;
     static constexpr auto Last = AstKind::kSupPrototypeFunctionsAst;
-  };
-
-  template <>
-  struct AstKindRange<TokenAst> {
-    static constexpr auto Known = true;
-    static constexpr auto First = AstKind::kTokenAst;
-    static constexpr auto Last = AstKind::kTokenAst;
   };
 
   template <>

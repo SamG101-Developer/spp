@@ -1,11 +1,11 @@
 ---
 name: windows-local-setup
 description: .tools/setup-windows.sh runs CI's Windows MSVC setup scripts on a local machine; needs an LF clone and a Native Tools prompt
-updated: 2026-11-13
+updated: 2026-12-31
 ---
 
 `.tools/setup-windows.sh [--configure | --build]` installs what the Windows MSVC lane installs (pinned LLVM into
-`~/llvm`, zlib/zstd/libxml2/pthreads4w into `~/llvm-deps`, the small libraries into `~/.local`) by running CI's own
+`~/llvm`, zlib/zstd/libxml2 into `~/llvm-deps`, the small libraries into `~/.local`) by running CI's own
 scripts in order, standing in for `RUNNER_OS`/`RUNNER_ARCH`/`RUNNER_TEMP` and reading back what each step appends to
 `GITHUB_ENV`/`GITHUB_PATH`. It then configures and builds `build/` through `configure.sh`/`build.sh` with sccache off.
 `CC`, `CXX` and `CMAKE_PREFIX_PATH` are saved to `build/windows.env` for later hand builds.

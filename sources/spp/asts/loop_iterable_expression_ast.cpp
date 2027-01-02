@@ -1,7 +1,6 @@
 module;
 #include <spp/macros.hpp>
 #include <spp/analyse/macros.hpp>
-#include <spp/parse/macros.hpp>
 
 module spp.asts.loop_iterable_expression_ast;
 import spp.analyse.errors.semantic_error;
@@ -10,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
@@ -41,14 +41,11 @@ import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_keyword_res_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.lex.lexer;
 import spp.lex.tokens;
-import spp.parse.parser_spp;
 import spp.utils.uid;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -59,69 +56,54 @@ use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::LoopIterableExpressionAst::LoopIterableExpressionAst(
-  decltype(TokLoop) &&tok_loop,
+  const lex::Token tok_loop,
   decltype(Var) &&var,
-  decltype(TokIn) &&tok_in,
   decltype(Iterable) &&iterable,
   decltype(Body) &&body,
   decltype(ElseBlock) &&else_block) :
-  LoopExpressionAst(std::move(tok_loop), std::move(body), std::move(else_block)),
+  LoopExpressionAst(tok_loop, std::move(body), std::move(else_block)),
   Var(std::move(var)),
-  TokIn(std::move(tok_in)),
   Iterable(std::move(iterable)) {
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokIn, lex::SppTokenType::KW_IN, "in");
 }
 
 spp::asts::LoopIterableExpressionAst::~LoopIterableExpressionAst() = default;
 
 auto spp::asts::LoopIterableExpressionAst::PosStart() const -> std::size_t {
-  // Use the "loop" token or the transformed loop.
-  return TokLoop != nullptr ? TokLoop->PosStart() : _TransformedLoop->PosStart();
+  // Use the "loop" token.
+  return TokLoop.PosStart();
 }
 
 auto spp::asts::LoopIterableExpressionAst::PosEnd() const -> std::size_t {
-  // Use the iterable, or where it ended once the lowering moved it.
-  return Iterable != nullptr ? Iterable->PosEnd() : _IterablePosEnd;
+  // Use the iterable.
+  return Iterable->PosEnd();
 }
 
 auto spp::asts::LoopIterableExpressionAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, and the lowering Stage 7
-  // built (which moved the written members into it), so a clone
-  // taken after Stage 7 is as complete as the original.
-  auto ast = MakeUnique<LoopIterableExpressionAst>(
-    AstClone(TokLoop),
+  // Clone all the members of the ast.
+  return MakeUnique<LoopIterableExpressionAst>(
+    TokLoop,
     AstClone(Var),
-    AstClone(TokIn),
     AstClone(Iterable),
     AstClone(Body),
     AstClone(ElseBlock));
-  ast->_TransformedLet = AstClone(_TransformedLet);
-  ast->_TransformedFlagLet = AstClone(_TransformedFlagLet);
-  ast->_TransformedLoop = AstClone(_TransformedLoop);
-  ast->_IterablePosEnd = _IterablePosEnd;
-  return ast;
 }
 
 auto spp::asts::LoopIterableExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_TransformedLoop != nullptr) {
-    SPP_STRING_APPEND(_TransformedLoop);
-    SPP_STRING_END;
-  }
-  SPP_STRING_APPEND(TokLoop).append(" ");
+  SPP_STRING_APPEND_RAW(TokLoop.Text()).append(" ");
   SPP_STRING_APPEND(Var).append(" ");
-  SPP_STRING_APPEND(TokIn).append(" ");
+  SPP_STRING_APPEND_RAW("in ");
   SPP_STRING_APPEND(Iterable).append(" ");
   SPP_STRING_APPEND(Body).append("\n");
   SPP_STRING_APPEND(ElseBlock);
   SPP_STRING_END;
 }
 
-auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::LoopIterableExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
-  // Simple statements to move from.
+  // What this is lowered to takes copies, and this stays as written.
   const auto uid = "_" + Uid();
   const auto iterable_name = MakeShared<IdentifierAst>(PosStart(), "$_iter" + uid);
   const auto resume_name = MakeShared<IdentifierAst>(PosStart(), "$_res" + uid);
@@ -131,9 +113,8 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   // condition being iterated, and analyse it first: the
   // generator's type is read off its value.
   // Translated: "let $_iter = <iterable>".
-  _IterablePosEnd = Iterable->PosEnd();
-  auto iterable_let = MakeLet(iterable_name, std::move(Iterable), true);
-  iterable_let->Stage7_AnalyseSemantics(sm, meta);
+  auto iterable_let = MakeLet(iterable_name, AstClone(Iterable), true);
+  iterable_let->Analyse(sm, meta);
 
   // Grab the generator's inner type.
   auto &iterable = *iterable_let->Val;
@@ -146,14 +127,16 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 
   // Create the let statement holding the loop's continuation
   // flag, to control entering the else block.
-  // Translated: "let mut $_ok = true".
+  // Translated: "let mut $_ok = true". Exhausting the generator
+  // clears it rather than exiting the loop, so the loop leaves
+  // through its condition and the "else" block runs.
   auto flag_let = MakeLet(
     flag_name, BooleanLiteralAst::FromCppVal(true, PosStart()), true);
 
   // Create the "let" statement that increments the iterator.
   // Translated: "let $_res = $_iter.resume()".
   auto resume_let = MakeLet(resume_name, MakeUnique<PostfixExpressionAst>(
-    AstClone(iterable_name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr)));
+    AstClone(iterable_name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr)));
 
   // If the value is the iterable type, then use the inner body.
   // Translated: "<case-of-expr> is &Str::Str(..) { ... }".
@@ -162,17 +145,17 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
     auto case_type_pattern = CasePatternVariantDestructureObjectAst::FromType(yield_type);
     case_type_pattern->Elems.emplace_back(std::move(ignore_fields));
 
-    auto is_tok = MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_IS, "is");
+    const auto is_tok = lex::Token(lex::SppTokenType::KW_IS, PosStart());
     auto patterns = Vec<Unique<CasePatternVariantAst>>();
     patterns.emplace_back(std::move(case_type_pattern));
 
     // Destructure the "$_res" variable into parts defined in
     // "loop (v1, v2) in ..."
-    auto let_stmt = MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(Var), nullptr, nullptr, AstClone(resume_name));
-    Body->Members.insert(Body->Members.begin(), std::move(let_stmt));
+    auto let_stmt = MakeLet(AstClone(Var), AstClone(resume_name));
+    auto body = AstClone(Body);
+    body->Members.insert(body->Members.begin(), std::move(let_stmt));
     return MakeUnique<CaseExpressionBranchAst>(
-      std::move(is_tok), std::move(patterns), nullptr, std::move(Body));
+      is_tok, std::move(patterns), nullptr, std::move(body));
   }();
 
   // Otherwise, the generator is exhausted, so clear the
@@ -192,9 +175,9 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 
     case_else_body->Members.emplace_back(std::move(flag_clear));
     case_else_body->Members.emplace_back(MakeUnique<LoopControlFlowStatementAst>(
-      Vec<Unique<TokenAst>>(), MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_SKIP, "skip"), nullptr));
+      ExitRun(), lex::Token(lex::SppTokenType::KW_SKIP, PosStart()), nullptr));
     return CaseExpressionBranchAst::Else(
-      std::move(case_else_body), MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_IS, "is"));
+      std::move(case_else_body), lex::Token(lex::SppTokenType::KW_IS, PosStart()));
   }();
 
   // Case block to handle the resume value.
@@ -208,52 +191,27 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 
   // New boolean loop that manually iterates the iterable.
   // Translated: "loop $_ok { ... } else { ... }".
-  auto loop_new = [&] {
-    auto cond = AstClone(flag_name);
-    return MakeUnique<LoopConditionalExpressionAst>(
-      nullptr, std::move(cond), nullptr, std::move(ElseBlock));
-  }();
+  const auto loop_new = MakeShared<LoopConditionalExpressionAst>(
+    nullptr, AstClone(flag_name), nullptr, AstClone(ElseBlock));
   loop_new->Body->Members.emplace_back(std::move(resume_let));
   loop_new->Body->Members.emplace_back(std::move(case_expr));
-  loop_new->LoweredFrom = this;
-  _TransformedLoop = std::move(loop_new);
+  if (meta.Facts->Discarded.Has(*this)) { meta.Facts->Discarded.Mark(*loop_new); }
 
-  // The iterator is dropped on every way out of the loop, and
-  // only then, which ends what it borrows.
-  _TransformedLoop->EndsWithLoop = iterable_name;
-
-  // Analyse the other initial let statement.
-  _TransformedLet = std::move(iterable_let);
-  flag_let->Stage7_AnalyseSemantics(sm, meta);
-  _TransformedFlagLet = std::move(flag_let);
-  _TransformedLoop->Stage7_AnalyseSemantics(sm, meta);
-}
-
-auto spp::asts::LoopIterableExpressionAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Call the memory check on the transformed loop. Its end drops
-  // the iterator, which ends its loans (the "&mut v" of
-  // "v.iter_mut()").
-  _TransformedLet->Stage8_CheckMemory(sm, meta);
-  _TransformedFlagLet->Stage8_CheckMemory(sm, meta);
-  _TransformedLoop->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::LoopIterableExpressionAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Generate the code for the transformed loop.
-  _TransformedLet->Stage11_CodeGen(sm, meta, ctx);
-  _TransformedFlagLet->Stage11_CodeGen(sm, meta, ctx);
-  return _TransformedLoop->Stage11_CodeGen(sm, meta, ctx);
+  // Analyse the rest of it. The loop drops the iterator, the first
+  // of the "let"s, on every way out of it.
+  flag_let->Analyse(sm, meta);
+  auto first = Vec<Shared<LetStatementInitializedAst>>();
+  first.emplace_back(std::move(iterable_let));
+  first.emplace_back(std::move(flag_let));
+  meta.Facts->Lower(*this, {loop_new, std::move(first)});
+  loop_new->Analyse(sm, meta);
 }
 
 auto spp::asts::LoopIterableExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // Before the desugaring in stage 7 there is no transformed
-  // loop to ask, so fall back to the base implementation.
-  return _TransformedLoop == nullptr
-    ? LoopExpressionAst::InferType(sm, meta)
-    : _TransformedLoop->InferType(sm, meta);
+  // The "exit"s and the "else" are the lowered loop's.
+  const auto lowered = meta.Facts->Lowered.Find(*this);
+  return lowered ? lowered->Node->InferType(sm, meta) : LoopExpressionAst::InferType(sm, meta);
 }
 
 SPP_MOD_END

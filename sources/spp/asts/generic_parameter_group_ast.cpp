@@ -10,11 +10,11 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.order_utils;
 import spp.analyse.utils.type_resolution;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -44,32 +44,32 @@ auto spp::asts::GenericParameterGroupAst::NewEmptyShared() -> Shared<GenericPara
 }
 
 spp::asts::GenericParameterGroupAst::GenericParameterGroupAst(
-  decltype(TokL) &&tok_l,
+  const lex::Token tok_l,
   decltype(Params) &&params,
-  decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
+  const lex::Token tok_r) :
+  TokL(tok_l),
   Params(std::move(params)),
-  TokR(std::move(tok_r)) {
+  TokR(tok_r) {
 }
 
 spp::asts::GenericParameterGroupAst::~GenericParameterGroupAst() = default;
 
 auto spp::asts::GenericParameterGroupAst::PosStart() const -> std::size_t {
   // Use the "[" token.
-  return TokL != nullptr ? TokL->PosStart() : Params.empty() ? 0 : Params.front()->PosStart();
+  return TokL != nullptr ? TokL.PosStart() : Params.empty() ? 0 : Params.front()->PosStart();
 }
 
 auto spp::asts::GenericParameterGroupAst::PosEnd() const -> std::size_t {
   // Use the "]" token.
-  return TokR != nullptr ? TokR->PosEnd() : Params.empty() ? 0 : Params.back()->PosEnd();
+  return TokR != nullptr ? TokR.PosEnd() : Params.empty() ? 0 : Params.back()->PosEnd();
 }
 
 auto spp::asts::GenericParameterGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   return MakeUnique<GenericParameterGroupAst>(
-    AstClone(TokL),
+    TokL,
     AstCloneVec(Params),
-    AstClone(TokR));
+    TokR);
 }
 
 auto spp::asts::GenericParameterGroupAst::ToString() const -> Str {
@@ -128,8 +128,7 @@ auto spp::asts::GenericParameterGroupAst::OptionalToRequired() const -> Unique<G
     if (p->IsOptional()) {
       auto required = MakeUnique<GenericParameterAst>(
         nullptr, nullptr, AstClone(p->Name), AstClone(p->TypeConstraints),
-        nullptr, AstClone(p->CompType), nullptr, AstClone(p->CompConstraint),
-        nullptr, nullptr, nullptr);
+        p->CompType.Written, AstClone(p->CompConstraint), nullptr, nullptr);
       required->ShareParamId(*p);
       new_params.emplace_back(std::move(required));
     }
@@ -142,80 +141,34 @@ auto spp::asts::GenericParameterGroupAst::OptionalToRequired() const -> Unique<G
     nullptr, std::move(new_params), nullptr);
 }
 
-auto spp::asts::GenericParameterGroupAst::Stage2_GenTopLvlScopes(
+auto spp::asts::GenericParameterGroupAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Checked here rather than at stage 7, where the rest of
-  // this group's validation lives, because the parameters
-  // register their symbols in the loop below. Two parameters
-  // sharing a name register twice, and analysis then carries
-  // on for another five stages over a scope whose symbol
-  // table already disagrees with the source - which surfaced
-  // as an unrelated failure in whichever file was analysed
-  // next, rather than as the duplicate that caused it.
-  const auto duplicate_names = Params
-    | genex::views::transform([](auto const &x) { return x->Name.get(); })
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppIdentifierDuplicateError>(
-    not duplicate_names.empty(),
-    ERR_ARGS(*duplicate_names[0], *duplicate_names[1], "generic parameter"));
+  // Checked here rather than in analysis, where the rest of this group's
+  // validation lives, because the parameters register their symbols in the loop
+  // below. Two parameters sharing a name register twice, and analysis then
+  // carries on over a scope whose symbol table already disagrees with the
+  // source - which surfaced as an unrelated failure in whichever file was
+  // analysed next, rather than as the duplicate that caused it.
+  common_errors::RequireUniqueNames(Params
+    | genex::views::transform([](auto const &x) -> TypeAst const* { return x->Name.get(); })
+    | genex::to<Vec>(), "generic parameter");
 
   // Run the generation steps on the parameters in the group.
-  for (auto const &p : Params) { p->Stage2_GenTopLvlScopes(sm, meta); }
+  for (auto const &p : Params) { p->DeclareNames(sm, meta); }
 }
 
-auto spp::asts::GenericParameterGroupAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Run the type qualifier steps on each parameter in the group.
-  for (auto const &p : Params) { p->Stage4_ResolveDeclarations(sm, meta); }
-
-  // Do the constraints after all the parameters are qualified.
-  // This is because of external generic symbols using unqualified
-  // types when analysing generically substituted constraint types.
-  // An inherited parameter's constraints were copied from its "sup"
-  // block before they were qualified there, so they are qualified
-  // here too; it declares no symbol, so has nothing to attach to.
-  for (auto const &p : GetTypeParams()) {
-    p->TypeConstraints->Stage4_ResolveDeclarations(sm, meta);
-    if (p->IsInherited) { continue; }
-
-    // The constraints are recorded on the generic's symbol; the scopes of the types they name become its super scopes
-    // once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"), as one written through an alias ("T:
-    // S32") names an instance made only then.
-    const auto dummy_scopes = p->GetDummyScopes();
-    dummy_scopes[0]->LinkedTypeSymbol->TypeConstraints = AstCloneVecShared(
-      p->TypeConstraints->Constraints);
-  }
-}
-
-auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenericParameterGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Duplicate parameter names are caught at stage 2, before
+  // Duplicate parameter names are caught in "DeclareNames", before
   // the symbols are registered.
   const auto unordered_params = order_utils::DoOrderParams(Params
     | genex::views::ptr
     | genex::views::cast_dynamic<mixins::OrderableAst*>
     | genex::to<Vec>());
-
-  // Mark copyable generics. An inherited one resolves to its
-  // "sup" block's symbol, or in an instantiation of the block
-  // to the bound argument's, which is not this group's to mark.
-  for (auto const &p : GetTypeParams()) {
-    if (p->IsInherited) { continue; }
-    for (auto const &constraint : p->TypeConstraints->Constraints) {
-      const auto constraint_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(constraint.get()));
-      if (constraint_sym->IsCopyable()) {
-        const auto generic_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(p->Name.get()));
-        generic_sym->Markers.Copyable = true;
-      }
-    }
-  }
 
   // Check the parameters are in the correct order.
   RaiseIf<SppOrderInvalidError>(
@@ -225,13 +178,13 @@ auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
       unordered_params[1].first, *unordered_params[1].second));
 
   // Run the semantic analysis steps on each parameter in the group.
-  for (auto const &p : Params) { p->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &p : Params) { p->Analyse(sm, meta); }
 }
 
-auto spp::asts::GenericParameterGroupAst::Stage11_CodeGen(
+auto spp::asts::GenericParameterGroupAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Run the code generation steps on each parameter in the group.
-  for (auto const &p : Params) { p->Stage11_CodeGen(sm, meta, ctx); }
+  for (auto const &p : Params) { p->CodeGen(sm, meta, ctx); }
   return nullptr;
 }
 

@@ -64,3 +64,57 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     x = false
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LetStatementUninitializedAst,
+  test_valid_uninitialised_alias, R"(
+  cls Q { !public x: S32 }
+  fun g() -> Void {
+    let Q(x as a): Q
+    a = 4_s32
+    let r = a
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LetStatementUninitializedAst,
+  test_invalid_read_of_an_uninitialised_alias,
+  SppUninitializedMemoryUseError, R"(
+  cls Q { !public x: S32 }
+  fun g() -> Void {
+    let Q(x as a): Q
+    let y = a
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LetStatementUninitializedAst,
+  test_invalid_read_of_an_uninitialised_nested_attribute,
+  SppUninitializedMemoryUseError, R"(
+  cls P2 { !public p: (S32, S32) }
+  fun g() -> Void {
+    let P2(p=(a, b)): P2
+    let y = a
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LetStatementUninitializedAst,
+  test_valid_uninitialised_nested_attribute, R"(
+  cls P2 { !public p: (S32, S32) }
+  fun g() -> Void {
+    let P2(p=(a, b)): P2
+    a = 4_s32
+    b = 5_s32
+    let r = a * 10_s32 + b
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LetStatementUninitializedAst,
+  test_invalid_uninitialised_name_twice,
+  SppIdentifierDuplicateError, R"(
+  fun g() -> Void {
+    let (a, a): (S32, S32)
+  }
+)");

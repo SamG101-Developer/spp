@@ -4,6 +4,7 @@ module;
 module spp.analyse.errors.diagnostic_sink;
 import spp.analyse.errors.semantic_error;
 import spp.utils.types;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -46,9 +47,28 @@ auto spp::analyse::errors::diagnostic_sink::IsEnabled() -> bool {
 
 auto spp::analyse::errors::diagnostic_sink::Report(
   SemanticError const &error, Opt<Ast const&> member) -> void {
-  // Add the error into the list, and poison the member.
-  Current().Errors.emplace_back(error);
+  // Add the error into the list, and poison the member. A declaration's part
+  // that failed where another member read it fails again on its own turn: that
+  // is one error.
+  const auto same = [text = Str(error.what())](SemanticError const &e) { return e.what() == text; };
+  if (not genex::any_of(Current().Errors, same)) { Current().Errors.emplace_back(error); }
   if (member.has_value()) { Current().Poisoned.insert(ToPtr(member)); }
+}
+
+auto spp::analyse::errors::diagnostic_sink::Recover(
+  Opt<Ast const&> member, const FuncRef<void()> check) -> bool {
+  if (not IsEnabled()) {
+    check();
+    return true;
+  }
+  try {
+    check();
+    return true;
+  }
+  catch (SemanticError const &e) {
+    Report(e, member);
+    return false;
+  }
 }
 
 auto spp::analyse::errors::diagnostic_sink::IsPoisoned(

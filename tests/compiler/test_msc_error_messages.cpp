@@ -101,8 +101,8 @@ TEST(TestErrorMessages, test_reimporting_a_prelude_name_points_at_the_authors_im
   EXPECT_EQ(text.find("First "), std::string::npos) << text;
 }
 
-// A file that ends early (an unclosed "{") runs the parser on into the prelude appended behind it: the syntax error is
-// at the end of the file, not in the prelude (which would blame a compiler and std that do not match).
+// A file that ends early (an unclosed "{") is reported at the end of the file, not in the prelude (which would blame a
+// compiler and std that do not match).
 
 TEST(TestErrorMessages, test_an_unclosed_brace_is_reported_at_the_end_of_the_file) {
   auto text = spp::Str();
@@ -277,4 +277,23 @@ TEST(TestErrorMessages, test_dyn_type_shown_as_written) {
 )");
   EXPECT_NE(text.find("Found type &dyn Widget"), std::string::npos) << text;
   EXPECT_EQ(text.find("std::dynamic::Dyn["), std::string::npos) << text;
+}
+
+// A constant that depends on itself is raised where it is read again, with each read on the way there.
+
+TEST(TestErrorMessages, test_circular_constants_shown_with_each_read) {
+  auto text = spp::Str();
+  try {
+    build_temp_project(R"(
+  cmp a: S32 = b + 1
+  cmp b: S32 = c + 2
+  cmp c: S32 = a + 3
+)");
+  }
+  catch (spp::analyse::errors::SppCompTimeConstantError const &e) { text = spp_test::StripAnsi(e.what()); }
+
+  const auto first = text.find("This is needed first");
+  EXPECT_NE(first, std::string::npos) << text;
+  EXPECT_NE(text.find("This is needed first", first + 1), std::string::npos) << text;
+  EXPECT_NE(text.find("This needs its own value to be worked out"), std::string::npos) << text;
 }

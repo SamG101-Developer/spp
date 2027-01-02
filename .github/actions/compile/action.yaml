@@ -80,9 +80,6 @@ runs:
         version: ${{ env.SPP_CI_TOOLCHAIN_VERSION }}
         cache-key-suffix: ${{ inputs.variant }}
 
-    - name: Restore source mtimes
-      uses: ./.github/actions/restore-mtimes
-
     # The key is composed by the shared action rather than spelled out here, so the workflows that write the tree
     # and the ones that read it cannot drift apart.
     - name: Compose build tree cache key
@@ -103,6 +100,9 @@ runs:
         key: ${{ steps.cache-key.outputs.key }}
         restore-keys: ${{ steps.cache-key.outputs.prefix }}
 
+    - name: Restore source mtimes
+      uses: ./.github/actions/restore-mtimes
+
     - name: Configure
       id: configure
       uses: ./.github/actions/configure-cmake
@@ -112,6 +112,11 @@ runs:
     - name: Build
       shell: bash
       run: bash .github/scripts/build/build.sh
+
+    # Only after a good build: what a failed one left unbuilt has to look changed to the next run.
+    - name: Record what the tree was built from
+      shell: bash
+      run: python3 .github/actions/restore-mtimes/restore_mtimes.py record
 
     # Test jobs have no toolchain, so a binary that needs one of its libraries fails here, by name.
     - name: Check binaries are self-contained

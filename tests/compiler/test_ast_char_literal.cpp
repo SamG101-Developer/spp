@@ -1,12 +1,11 @@
 #include "test_macros.hpp"
 
 import spp.asts.char_literal_ast;
-import spp.lex.lexer;
 import spp.parse.parser_spp;
 
 namespace {
   auto ParseChar(spp::Str const &code) -> spp::Unique<spp::asts::CharLiteralAst> {
-    auto parser = spp::parse::ParserSpp(spp::lex::Lexer(code).Lex());
+    auto parser = spp::parse::ParserSpp(code);
     auto ast = parser.ParseLiteralChar();
     EXPECT_NE(ast, nullptr) << code << " did not parse";
     return ast;
@@ -28,7 +27,8 @@ TEST(CharLiteralAst, test_equals_by_decoded_value) {
   EXPECT_FALSE(CharsEqual(R"('A')", R"(b'A')"));
 }
 
-// One not holding a single character (rejected at stage 7) decodes only its first, so it compares by spelling.
+// One not holding a single character (rejected in analysis) decodes only its
+// first, so it compares by spelling.
 TEST(CharLiteralAst, test_equals_unchecked_length_by_spelling) {
   EXPECT_FALSE(CharsEqual(R"('ab')", R"('ac')"));
   EXPECT_FALSE(CharsEqual(R"('ab')", R"('a')"));

@@ -123,3 +123,31 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let c = || g()?
   }
 )");
+
+// The body's own value is checked against the written type, as a "ret"'s is: each was an internal error.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionReturnTypeAst,
+  test_invalid_body_value_of_another_type,
+  SppTypeMismatchError, R"(
+  fun f() -> Void {
+    let c = || -> U32 { false }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionReturnTypeAst,
+  test_invalid_body_without_a_value,
+  SppTypeMismatchError, R"(
+  fun f() -> Void {
+    let c = || -> U32 { let z = 1_u32 }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionReturnTypeAst,
+  test_valid_body_value_discarded_for_void, R"(
+  fun f() -> Void {
+    let c = || -> Void { 5_u32 }
+    c()
+  }
+)");

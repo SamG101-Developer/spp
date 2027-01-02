@@ -5,12 +5,10 @@ module spp.analyse.scopes.type_key;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
-import spp.asts.class_prototype_ast;
-import spp.asts.generic_parameter_ast;
-import spp.asts.generic_parameter_group_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.interner;
 import spp.utils.numbers;
@@ -21,9 +19,6 @@ import std;
 
 namespace spp::analyse::scopes {
   using Words = Span<std::uint64_t const>;
-
-  /// Whether "tmpl" is the precompiled "Tup" template.
-  static auto IsTupTemplate(TypeSymbol const &tmpl) -> bool;
 
   /// The inverse of the string-to-word interner. This allows
   /// for strings to be re-created off of interning, once all
@@ -161,9 +156,24 @@ auto spp::analyse::scopes::StableCompareNodes(
   if (&lhs == &rhs) { return Ordering::equal; }
   if (const auto c = lhs.Kind <=> rhs.Kind; std::is_neq(c)) { return c; }
   if (const auto c = lhs.Text <=> rhs.Text; std::is_neq(c)) { return c; }
+  if (const auto c = spp::lex::TokToString(lhs.Op) <=> spp::lex::TokToString(rhs.Op); std::is_neq(c)) { return c; }
+  for (auto i = 0uz; i < lhs.Words.size() and i < rhs.Words.size(); ++i) {
+    if (lhs.Words[i] == rhs.Words[i]) { continue; }
+
+    // Text by its spelling: its id is the order it was first seen.
+    using Mark = CompKey::Mark;
+    const auto mark = CompKey::MarkOf(lhs.Words[i]);
+    const auto is_text = mark == Mark::Name or mark == Mark::Symbol or mark == Mark::Unresolved;
+    if (not is_text or CompKey::MarkOf(rhs.Words[i]) != mark) { return lhs.Words[i] <=> rhs.Words[i]; }
+    return TextOfWord(PayloadOf(lhs.Words[i])) <=> TextOfWord(PayloadOf(rhs.Words[i]));
+  }
+  if (const auto c = lhs.Words.size() <=> rhs.Words.size(); std::is_neq(c)) { return c; }
   if (const auto c = lhs.ParamId <=> rhs.ParamId; std::is_neq(c)) { return c; }
   if (lhs.Type != rhs.Type) {
     if (const auto c = StableCompareIds(TypeIdOfWord(lhs.Type), TypeIdOfWord(rhs.Type)); std::is_neq(c)) { return c; }
+  }
+  if (const auto c = spp::utils::InternedText(lhs.Name) <=> spp::utils::InternedText(rhs.Name); std::is_neq(c)) {
+    return c;
   }
   if (const auto c = lhs.Val.index() <=> rhs.Val.index(); std::is_neq(c)) { return c; }
   if (const auto l = lhs.AsInt(); l != nullptr) {
@@ -185,7 +195,14 @@ auto spp::analyse::scopes::StableCompareNodes(
   for (auto i = 0uz; i < lhs.Kids.size() and i < rhs.Kids.size(); ++i) {
     if (const auto c = StableCompareNodes(*lhs.Kids[i], *rhs.Kids[i]); std::is_neq(c)) { return c; }
   }
-  return lhs.Kids.size() <=> rhs.Kids.size();
+  if (const auto c = lhs.Kids.size() <=> rhs.Kids.size(); std::is_neq(c)) { return c; }
+  for (auto i = 0uz; i < lhs.Types.size() and i < rhs.Types.size(); ++i) {
+    if (const auto c = StableCompareIds(TypeIdOfWord(lhs.Types[i]), TypeIdOfWord(rhs.Types[i])); std::is_neq(c)) {
+      return c;
+    }
+  }
+  if (const auto c = lhs.Types.size() <=> rhs.Types.size(); std::is_neq(c)) { return c; }
+  return lhs.IsUnread <=> rhs.IsUnread;
 }
 
 /// [CHECKED]
@@ -216,7 +233,8 @@ auto spp::analyse::scopes::StableCompare(const Words lhs, const Words rhs) -> Or
       // An argument's parameter is ordered by its name, as it was when keys spelled it: a "ParamId" is minted in
       // the order things were analysed, which is no order to give a variant's members.
       if (tag == TypeKey::Tag::Arg and TagOf(rhs[i]) == tag) {
-        return spp::analyse::scopes::ParamNameOf(PayloadOf(lhs[i])) <=> spp::analyse::scopes::ParamNameOf(PayloadOf(rhs[i]));
+        return spp::utils::InternedText(ParamNameId(PayloadOf(lhs[i])))
+          <=> spp::utils::InternedText(ParamNameId(PayloadOf(rhs[i])));
       }
       return lhs[i] <=> rhs[i];
     }
@@ -318,8 +336,7 @@ auto spp::analyse::scopes::HeaderOf(
       if (words.size() >= 4 and TagOf(words[3]) == TypeKey::Tag::Len) {
         head.Ptr = std::bit_cast<TypeSymbol*>(static_cast<std::uintptr_t>(words[2]));
         auto args = TypeKey();
-        args._AppendWords(
-          words.subspan(4, PayloadOf(words[3])), id->HasUnresolved, id->HasSelf);
+        args._AppendPartOf(*id, words.subspan(4, PayloadOf(words[3])));
         head.Args = InternTypeKey(std::move(args));
 
         // A variant is the variant template's instance: its members are its
@@ -363,8 +380,7 @@ auto spp::analyse::scopes::BareOf(
   // Define an empty bare to fill, and the "words" which is the pair
   // [id-words-data, id-words-size] (parts taken after the convention).
   auto key = TypeKey();
-  key._AppendWords(
-    id->ViewWords().subspan(1), id->HasUnresolved, id->HasSelf);
+  key._AppendPartOf(*id, id->ViewWords().subspan(1));
   id->_CachedBare = InternTypeKey(std::move(key));
   return id->_CachedBare;
 }
@@ -430,7 +446,7 @@ auto spp::analyse::scopes::ParamsNamedBy(const TypeId id) -> TypeIdParams const&
 
   // Cache the result, and return it.
   auto const &kept = memo.emplace(id, std::move(out)).first->second;
-  if (id != nullptr) { id->_CachedParams = &kept; }
+  id->_CachedParams = &kept;
   return kept;
 }
 
@@ -444,10 +460,7 @@ auto spp::analyse::scopes::ClearTypeIds() -> void {
 
 auto spp::analyse::scopes::DoesTypeIdNameAnyGnParams(
   const TypeId id) -> bool {
-  // Get the params under the type id, and check if
-  // there are any present.
-  auto const &params = ParamsNamedBy(id);
-  return not params.TypeParams.empty() or not params.CompParams.empty();
+  return not ParamsNamedBy(id).IsEmpty();
 }
 
 auto spp::analyse::scopes::StableKeyLess(
@@ -513,10 +526,8 @@ auto spp::analyse::scopes::WithoutVoidFnArgs(
   // Only the "Args" argument (the first parameter, by its "ParamId", or the
   // first positional): a tuple "Out" keeps its "Void"s, as the value the
   // function returns does.
-  if (tmpl.Type == nullptr or tmpl.Type->GnParamGroup == nullptr) { return args; }
-  auto const &params = tmpl.Type->GnParamGroup->Params;
-  if (params.empty()) { return args; }
-  const auto args_param = params.front()->ParamId();
+  const auto args_param = tmpl.FirstGnParamId();
+  if (args_param == 0) { return args; }
   auto key = TypeKey();
   auto changed = false;
   for (auto arg : spp::analyse::scopes::ArgsOf(args)) {
@@ -557,12 +568,6 @@ auto spp::analyse::scopes::CanonicalVariantArgs(
   return changed ? InternTypeKey(std::move(key)) : args;
 }
 
-auto spp::analyse::scopes::IsTupTemplate(
-  TypeSymbol const &tmpl) -> bool {
-  // The precompiled "Tup".
-  return PrecompiledSymbolOf(asts::generate::common_types_precompiled::TUP) == &tmpl;
-}
-
 auto spp::analyse::scopes::PrecompiledSymbolOf(
   Shared<asts::TypeAst> const &type) -> TypeSymbol const* {
   using namespace asts::generate::common_types_precompiled;
@@ -586,7 +591,7 @@ auto spp::analyse::scopes::InstanceIdOfArgs(
     return spp::analyse::scopes::IsPackTypeId(arg.TypeVal)
       and spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements.empty();
   });
-  if (empty_packs and IsTupTemplate(tmpl)) {
+  if (empty_packs and &tmpl == PrecompiledSymbolOf(asts::generate::common_types_precompiled::TUP)) {
     key.PushSymbol(tmpl);
     return InternTypeKey(std::move(key));
   }
@@ -738,6 +743,7 @@ auto spp::analyse::scopes::TypeKey::PushCompPart(
   if (id == nullptr) { return; }
   HasSelf = HasSelf or id->HasSelf;
   HasUnresolved = HasUnresolved or not IsReadableCompId(id);
+  HasUnevaluated = HasUnevaluated or id->HasUnread;
 }
 
 auto spp::analyse::scopes::TypeKey::PushArg(
@@ -763,9 +769,13 @@ auto spp::analyse::scopes::TypeKey::_DecodePart(
   taken = 1 + len;
 
   // Create a key and append all the leftover words
-  // into it, with a "Self" check. Intern the result.
+  // into it, with a "Self" check. Only an unresolved part is
+  // held inline ("PushTypePart"). Intern the result.
+  const auto part = words.subspan(1, len);
   auto key = TypeKey();
-  key._AppendWords(words.subspan(1, len), true, WordsNameSelf(words.subspan(1, len)));
+  key.HasUnresolved = true;
+  key.HasSelf = WordsNameSelf(part);
+  for (const auto word : part) { key._Append(word); }
   return InternTypeKey(std::move(key));
 }
 

@@ -2,43 +2,43 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.postfix_expression_operator_static_member_access_ast;
+import spp.analyse.utils.member_lookup;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
+import spp.lex.tokens;
 import spp.utils.types;
 import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, class Scope);
-use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
+
+use_alias(spp::analyse::utils::member_lookup, ResolvedMember);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst final : PostfixExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorStaticMemberAccessAst);
 
   /// The "::" token that indicates a static member access.
-  Unique<TokenAst> TokDblColon;
+  lex::Token TokDblColon;
 
   /// The identifier of the member being accessed, ie the name
   /// of the member in the class.
   Shared<IdentifierAst> Name;
 
   explicit PostfixExpressionOperatorStaticMemberAccessAst(
-    decltype(TokDblColon) &&tok_dbl_colon,
+    lex::Token tok_dbl_colon,
     decltype(Name) &&name);
 
   ~PostfixExpressionOperatorStaticMemberAccessAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(
@@ -49,54 +49,21 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
-  /// Mark this access as a call's callee ("Vec::from(..)"), so a
-  /// generic class named without arguments can be left for the call
-  /// to infer ("LeaveReceiverToCall"), as only the call has the arguments.
-  auto MarkCalleeOfCall(const bool callee = true) -> void { _IsCalleeOfCall = callee; }
-  SPP_ATTR_NODISCARD auto IsCalleeOfCall() const -> bool { return _IsCalleeOfCall; }
-
-  /// Leave the receiver type, a generic class named without its
-  /// arguments, for the call ("overload_resolution::InferTemplateReceiver");
-  /// the call analyses this access again once it is written.
-  auto LeaveReceiverToCall(const bool left) -> void { _IsReceiverLeftToCall = left; }
-  SPP_ATTR_NODISCARD auto IsReceiverLeftToCall() const -> bool { return _IsReceiverLeftToCall; }
-
 private:
-  bool _IsCalleeOfCall = false;
-  bool _IsReceiverLeftToCall = false;
+  /// Look the name up from "sm": a type's member as "::" reaches
+  /// it, or failing that, the forwarded-to type's; a namespace's own.
+  SPP_ATTR_NODISCARD auto _LookUp(ScopeManager const &sm) const -> ResolvedMember;
 
-  /// The type a type left-hand-side names, or the type it forwards
-  /// to when the member is reached that way ("_Resolve").
-  TypeSymbol *_LhsTypeSymbol;
+  /// What analysis found the access to name ("BodyFacts::Members");
+  /// asked before then, it is looked up from "sm".
+  SPP_ATTR_NODISCARD auto _Resolve(
+    ScopeManager const &sm, CompilerMetaData const &meta) -> ResolvedMember;
 
-  /// The namespace a namespace left-hand-side resolved to, kept so a
-  /// copy of this access analysed elsewhere (a parameter default at
-  /// a call site) still reaches it, as the lhs may be relative.
-  Scope const *_LhsNsScope;
-
-  /// The member the access names ("_Resolve"): nullptr for a
-  /// namespace inside a namespace, or a name not found.
-  VariableSymbol *_Member = nullptr;
-
-  /// The scope "_Member" is read in (the type's, the type it is
-  /// forwarded to, or the namespace's); nullptr until resolved.
-  Scope const *_MemberScope = nullptr;
-
-  auto LhsNsScope(ScopeManager const &sm) -> Scope const*;
-
-  /// Look the name up once, from "sm": a type's member as "::"
-  /// reaches it ("member_lookup::MemberOf"), or failing that, the
-  /// forwarded-to type's; a namespace's own. Stage 7 resolves it
-  /// again in its own scope; every later read reuses it.
-  auto _Resolve(ScopeManager const &sm) -> VariableSymbol*;
-
-  /// Stage 7 with a type on the left ("T::x"): a method or a
+  /// Analysis with a type on the left ("T::x"): a method or a
   /// constant of it, or of the type it forwards to, visible here.
   auto _AnalyseTypeMember(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Stage 7 with a namespace on the left ("ns::x"): a constant or a
+  /// Analysis with a namespace on the left ("ns::x"): a constant or a
   /// namespace it declares itself, visible here.
   auto _AnalyseNsMember(ScopeManager &sm, CompilerMetaData &meta) -> void;
 };

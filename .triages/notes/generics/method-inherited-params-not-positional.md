@@ -4,7 +4,7 @@ description: "A method's group holds its sup block's params (IsInherited) before
 updated: 2026-11-28
 ---
 
-`FunctionPrototypeAst` (Stage 1, in a `sup` block) copies the block's generic parameters into each method's group,
+`FunctionPrototypeAst` (pre-processing, in a `sup` block) copies the block's generic parameters into each method's group,
 marked `IsInherited` and sharing their `ParamId`s, inserted **after the method's own required parameters but before
 its own optional and variadic ones**. So in `sup [cmp ..xs: U32] T2[xs] { fun f[cmp ..ys: U32] }` the method's group
 is `[xs, ys]`: two variadics, the inherited one first.

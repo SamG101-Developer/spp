@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
+import spp.asts.site;
 import spp.utils.types;
 import std;
 
@@ -25,6 +26,15 @@ namespace spp::analyse::utils::common_errors {
   SPP_EXP_FUN auto RequirePrimary(
     ExpressionAst const &expr, ScopeManager const &sm,
     expr_utils::PrimaryExpressionOptions &&options = {}) -> void;
+
+  /// Check no name is given twice (E14, on the first repeat and the name it
+  /// repeats). "what" says what they name ("attribute").
+  SPP_EXP_FUN auto RequireUniqueNames(
+    Vec<IdentifierAst const*> const &names, StrView what) -> void;
+
+  /// As above, for generics, which are named by types.
+  SPP_EXP_FUN auto RequireUniqueNames(
+    Vec<TypeAst const*> const &names, StrView what) -> void;
 
   /// Check an expression is an owned "Bool" (a borrow is not one), where a
   /// condition is read ("what": "loop", "pattern guard", ...).
@@ -73,7 +83,7 @@ namespace spp::analyse::utils::common_errors {
     Opt<TypeAst const&> written = Nullopt) -> void;
 
   /// A value of "type" is held here ("what": a variable, a parameter, ...): "RequireNoDynByValue", and once sups are
-  /// attached ("kPreAnalyseSemantics", which it needs) "RequireNotAbstractByValue". Every value position asks both
+  /// attached ("TypeDepth::kCheck", which it needs) "RequireNotAbstractByValue". Every value position asks both
   /// ("abstract-generic-arguments").
   SPP_EXP_FUN auto RequireHoldableByValue(
     TypeAst const &type, Ast const &at, StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
@@ -98,6 +108,6 @@ namespace spp::analyse::utils::common_errors {
   /// Check a value ("ref" its type) is not itself a "&" borrow when "mutator" borrows it mutably: whatever it is
   /// reached through ("v[i]", a "&T"), the borrow says it is immutable here.
   SPP_EXP_FUN auto RequireNotRefBorrow(
-    scopes::TypeRef const &ref, Ast const &value, Ast const &mutator)
+    scopes::TypeRef const &ref, Ast const &value, asts::Site mutator)
     -> void;
 }

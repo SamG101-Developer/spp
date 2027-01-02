@@ -13,9 +13,9 @@ use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::codegen, struct PendingTemporaries);
 use(spp::codegen, struct LlvmCtx);
 
-/// The LLVM context information used throughout stage 10 and 11 of the
-/// compiler's code generation. Like the compiler's meta context but specific to
-/// LLVM and with no save/restore mechanic.
+/// The LLVM context information used throughout code generation. Like the
+/// compiler's meta context but specific to LLVM and with no save/restore
+/// mechanic.
 SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   /// The LLVM context object, shared by every module of one compile (so they
   /// can be linked) and owned by the compilation.
@@ -65,8 +65,8 @@ SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   /// "PushTemporary").
   Unique<PendingTemporaries> Pending;
 
-  /// Build a new context from the module name that is about to run stage 10/11,
-  /// emitting into "context".
+  /// Build a new context from the module name that is about to run code
+  /// generation, emitting into "context".
   static auto NewCtx(
     Str const &module_name, llvm::LLVMContext &context) -> Unique<LlvmCtx>;
 

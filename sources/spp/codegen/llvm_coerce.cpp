@@ -138,8 +138,8 @@ auto spp::codegen::CoerceStructurally(
 
   // Extract the llvm type information needed for the
   // field mapping / rebuilding.
-  const auto target_llvm_type = llvm::dyn_cast_or_null<llvm::StructType>(target_sym->LlvmInfo->LlvmType);
-  const auto source_llvm_type = llvm::dyn_cast_or_null<llvm::StructType>(source_sym->LlvmInfo->LlvmType);
+  const auto target_llvm_type = llvm::dyn_cast_or_null<llvm::StructType>(GetLlvmTypeOf(target.WithoutConvention(), ctx));
+  const auto source_llvm_type = llvm::dyn_cast_or_null<llvm::StructType>(GetLlvmTypeOf(source.WithoutConvention(), ctx));
   if (target_llvm_type == nullptr or source_llvm_type == nullptr) { return nullptr; }
 
   // Get the attributes from the source and target
@@ -156,10 +156,12 @@ auto spp::codegen::CoerceStructurally(
   if (target_llvm_type->getNumElements() != target_attrs.size()
     or source_llvm_type->getNumElements() != source_attrs.size()) { return nullptr; }
 
+  auto const &from = LayoutOf(source, ctx);
+  auto const &into = LayoutOf(target, ctx);
   auto elems = Vec<ElemCoercion>();
   for (auto i = 0uz; i < target_attrs.size(); ++i) {
     elems.emplace_back(ElemCoercion{
-      .From = GetPhysicalFieldIndex(*source_sym->LlvmInfo, i), .Into = GetPhysicalFieldIndex(*target_sym->LlvmInfo, i),
+      .From = from.FieldIndex(i), .Into = into.FieldIndex(i),
       .Target = spp::get<1>(target_attrs[i]), .Source = spp::get<1>(source_attrs[i])});
   }
   return CoerceElements(llvm_val, source_llvm_type, target_llvm_type, elems, true, sm, name + ".widen", ctx);
@@ -241,7 +243,8 @@ auto spp::codegen::CoerceToFnValue(
     Ice("no overload of a function value was found for its function type into " + target.Symbol->FqName()->ToString());
   }
   const auto fn_sup = analyse::utils::marker_sups::FindFnSup(*target.Symbol->FqName(), *sm.CurrentScope);
-  return BuildFnValue(*FnOf(*fn, sm, ctx), fn_sup, ctx);
+  FnOf(*fn, sm, ctx);
+  return BuildFnValue(*fn->GetLlvmFn(), fn_sup, ctx);
 }
 
 auto spp::codegen::CoerceToVariant(
@@ -389,11 +392,12 @@ auto spp::codegen::CoerceToSlot(
       // emitted ("LowerLargeAggregates").
       const auto in_memory = not llvm::isa<llvm::Constant>(llvm_val)
         and IsLargeAggregate(target_llvm_type, ctx.Module.get());
+      auto const &from = LayoutOf(source, ctx);
+      auto const &into = LayoutOf(target, ctx);
       auto elems = Vec<ElemCoercion>();
       for (auto i = 0uz; i < target_args.size(); ++i) {
         elems.emplace_back(ElemCoercion{
-          .From = GetPhysicalFieldIndex(*source.Symbol->LlvmInfo, i),
-          .Into = GetPhysicalFieldIndex(*target.Symbol->LlvmInfo, i), .Target = target_args[i],
+          .From = from.FieldIndex(i), .Into = into.FieldIndex(i), .Target = target_args[i],
           .Source = source_args[i]});
       }
       if (const auto out = CoerceElements(

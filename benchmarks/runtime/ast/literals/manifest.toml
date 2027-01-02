@@ -11,5 +11,5 @@ covers = [
   "ast:parenthesised_expression",
   "ast:array_literal_explicit_elements",
   "ast:array_literal_repeated_element",
-  "ast:postfix_expression_operator_index",
+  "ast:logical_expression",
 ]

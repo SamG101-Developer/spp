@@ -8,6 +8,9 @@ source .github/scripts/lib/retry.sh
 major="${GCC_VERSION%%.*}"
 
 retry sudo add-apt-repository -y ppa:ubuntu-toolchain-r/ppa
+# add-apt-repository succeeds when the PPA's index cannot be fetched, and
+# the install below would then take Ubuntu's own, older GCC.
+retry sudo apt-get update --error-on=any
 retry sudo apt-get install -y "gcc-${major}" "g++-${major}"
 
 cc="/usr/bin/gcc-${major}"

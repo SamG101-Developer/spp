@@ -14,11 +14,11 @@ import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_abi;
 import spp.codegen.llvm_target;
 import spp.utils.ice;
 import spp.utils.numbers;
@@ -30,13 +30,6 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 
 namespace spp::codegen {
-  namespace {
-    struct Layout {
-      std::size_t Size;
-      std::size_t Align;
-    };
-  }
-
   static auto RoundUpTo(const std::size_t size, const std::size_t align) -> std::size_t;
 
   /// The context the llvm types measured here are made in: analysis
@@ -223,17 +216,19 @@ auto spp::codegen::LayoutOf(
       return AggregateLayout(Vec{IntLayout(kVariantTagBits), Layout{.Size = payload_size, .Align = payload_elem.Align}});
     }
 
-    // The attributes of a class, in the order the S++ layout puts them in: widest alignment first, then largest,
-    // which is what minimizes the padding between them.
+    // The fields of a class, in the order its own convention puts them in: the handle of a superimposed
+    // generator, then its attributes ("ClassPrototypeAst::FillLlvmLayout").
     case TypeShape::Struct: {
-      auto attr_layouts = Vec<Layout>();
-      for (auto const &attr : analyse::utils::type_members::GetAllAttrs(*ref.Symbol->AsBound())) {
-        attr_layouts.emplace_back(LayoutOf(sm, spp::get<1>(attr)));
+      auto const &sym = *ref.Symbol->AsBound();
+      analyse::utils::type_members::QueryHoldsNoSelf(sym, sm);
+      auto fields = Vec<Layout>(
+        analyse::utils::type_members::GenHandleCountOf(sym), PtrLayout());
+      for (auto const &attr : analyse::utils::type_members::GetAllAttrs(sym)) {
+        fields.emplace_back(LayoutOf(sm, spp::get<1>(attr)));
       }
-      attr_layouts |= genex::actions::stable_sort([](auto const &a, auto const &b) {
-        return a.Align != b.Align ? a.Align > b.Align : a.Size > b.Size;
-      });
-      return AggregateLayout(attr_layouts);
+      return AggregateLayout(AbiOf(sym).FieldOrder(fields)
+        | genex::views::transform([&](auto const i) { return fields[i]; })
+        | genex::to<Vec>());
     }
 
     default:

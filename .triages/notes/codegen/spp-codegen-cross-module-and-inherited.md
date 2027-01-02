@@ -13,9 +13,9 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   `SomeType::constant.field` from another module was invalid ir. Any new path that reads `sym->LlvmInfo->Alloca` needs
   the same `dyn_cast<GlobalVariable>` check.
 - **A function body is emitted from its own module's walk**, an instantiation's from its template's
-  (`_CodeGenGnSubstitutions`, with the owner's context), so "the current module" is always `ctx->Module`. Declare
+  (`_CodeGenInstances`, with the owner's context), so "the current module" is always `ctx->Module`. Declare
   helpers, intrinsics and mirrored globals there. `GetEmissionModule` (the insert point's module) covered the time
-  when it was not, and was removed 2026-11-10; subroutine and coroutine `Stage11_CodeGen` raise an Ice if a body's
+  when it was not, and was removed 2026-11-10; subroutine and coroutine `CodeGen` raise an Ice if a body's
   function is in another module.
 - **A method reached by superimposition is compiled per receiver.** `PinSelfToReceiver` (`overload_resolution.cpp`)
   pins `Self` to the receiver for any function called on a type other than the one declaring it, whether it reads
@@ -23,7 +23,7 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   mangled `#[Self=<receiver>]#`; nothing is minted where the receiver *is* the declaring type. It replaced
   `SignatureNamesSelf`/`declared_on_abstract` on 2026-10-09 (open-bugs #19). Before that a borrowed `self` pinned
   nothing, so the body was compiled once against the declaring class: its field GEPs used the *base's* sorted layout
-  (`SortMembersForSppLayout` orders each class's fields independently) and its calls resolved against the base's
+  (`Abi::FieldOrder` orders each class's fields independently) and its calls resolved against the base's
   overload set, so an inherited `!virtual_method` default never reached the override. A by-value `self` that pinned
   nothing was invalid ir outright ("Call parameter type does not match function signature"), which cost `std::net`
   its `close(self)`/`drop(self)`. Pinned by `test_inherited_borrowed_self_method_reads_the_derived_layout` and
@@ -44,13 +44,13 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   helper is a plain clone when there is no enclosing `Self`, so the old guard still holds in that case. Test:
   `regression::tst::codegen::test_a_self_typed_cmp_constant_is_usable_outside_its_sup_block`.
 
-Also fixed there: `IntegerLiteralAst::Stage11_CodeGen` rewrote the `o` of an octal prefix to a zero and read the result
+Also fixed there: `IntegerLiteralAst::CodeGen` rewrote the `o` of an octal prefix to a zero and read the result
 as decimal (a boost-era hack), so `0o4000` was 4000 rather than 2048 - while the constant-folding path `ApVal()` (then `BigVal()`) read
 it correctly, so the two disagreed about the same literal. `utils::numbers::StrToApInt` reads `0x`/`0o`/`0b`
 itself (numex did, until 2026-12-04); pass the token as written. Red-turned-green tests: `regression::tst::codegen::test_octal_literals_are_read_in_base_eight` and the three
 beside it.
 
-Related: [[llvm-info-standins-lose-field-map]], `net-module-findings` (SPP-STL notes), [[spp-cls-layout-reorders-fields]].
+Related: [[alias-instances-share-the-layout-record]], `net-module-findings` (SPP-STL notes), [[spp-cls-layout-reorders-fields]].
 
 **2026-10-18:** `GetOrAddTargetIntoCurrentModule` (llvm_fn.cpp) used to create the mirror declaration with no
 attributes; for an `!ffi` function (no definition anywhere) the LTO link kept that bare copy, losing `spp-ffi`. It

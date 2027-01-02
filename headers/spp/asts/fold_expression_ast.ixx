@@ -4,11 +4,11 @@ module;
 export module spp.asts.fold_expression_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
+import spp.lex.tokens;
 import spp.utils.types;
 import std;
 
 use_common(FoldExpressionAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -17,10 +17,10 @@ SPP_EXP_CLS struct spp::asts::FoldExpressionAst final : PrimaryExpressionAst {
 
   /// The ".." fold token that indicates a fold operation. Used
   /// in binary and function call contexts.
-  Unique<TokenAst> TokEllipsis;
+  lex::Token TokEllipsis;
 
   explicit FoldExpressionAst(
-    decltype(TokEllipsis) &&tok_ellipsis);
+    lex::Token tok_ellipsis);
 
   ~FoldExpressionAst() override;
 

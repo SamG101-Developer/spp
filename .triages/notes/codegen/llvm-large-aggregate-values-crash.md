@@ -7,7 +7,7 @@ updated: 2026-12-05
 LLVM 23's SelectionDAG splits a first-class aggregate `load`/`store`/argument into one node per element and segfaults
 (`SelectionDAG::ReplaceAllUsesWith` under `DAGCombiner`) at 65536 elements: `store [65535 x i8] zeroinitializer` builds,
 `[65536 x i8]` crashes, at -O0 too and with an unlimited stack (reproduced with plain `llc-23`). The s++ compiler emits
-arrays as SSA values (`ArrayLiteralRepeatedElementAst::Stage11_CodeGen` returns a `ConstantArray` or a `load` of the
+arrays as SSA values (`ArrayLiteralRepeatedElementAst::CodeGen` returns a `ConstantArray` or a `load` of the
 whole array, `let` stores it, the spp ABI passes `[N x T]` by value), so `let a = [0_u8; 70000_uz]`, a non-constant
 `[x; 70000_uz]`, and passing an `Arr[U8, 70000_uz]` all kill `spp build` with no message. The non-constant path also
 unrolls one GEP+store per element (70000 elements = a 12 MB `.ll`).

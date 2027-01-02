@@ -8,13 +8,13 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_positional_ast;
 import spp.asts.identifier_ast;
-import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -37,17 +37,13 @@ namespace spp::asts {
   namespace {
     /// An argument is its parameter's value: what the call's own
     /// result goes into ("let y = k(..)") is no target of the
-    /// argument's, neither a type to check it against nor a slot to
-    /// store it into. Cleared while this lives, and restored after;
-    /// nothing is saved when no target is set.
+    /// argument's to be checked against. Cleared while this lives,
+    /// and restored after; nothing is saved when no target is set.
     struct WithoutCallersTarget {
       explicit WithoutCallersTarget(CompilerMetaData &meta) {
-        if (meta.AssignmentTarget == nullptr
-          and meta.AssignmentTargetType == nullptr
-          and meta.LlvmAssignmentTarget == nullptr) { return; }
+        if (meta.AssignmentTargetType == nullptr) { return; }
         _Guard.emplace(meta);
         meta.ClearAssignmentTarget();
-        meta.LlvmAssignmentTarget = nullptr;
       }
 
     private:
@@ -72,40 +68,43 @@ auto spp::asts::FunctionCallArgumentAst::IsSpread() const -> bool {
   return pos != nullptr and pos->TokUnpack != nullptr;
 }
 
-auto spp::asts::FunctionCallArgumentAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionCallArgumentAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Analyse the semantics of the value expression. A spread ("..xs"), or an argument of a fold (the call allows it),
   // may name a pack whole; nothing under it may.
-  const auto _target_guard = WithoutCallersTarget(meta);
   const auto spreads = IsSpread();
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
     meta.AllowPackWhole, (spreads or meta.AllowPackWhole) and Val->To<IdentifierAst>() != nullptr);
-  Val->Stage7_AnalyseSemantics(sm, meta);
+  Val->Analyse(sm, meta);
   common_errors::RequirePrimary(*Val, sm);
 }
 
-auto spp::asts::FunctionCallArgumentAst::Stage8_CheckMemory(
+auto spp::asts::FunctionCallArgumentAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check the memory status of the value expression.
-  Val->Stage8_CheckMemory(sm, meta);
+  // A temporary the call keeps a borrow of is made first ("_KeepTemporaries"), then the value is checked.
+  Ast::CheckMemory(sm, meta);
+  Val->CheckMemory(sm, meta);
 }
 
-auto spp::asts::FunctionCallArgumentAst::Stage11_CodeGen(
+auto spp::asts::FunctionCallArgumentAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // An argument passed by value is generated as a value; a borrowed one lowers to the address of what it borrows.
   const auto _target_guard = WithoutCallersTarget(meta);
-  if (Conv == nullptr) { return Val->Stage11_CodeGen(sm, meta, ctx); }
+  Ast::CodeGen(sm, meta, ctx);
+  if (Conv == nullptr) { return Val->CodeGen(sm, meta, ctx); }
   const auto addr = codegen::LlvmAddrOf(*Val, sm, meta, ctx);
-  if (DropsTemporary) { codegen::PushTemporary(addr, Val->InferTypeRef(sm, meta).WithoutConvention(), {}, ctx); }
+  if (meta.Facts->BorrowedTemporaries.Has(*this)) {
+    codegen::PushTemporary(addr, Val->InferTypeRef(sm, meta).WithoutConvention(), {}, ctx);
+  }
   return addr;
 }
 
-auto spp::asts::FunctionCallArgumentAst::EvaluateCompTime(
+auto spp::asts::FunctionCallArgumentAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Delegate comptime resolution to the value expression.
-  Val->EvaluateCompTime(sm, meta);
+  Val->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::FunctionCallArgumentAst::InferType(
@@ -127,12 +126,6 @@ auto spp::asts::FunctionCallArgumentAst::InferTypeRef(
     ref.IsNever = false;
   }
   return ref;
-}
-
-auto spp::asts::FunctionCallArgumentAst::IsAllowedInDefault() const -> bool {
-  // Check the internal value of the argument.
-  // Todo: Remove the nullptr guard?
-  return Val == nullptr or Val->IsAllowedInDefault();
 }
 
 SPP_MOD_END

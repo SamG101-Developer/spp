@@ -2,8 +2,4 @@ description = "A function called with async and its future awaited, 5M times: S+
 layer = "core"
 output = "exact"
 languages = ["spp"]
-covers = [
-  "ast:unary_expression_operator_async",
-  "ast:postfix_expression_operator_keyword_await",
-  "ast:unary_expression",
-]
+covers = ["ast:unary_expression"]

@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.scopes.symbols;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.memory_state;
@@ -30,6 +31,7 @@ use(spp::asts::mixins, struct VisibilityAst);
 use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct CmpStatementAst);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
@@ -196,6 +198,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
   /// "&a" / "&mut a" lends it instead. Not "not IsMoveOnly()": a borrow is used up, but owns nothing to drop.
   SPP_ATTR_NODISCARD auto IsCopy() const -> bool;
 
+  /// Whether the type's values can hold a borrow ("TypeSymbol::CanHoldBorrows"), however this one is held. No type
+  /// cannot.
+  SPP_ATTR_NODISCARD auto CanHoldBorrows() const -> bool;
+
   /// The same type held by value ("Str" for "&Str"), without the
   /// clone a type's own "WithoutConvention" makes.
   SPP_ATTR_NODISCARD auto WithoutConvention() const -> TypeRef {
@@ -243,6 +249,11 @@ namespace spp::analyse::scopes {
   /// written. The inverse of "ConventionAst::Tag": how a held type's convention is written back onto its name.
   SPP_EXP_CLS auto ConventionAstOf(
     ConventionTag tag) -> Unique<ConventionAst>;
+
+  /// Whether a value held with "given" fits where "declared" is: the same,
+  /// or "&mut" given for "&". A move fits only a move. "declared" first.
+  SPP_EXP_CLS auto ConventionFits(
+    ConventionTag declared, ConventionTag given) -> bool;
 }
 
 /// The base symbol type for all symbol variations to inherit
@@ -305,9 +316,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::NamespaceSymbol final : Symbol {
   /// is ever mutated and shared.
   SPP_ATTR_NODISCARD auto NeedsDeepCopy() const -> bool override;
 
-  /// Equality is done by pointer comparison. We only want to
-  /// know if two pointers are the same effectively.
-  auto operator==(NamespaceSymbol const &that) const -> bool;
 };
 
 /// What a variable symbol names. Several different things share
@@ -316,7 +324,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::NamespaceSymbol final : Symbol {
 SPP_EXP_CLS enum class spp::analyse::scopes::VariableKind {
   Local, // A "let" binding or a function parameter.
   Temporary, // A "$" desugaring temporary, never written by the programmer.
-  Import, // A "use" import whose target is not found yet; takes the target's kind in stage 3.
+  Import, // A name a "use" brought in, standing for what it names ("UseTarget").
   Capture, // A closure's capture, owned by the closure's environment. Not "Local": the closure, not its body, drops it, and "is" checks skip it.
   FlowNarrowing, // A narrowed view of another symbol's value, from a case pattern. Not "Local", as "Capture".
   Attribute, // A class attribute, reached with ".".
@@ -328,7 +336,7 @@ SPP_EXP_CLS enum class spp::analyse::scopes::VariableKind {
 
 /// What a type symbol names, the counterpart of "VariableKind".
 /// Whether a generic is bound, and to what, is still read off
-/// its "LinkedScope" and "BoundTypeVal" - a binding to another
+/// its "LinkedScope" and "BoundTypeId" - a binding to another
 /// generic behaves like an unbound one, which no kind captures.
 SPP_EXP_CLS enum class spp::analyse::scopes::TypeKind {
   Cls, // A class, or an instantiation of one.
@@ -354,11 +362,6 @@ namespace spp::analyse::scopes {
   /// The generic type parameter filed under "id", if any.
   SPP_EXP_CLS SPP_ATTR_HOT auto FindGnTypeParamById(std::uint64_t id) -> TypeSymbol*;
 
-
-  /// Forget every registered parameter, of both kinds: they belong to one compilation's scopes, which are freed
-  /// after it ("ScopeTree"). Ids are not reused, so nothing later asks for one.
-  SPP_EXP_CLS auto ClearGnParams() -> void;
-
   /// As "RegisterGnTypeParam", for a comp parameter.
   SPP_EXP_CLS auto RegisterGnCompParam(VariableSymbol &param) -> void;
 
@@ -373,11 +376,11 @@ namespace spp::analyse::scopes {
   /// The name of the parameter "id" identifies, as an argument for it is written: "Self" for 0, else the type or comp
   /// parameter's name, else a variadic pack's ("GnPackParamId"). How a key's argument, which holds only the identity,
   /// is spelled again (in a type's name, a mangled name, and a stable order).
-  SPP_EXP_CLS auto ParamNameOf(std::uint64_t id) -> Str;
+  SPP_EXP_CLS auto ParamNameId(std::uint64_t id) -> spp::utils::InternedId;
 
-  /// The name a key's named argument is written under: its parameter's ("ParamNameOf"). Only a named argument has
-  /// one.
-  SPP_EXP_CLS auto ArgNameOf(TypeIdArg const &arg) -> Str;
+  /// The arguments an instance's identity holds, a pack's list (type or comp) spliced in as its elements,
+  /// positionally, as written ("Tup[A, Ts]" is "A", then each of "Ts"). None for anything but an instance.
+  SPP_EXP_CLS auto SplicedArgsOf(TypeId id) -> Vec<TypeIdArg>;
 
   /// The identity a type symbol stands for wherever it is named, as a type written naming it means it: a parameter
   /// (or a binding of one) is that parameter, read through the reader's bindings ("Scope::ReadIn"); "Self" is "Self";
@@ -432,6 +435,12 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// or even deferred.
   Shared<TypeAst> Type;
 
+  /// Have what declares this work "Type" out, if it has not and can now: an
+  /// attribute's class, a constant's statement, or a comp parameter's
+  /// declaration (which gives its "Pack" too). What reads "Type" itself
+  /// asks first; "TypeRefIn" does.
+  auto QueryType() const -> void;
+
   /// "Type" resolved where "scope" reads it ("TypeRef::Of");
   /// empty while there is no type.
   SPP_ATTR_NODISCARD auto TypeRefIn(Scope const &scope) const -> TypeRef;
@@ -467,23 +476,22 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// For a function's variadic parameter, what its pack is: a whole use of it is no value ("PackInfo").
   Opt<PackInfo> Pack;
 
-  /// For a comp generic parameter, its constraint's atoms, as the
-  /// type side's "TypeSymbol::TypeConstraints": what an argument is
-  /// checked against, and what a generic using the parameter knows
-  /// of it. Shared by every copy of the declaration, as its
-  /// "ParamId" is, since stage 4 fills it after the copies are made
-  /// ("GenericParameterAst"). Null for anything else; empty for a
-  /// parameter with no constraint, or before stage 4.
-  Shared<Vec<CompConstraintAtom>> CompConstraints;
+  /// The generic parameter this symbol is, or binds: what declares its type
+  /// and constraint. Null for anything else.
+  GenericParameterAst *Param = nullptr;
+
+  /// The constraint's atoms of the parameter this symbol is or binds, worked
+  /// out if they are not yet: what an argument is checked against, and what a
+  /// generic using the parameter knows of it. Empty for none.
+  SPP_ATTR_NODISCARD auto Constraints() const -> Vec<CompConstraintAtom> const&;
 
   /// Whether the symbol is mutable, ie can the variable it
   /// represents be re-assigned a new value.
   bool IsMutable = false;
 
-  /// For a "use" import, the symbol it names (its target). This
-  /// is nullptr for anything not imported, and for an import
-  /// before stage 3 - whose kind is "Import" until then.
-  Shared<VariableSymbol> AliasSymbol;
+  /// For a "use" import, the symbol it names, found when it is
+  /// first followed ("UseTarget"). Null for anything else.
+  mutable VariableSymbol *AliasSymbol = nullptr;
 
   /// A view ("regions::IsView", its kind "FlowNarrowing"): a name for
   /// a part of another value, owning nothing. "ViewRoot" is the value
@@ -512,21 +520,23 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   Visibility VisibilityFallback;
 
   /// The declaration whose visibility this is, read through rather than copied:
-  /// its annotations set it in stage 4 or 5, after the symbol is made. A
-  /// function's mock reads its latest overload's ("FunctionPrototypeAst"), which
-  /// the next overload's visibility is checked against.
+  /// its annotations set it once every name is declared, after the symbol is
+  /// made. A function's mock reads its latest overload's
+  /// ("FunctionPrototypeAst"), which the next overload's visibility is checked
+  /// against.
   VisibilityAst const *VisibilityFrom = nullptr;
 
-  /// The visibility: its declaration's ("VisibilityFrom"), else "VisibilityFallback".
+  /// The visibility: its declaration's ("VisibilityFrom"), else "VisibilityFallback". What an extension block declares
+  /// overrides a member of its super class, so has that one's.
   SPP_ATTR_NODISCARD auto GetVisibility() const -> Visibility;
 
   /// The memory info for this variable, unique per symbol and
-  /// used extensively in stage 8 memory analysis. Holds all move,
+  /// used extensively in the memory check. Holds all move,
   /// initialization-stage, branch-inconsistencies, etc.
   Unique<utils::memory_state::MemoryInfo> MemInfo;
 
-  /// The LLVM symbol information used during stage 10 and 11 of
-  /// the compilation pipeline. Currently, tracks the "alloca".
+  /// The LLVM symbol information used during code generation. Currently, tracks
+  /// the "alloca".
   Shared<codegen::LlvmVarSymbolInfo> LlvmInfo;
 
   /// The compile-time value: a constant's (folded) value, a bound
@@ -537,11 +547,11 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// mock's initialiser most often, was 1.25% of a compile): replace
   /// it freely, but change it in place only through
   /// "OwnCompTimeValue".
-  Shared<Ast> CompTimeValue;
+  Shared<ExpressionAst> CompTimeValue;
 
   /// "CompTimeValue", made this symbol's own first if a copy shares it, to change in place (a comp-time object's
   /// field written, a constant evaluated).
-  auto OwnCompTimeValue() -> Ast*;
+  auto OwnCompTimeValue() -> ExpressionAst*;
 
   /// A bound comp generic's value as its identity ("Scope::CompIdOf"), keyed once where the argument was written, as a
   /// type binding's link is resolved there: a chain of bindings to other generics already followed to its end (a value,
@@ -549,8 +559,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// else, and for a value naming a constant that cannot be read yet ("IsReadableCompId"), which is keyed where read.
   CompId BoundCompId = nullptr;
 
-  /// The statement declaring this constant, which a fold reading it before stage 7 has reached it analyses first
-  /// ("CmpStatementAst::AnalyseAhead"). Null for anything else, and for a copy made per instantiation, whose value is
+  /// The statement declaring this constant, which a fold reading it before analysis has reached it analyses first
+  /// ("CmpStatementAst::QueryValue"). Null for anything else, and for a copy made per instantiation, whose value is
   /// read through its template's.
   CmpStatementAst *Stmt = nullptr;
 
@@ -571,10 +581,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// 7, 8, 11 in particular).
   SPP_ATTR_NODISCARD auto NeedsDeepCopy() const -> bool override;
 
-  /// Equality is done by pointer comparison. We only want to
-  /// know if two pointers are the same effectively.
-  auto operator==(VariableSymbol const &that) const -> bool;
-
   /// Get the fully qualified name of a variable by moving
   /// through ancestors - applicable to constants etc.
   SPP_ATTR_NODISCARD auto FqName() const -> Shared<ExpressionAst>;
@@ -593,8 +599,13 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// Whether this is a comp generic, bound or not.
   SPP_ATTR_NODISCARD auto IsGn() const -> bool;
 
+  /// Whether this is a binding of a comp generic: a value, a pack's tuple,
+  /// or another parameter ("BoundCompVal"). "TypeSymbol::IsBound" for types.
+  SPP_ATTR_NODISCARD auto IsBound() const -> bool;
+
   /// Whether this has no runtime storage of its own: a "cmp"
-  /// constant, a function's mock constant, or a comp generic.
+  /// constant, a function's mock constant, an import of either, or
+  /// a comp generic.
   SPP_ATTR_NODISCARD auto IsCompTime() const -> bool;
 
   /// Whether this holds a borrow: bound to one ("&val" in a
@@ -605,15 +616,14 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
 
   /// What a "use" names, followed through each "use" in turn
   /// ("AliasSymbol"), stopping on one it comes back to: the
-  /// constant or function at the end, or an import still waiting
-  /// for its target. Anything not imported is itself. The twin of
-  /// "TypeSymbol::UseTarget".
+  /// constant or function at the end, or an import that names
+  /// nothing (or is read before every name is declared). Anything
+  /// not imported is itself. The twin of "TypeSymbol::UseTarget".
   SPP_ATTR_NODISCARD auto UseTarget() const -> VariableSymbol*;
 
   /// Whether this names something brought in by a "use" rather
-  /// than declared here: an import still waiting for its target,
-  /// or one that has found it. A declaration may shadow an import,
-  /// but importing a name twice is a redefinition.
+  /// than declared here. A declaration may shadow an import, but
+  /// importing a name twice is a redefinition.
   SPP_ATTR_NODISCARD auto IsImport() const -> bool;
 };
 
@@ -635,10 +645,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::AliasInfo {
   /// "type MyVec[T] = Vec[T]".
   Shared<GenericParameterGroupAst> Params;
 
-  /// The scope the final target was found in, which is where
-  /// an instantiation of this alias is attached.
-  Scope *TrackingScope = nullptr;
-
   /// The scope its target is written in, where every reader reads it ("TypeSymbol::AliasTarget",
   /// "TypeSymbol::AliasTargetId"): the statement's own scope, which declares its parameters, or for a copy made per
   /// instantiation of a generic block ("MakeSupInstance"), that instantiation's scope.
@@ -656,10 +662,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::AliasInfo {
 
   /// The statement this describes, for diagnostics.
   TypeStatementAst *Stmt = nullptr;
-
-  /// The scope the alias symbol is declared in, which an instantiation of it is attached to: the one enclosing the
-  /// statement's own scope, or a per-instantiation copy's own scope ("WrittenIn").
-  SPP_ATTR_NODISCARD auto DeclaredIn() const -> Scope*;
 
   /// "TypeSymbol::AliasTargetId"'s target keyed again where its stamp had an unresolved part, once that keys resolved,
   /// with the "Resolved" and "WrittenIn" it was keyed from (held, so a reassigned or copied description misses).
@@ -708,7 +710,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// first asked, and do not change after. Not copied with the symbol.
   Opt<bool> HoldsNoValueOfArgs;
 
-  /// "IsCopyable" of an instantiation, with what it was worked out over: its linked scope and that scope's sup scopes.
+  /// "IsCopyable", with what it was worked out over: its linked scope and that scope's sup scopes.
   /// Kept only once settled (its sups attached, and every attribute's answer settled too: "_IsCopyable"), and reused
   /// only while both are the same (a cached answer is checked against its inputs, not a generation;
   /// "spp-perf-hot-path"). Not copied with the symbol.
@@ -742,21 +744,27 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   TypeSymbol *InstanceOf = nullptr;
   TypeId Id = nullptr;
 
-  /// For a template, its instantiations by identity.
-  Map<TypeId, TypeSymbol*> Instances;
+  /// For a template, its instantiations by identity, in the compile's store
+  /// ("InstanceStore::Of"). Not copied with the symbol.
+  InstanceList<ClsInstance> *Instances = nullptr;
 
   /// For a generic symbol, the constraints that are used on that
   /// generic, so they can be re-pulled for inference validation.
+  /// As written, until "Param" (the parameter that declares them)
+  /// resolves them: read through "Constraints", which asks it to.
   Vec<Shared<TypeAst>> TypeConstraints;
+  GenericParameterAst *Param = nullptr;
+  SPP_ATTR_NODISCARD auto Constraints() const -> Vec<Shared<TypeAst>> const&;
 
-  /// For generic-to-generic bindings, we need to store the lexical
-  /// value of the next generic symbol.
-  Shared<TypeAst> BoundTypeVal;
-
-  /// For a type pack's binding ("..Ts" bound to "S32, Bool"), its
-  /// list ("PackIdOf"): no type, so nothing to link to; keyed as it
-  /// ("KeyBinding"), which splices it wherever it is named.
-  TypeId BoundPack = nullptr;
+  /// A binding's identity, keyed once where it was made, as a comp binding's
+  /// is ("VariableSymbol::BoundCompId"): a pack's list, "Self", or what it
+  /// links to, a chain of bindings followed to its end. What reading the
+  /// binding answers ("Scope::TypeIdOfSymbol"), with no lookup. The only
+  /// record of a binding that links nothing: a pack's (keyed as its list,
+  /// spliced wherever it is named, "KeyBinding") and "Self"'s. Null for
+  /// anything else, and for a binding whose key does not resolve yet, which is
+  /// keyed where it is read; cleared by a new link ("LinkTo", "BindTo").
+  TypeId BoundTypeId = nullptr;
 
   /// There is sometimes a case where we want to derive information
   /// off of another symbol, such as a generic base might be copyable
@@ -773,6 +781,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   VisibilityAst const *VisibilityFrom = nullptr;
 
   /// The visibility: its declaration's, else its template's for an instance ("InstanceOf"), else "VisibilityFallback".
+  /// What an extension block declares has its super class's, as a "VariableSymbol" does.
   SPP_ATTR_NODISCARD auto GetVisibility() const -> Visibility;
 
   /// How a binding holds what it is bound to: the convention its
@@ -780,9 +789,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// "MOV" for none, and for anything that is not a binding.
   ConventionTag Convention = ConventionTag::MOV;
 
-  /// The LLVM metadata for this type, used during stage 10 and 11
-  /// of the compilation pipeline. Currently, tracks the LLVM type
-  /// and the field index map for S++ layout convention.
+  /// The LLVM metadata for this type, used during code generation. Currently,
+  /// tracks the LLVM type and the field index map for S++ layout convention.
   Shared<LlvmTypeSymbolInfo> LlvmInfo;
 
   /// Set when this symbol names an alias rather than a class. It
@@ -792,7 +800,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// What was written on this type itself (not inherited: "IsZeroType" and the others follow "DerivesFromSymbol").
   /// One struct, so a copy or a binding takes all of them.
   struct TypeMarkers {
-    /// Marked copyable, by the "Copy" superimposition.
+    /// On a closure's mock, whether its captures let it be copied. Any other
+    /// type's "Copy" is read from its "sup" blocks ("IsCopyable").
     bool Copyable = false;
 
     /// Marked "!zero_type".
@@ -810,6 +819,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
     /// The convention a "!conv" or "!ffi" annotation gave the class: how its fields are laid out. Null for the
     /// default ("spp"); read it through "codegen::AbiOf".
     Abi const *DeclaredAbi = nullptr;
+
+    /// Marked "!ffi(transparent=true)": C sees a value of it as its one field, not as a struct holding it.
+    bool Transparent = false;
   } Markers;
 
   /// The cached fully qualified name of this symbol. This is an
@@ -839,7 +851,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
     Scope *scope,
     Scope *scope_defined_in,
     TypeKind kind,
-    bool is_directly_copyable = false,
     Visibility visibility = Visibility::kPrivate,
     ConventionTag convention = ConventionTag::MOV,
     Vec<Shared<TypeAst>> const &generic_constraints = {});
@@ -848,6 +859,17 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
 
   /// Whether this is a generic type parameter, bound or not.
   SPP_ATTR_NODISCARD auto IsGn() const -> bool;
+
+  /// Whether this is a binding of a generic type parameter, whichever way it
+  /// holds what it binds: a link to a symbol (a type, or another parameter),
+  /// or an identity with nothing to link to ("BoundTypeId": "Self", or a
+  /// pack's list). The one way to ask; the fields are only set.
+  /// "VariableSymbol::IsBound" for comp generics.
+  SPP_ATTR_NODISCARD auto IsBound() const -> bool;
+
+  /// Whether this is a binding to "Self" itself, linking nothing, left for
+  /// what pins it ("Rhs=Self"); one linking to a "Self" stand-in is not.
+  SPP_ATTR_NODISCARD auto IsBoundToSelf() const -> bool;
 
   /// Whether this is a compiler-generated "$" mock class: a
   /// function's or a closure's.
@@ -884,8 +906,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// Like with "type T = ,,," becomes "type T = Str" etc.
   SPP_ATTR_NODISCARD auto NeedsDeepCopy() const -> bool override;
 
-  /// Whether this symbol is directly copyable, or it has
-  /// inherited copyability from the derives-from symbol.
+  /// Whether a value of this type is copied rather than moved: "Copy" is
+  /// superimposed over it directly (never taken from a super class), and every
+  /// attribute it has is copyable.
   SPP_ATTR_NODISCARD auto IsCopyable() const -> bool;
 
   /// Whether this symbol is directly zero-type, or it has
@@ -908,10 +931,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// unresolved type answers yes, as either could be one.
   SPP_ATTR_NODISCARD auto CanHoldBorrows() const -> bool;
 
-  /// Equality is done by pointer comparison. We only want to
-  /// know if two pointers are the same effectively.
-  auto operator==(TypeSymbol const &that) const -> bool;
-
   /// The symbol the scope this one links belongs to via
   /// "LinkedScope->LinkedTypeSymbol": a class for itself,
   /// the class a binding or "Self" stands for, an alias's
@@ -921,6 +940,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// The generic parameters a name of this symbol takes: an alias's own ("AliasInfo::Params"), else its class's. Null
   /// for neither (a generic, a symbol with no prototype).
   SPP_ATTR_NODISCARD auto GnParams() const -> GenericParameterGroupAst*;
+
+  /// The identity of a class's first generic parameter, 0 for a
+  /// class with none, and for what is no class.
+  SPP_ATTR_NODISCARD auto FirstGnParamId() const -> std::uint64_t;
 
   /// What this symbol stands for: a binding, a parameter or "Self" followed through the scopes it links
   /// ("LinkedSymbol") to the symbol it names; anything else is itself. Stops where the walk comes back round ("Self"
@@ -950,7 +973,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
 
   /// What this alias stands for, by identity: its target as recorded
   /// when its statement was resolved, or before then (an alias
-  /// instantiated by an earlier declaration's stage 4) its target
+  /// instantiated by an earlier declaration) its target
   /// keyed where it is written. In the alias's own parameters' terms,
   /// unless "args" (an instantiation's argument list,
   /// "Scope::ArgsIdOf") binds them: what that instantiation stands

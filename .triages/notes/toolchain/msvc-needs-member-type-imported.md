@@ -1,7 +1,7 @@
 ---
 name: msvc-needs-member-type-imported
 description: "Calling through a member whose type another module defines (postfix->Op->To<..>()) needs that module imported; GCC/clang reach it transitively, MSVC errors C2027"
-updated: 2026-12-20
+updated: 2026-12-26
 ---
 
 `postfix->Op->To<X>()` with only `spp.asts.postfix_expression_ast` and X's module imported builds on GCC and clang,
@@ -51,6 +51,10 @@ imports it too, though its use sits inside `SPP_MOD_BEGIN`.
 Seen a fifth time in run 50561126482 (2026-12-20, `class_prototype_ast.cpp`'s `IsExtends`: `annotation.Name->ToString()`,
 `AnnotationAst::Name` being a `Unique<ExpressionAst>`). The hook now checks `annotation.Name->` / `annotation->Name->`
 too (`spp.asts.expression_ast`).
+
+Seen again on `f8980cd1` (2026-12-26): `BodyFacts` gained tables holding a `TypeRef`, and `compiler_meta_data.cpp`,
+which makes one (`MakeShared<BodyFacts>`), did not import `spp.analyse.scopes.symbols`: C2027 and "can't delete an
+incomplete type". A `.cpp` that makes or destroys a `BodyFacts` imports the module of every type its tables hold.
 
 MSVC is the non-conforming one. Interface dependency is transitive ([module.import]), and every interface unit a TU
 has an interface dependency on is necessarily reachable ([module.reach]), so a definition there is reachable and the

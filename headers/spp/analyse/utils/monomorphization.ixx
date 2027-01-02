@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.monomorphization;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.packs;
+import spp.asts.site;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.functions;
 import spp.utils.ptr;
@@ -14,20 +15,19 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::asts, struct Ast);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeIdentifierAst);
 
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 
 namespace spp::analyse::utils::monomorphization {
   // Class instances.
 
   /// One level of class instantiation, for as long as it
-  /// lives: one being analysed ("TypeIdentifierAst::Stage7")
+  /// lives: one being analysed ("TypeIdentifierAst::Analyse")
   /// or made from its identity ("InstantiateForScope"). An
   /// instantiation that keeps nesting ("Box[T]" inside "Box"'s
   /// own "sup", with "T" bound to "Box[T]") never ends, so past
@@ -66,7 +66,7 @@ namespace spp::analyse::utils::monomorphization {
   /// itself when they pin nothing, otherwise its substitution,
   /// built the first time it is reached. A call is checked against
   /// it before the call knows which overload it makes, so it is
-  /// not required ("FunctionPrototypeAst::RequireGnSubstitution") -
+  /// not required ("FunctionPrototypeAst::RequireInstance") -
   /// nothing analyses or emits it until a call chooses it.
   /// "pack" is what the call gives a variadic parameter, or null.
   SPP_EXP_FUN auto FindOrMakeFnInstance(
@@ -76,61 +76,50 @@ namespace spp::analyse::utils::monomorphization {
 
   /// As "FindOrMakeFnInstance", for arguments already named (read
   /// off a "sup" block that binds them: a destructor, a function
-  /// value), and require the instance, so it is analysed and
+  /// value, which gives a variadic parameter its "pack" as a call
+  /// does), and require the instance, so it is analysed and
   /// emitted. "at" is what asked for it (a drop point), shown with an
   /// error in its body ("Instantiated here"); none for a request no
   /// source position stands for.
   SPP_EXP_FUN auto RequireFnInstance(
     FunctionPrototypeAst &fn_proto, Scope const &fn_scope, TypeId args_id,
-    ScopeManager &sm, CompilerMetaData &meta, Opt<asts::Ast const&> at = Nullopt) -> FunctionPrototypeAst*;
+    Opt<packs::GivenPack const&> pack, ScopeManager &sm, CompilerMetaData &meta, asts::Site at = {})
+    -> FunctionPrototypeAst*;
 
   /// The instance of "fn_proto" for the arguments whose identity
-  /// is "args_id", once required ("RequireFnInstance"): the
+  /// is "args_id", and "pack" (read in "scope"), once required ("RequireFnInstance"): the
   /// template itself when they pin nothing, and null when it has
   /// not been required.
   SPP_EXP_FUN auto FindRequiredFnInstance(
-    FunctionPrototypeAst &fn_proto, TypeId args_id) -> FunctionPrototypeAst*;
+    FunctionPrototypeAst &fn_proto, TypeId args_id, Opt<packs::GivenPack const&> pack = Nullopt,
+    Opt<Scope const&> scope = Nullopt) -> FunctionPrototypeAst*;
 
   // Instantiating on read.
 
-  /// Let reading a type ("TypeRef::Of") make an instantiation not
-  /// made yet ("InstantiateForScope"), made through "tree" as
-  /// "stage" makes one, until "StopInstantiatingOnRead". Only the
-  /// analysis stages can make one ("CompilerBoot"): one made after
-  /// them would never be generated.
-  SPP_EXP_FUN auto StartInstantiatingOnRead(
-    ScopeTree &tree, CompilerStage stage) -> void;
+  /// Give each class instance waiting for its template's attributes that "of"
+  /// accepts its own ("InstanceStore::AwaitingFields"), once the template's are
+  /// worked out.
+  SPP_EXP_FUN auto ReadAwaitingFields(
+    ScopeManager const &sm, FuncRef<bool(Scope const &)> of) -> void;
 
-  /// Stop the TypeRef::Of and other type reads from creating any
-  /// not-existing instantiations.
-  SPP_EXP_FUN auto StopInstantiatingOnRead() -> void;
+  /// The tree a read ("TypeRef::Of") makes an instantiation not made yet through ("InstantiateForScope"), from when the
+  /// "sup" blocks are filed to the end of analysis, as one made after that would never be generated; none before and
+  /// after ("ScopeTree::Stage::kReading").
+  SPP_EXP_FUN auto TreeOnRead() -> Opt<ScopeTree&>;
 
   /// Make the instantiation "id" names where "scope" reads it (already
   /// read there). A class's is made from the identity itself, its
   /// arguments already named and solved; an alias's or a variant's
   /// name is analysed, as a name written there would be. Null when
-  /// reading makes nothing now ("StartInstantiatingOnRead"), or that
+  /// reading makes nothing now ("TreeOnRead"), or that
   /// fails.
   SPP_EXP_FUN auto InstantiateForScope(
     TypeId id, Scope const &scope) -> TypeSymbol*;
 
   // The drain.
 
-  /// Record that a "fn_template" has a substitution needing
-  /// processing. This is a new generically-instantiated
-  /// version of a function prototype. A template already
-  /// waiting is not queued again; one already drained is.
-  SPP_EXP_FUN auto EnqueueInstantiation(
-    FunctionPrototypeAst &fn_template) -> void;
-
-  /// Drain the instantiation queue's pending list, taking
-  /// each element from the list and analysing all the pending
-  /// generic instantiations of it.
+  /// Analyse the body of every function instance required, and of
+  /// those analysing them requires, until there are none left.
   SPP_EXP_FUN auto MonomorphiseToFixedPoint(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// Drop everything waiting. Called between compilations,
-  /// because the record outlives any one of them; prevents
-  /// sharing state or memory leaks.
-  SPP_EXP_FUN auto ClearInstantiations() -> void;
 }

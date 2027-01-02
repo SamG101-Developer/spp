@@ -1,6 +1,5 @@
 module spp.fuzz.targets;
 import spp.asts.module_prototype_ast;
-import spp.compiler.prelude;
 import spp.lex.lexer;
 import spp.parse.parser_spp;
 import spp.parse.errors.parser_error;
@@ -17,14 +16,14 @@ auto spp::fuzz::AsCode(const Span<const std::uint8_t> input) -> Str {
 }
 
 auto spp::fuzz::Lexer(const Span<const std::uint8_t> input) -> void {
-  static_cast<void>(lex::Lexer(AsCode(input)).Lex());
+  const auto code = AsCode(input);
+  static_cast<void>(lex::Lexer(code).Lex());
 }
 
 auto spp::fuzz::Parser(const Span<const std::uint8_t> input) -> void {
-  auto lexer = lex::Lexer(AsCode(input), compiler::PreludeFor({"main"}));
-  auto tokens = lexer.Lex();
-  auto formatter = Shared(utils::errors::ErrorFormatter::ForFile(
-    tokens, "fuzz.spp", lexer.PreludeTokenIndex()));
+  const auto code = AsCode(input);
+  auto tokens = lex::Lexer(code).Lex();
+  auto formatter = Shared(utils::errors::ErrorFormatter::ForFile(code, "fuzz.spp"));
   try {
     static_cast<void>(parse::ParserSpp(std::move(tokens), formatter).Parse());
   }

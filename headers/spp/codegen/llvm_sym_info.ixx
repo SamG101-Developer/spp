@@ -8,13 +8,20 @@ import std;
 
 namespace spp::codegen {
   SPP_EXP_CLS struct LlvmTypeSymbolInfo {
-    /// The LLVM type for this symbol. Whilst bound here, it should not be
-    /// accessed from here; prefer "GetLlvmType(...)".
+    /// The LLVM type for this symbol. Null, or a struct with no body, until it
+    /// is laid out, so read through "GetLlvmTypeOf" or "LayoutOf".
     llvm::Type *LlvmType = nullptr;
 
-    /// The field index map for the optimal ordering of fields to reduce object
-    /// size and therefore memory usage.
+    /// Where each field is, for a layout that re-orders them to minimise
+    /// padding. Empty for one that keeps the declared order (the C and packed
+    /// layouts).
     Map<std::size_t, std::size_t> FieldIndexMap;
+
+    /// The field of the llvm struct that declared field "decl_index" is.
+    SPP_ATTR_NODISCARD auto FieldIndex(const std::size_t decl_index) const -> std::uint32_t {
+      const auto it = FieldIndexMap.find(decl_index);
+      return static_cast<std::uint32_t>(it != FieldIndexMap.end() ? it->second : decl_index);
+    }
   };
 
   SPP_EXP_CLS struct LlvmVarSymbolInfo {
