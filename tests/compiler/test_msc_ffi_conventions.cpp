@@ -386,3 +386,32 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   fun f(a: A[S32]) -> A[F64] { ret g(a) }
 )");
+
+// "transparent" by position.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_transparent_by_position_class_of_two_attributes,
+  SppFfiTransparentError, R"(
+  !ffi("", true)
+  cls A {
+    !public a: S32
+    !public b: S32
+  }
+  fun f(a: A) -> A { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_transparent_by_position_function,
+  SppFfiTransparentError, R"(
+  !ffi("zz_absent", true)
+  fun g(a: S32) -> S32 { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FfiConventions,
+  test_valid_transparent_by_position, R"(
+  !ffi("", true)
+  cls A { !public a: S32 }
+  fun f(a: A) -> A { ret a }
+)");

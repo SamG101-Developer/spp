@@ -300,3 +300,46 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cls B[T] { !public v: T }
   sup [T: Copy] B[T] { !public fun same(&self) -> T { ret self.v } }
 )");
+
+// A "Void" argument has no parameter in the instance, so what follows it pairs with one fewer.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_generic_function_after_a_void_argument, R"(
+  fun nothing() -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  fun call[V](v: V, f: FunRef[(S32,), S32]) -> S32 { ret f(1_s32) }
+  fun f() -> Void { let x = call(nothing(), id) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_generic_functions_around_a_void_argument, R"(
+  fun nothing() -> Void { }
+  fun id[T](t: T) -> T { ret t }
+  fun call[V](a: S32, v: V, f: FunRef[(S32,), S32], g: FunRef[(Bool,), Bool]) -> S32 { ret f(a) }
+  fun f() -> Void { let x = call(3_s32, nothing(), id, id) }
+)");
+
+// An attribute's default is given to it as a written argument is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_generic_function_as_an_attribute_default, R"(
+  fun id[T](t: T) -> T { ret t }
+  cls P { !public f: FunRef[(S32,), S32] = id }
+  fun f() -> Void {
+    let p = P()
+    let x = (p.f)(1_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_generic_function_as_a_generic_attribute_default, R"(
+  fun id[T](t: T) -> T { ret t }
+  cls P[U] { !public f: FunRef[(U,), U] = id }
+  fun f() -> Void {
+    let p = P[S32]()
+    let x = (p.f)(1_s32)
+    let q = P[Bool]()
+  }
+)");

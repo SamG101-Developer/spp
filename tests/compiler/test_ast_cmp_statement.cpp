@@ -400,3 +400,19 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cmp a: Sz[b] = Sz[1_u32]()
   cmp b: Sz[a] = Sz[1_u32]()
 )");
+
+// A type is no value, as it is none in a "let".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CmpStatementAst,
+  test_invalid_type_as_the_value,
+  SppInvalidPrimaryExpressionError, R"(
+  cmp n: S32 = S32
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CmpStatementAst,
+  test_invalid_type_as_the_value_in_a_sup_block,
+  SppInvalidPrimaryExpressionError, R"(
+  cls A { }
+  sup A { cmp n: S32 = S32 }
+)");

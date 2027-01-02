@@ -499,3 +499,37 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     d, v[mut at(&d)]@ = D(n=1_uz), 5
   }
 )");
+
+// A type is no value to assign, as it is none to a "let".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assigning_a_type,
+  SppInvalidPrimaryExpressionError, R"(
+  fun f() -> Void {
+    let mut x = 1_s32
+    x = S32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assigning_a_type_to_the_second_target,
+  SppInvalidPrimaryExpressionError, R"(
+  fun f() -> Void {
+    let mut x = 1_s32
+    let mut y = 1_s32
+    x, y = 2_s32, S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AssignmentStatementAst,
+  test_valid_assigning_a_zero_type, R"(
+  !zero_type
+  cls Z { }
+  cmp k: Z = Z
+  fun f() -> Void {
+    let mut x = Z
+    x = Z
+  }
+)");
