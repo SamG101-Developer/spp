@@ -951,7 +951,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC_NO_MAIN(
   fun text_of(w: &dyn Widget) -> S32 {
     let r = std::dynamic::downcast_ref[Label](w)
     let got = case r of {
-      is &Label(text) { text }
+      is &Label(text, ..) { text }
       else { -1 }
     }
     ret got

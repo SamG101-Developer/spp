@@ -512,6 +512,17 @@ fun part_of_temporary() -> Void {
     std::console::println("after statement")
 }
 
+cls Based {
+    !public own: Noisy
+}
+sup Based ext Pair2 { }
+
+fun skipped_inherited() -> Void {
+    let d = Based(own=Noisy(n=352_u64), a=Noisy(n=353_u64), b=Noisy(n=354_u64))
+    let Based(own, a, ..) = d
+    std::console::println("after destructure")
+}
+
 fun skipped_part() -> Void {
     let p = Pair2(a=Noisy(n=350_u64), b=Noisy(n=351_u64))
     let Pair2(a, ..) = p
@@ -1017,6 +1028,8 @@ fun main() -> Void {
     part_of_temporary()
     std::console::println("skipped destructure part")
     skipped_part()
+    std::console::println("skipped inherited part")
+    skipped_inherited()
     std::console::println("discarded temporary")
     discarded()
     std::console::println("is binding")
@@ -1166,6 +1179,11 @@ skipped destructure part
 after destructure
 dropped 350
 dropped 351
+skipped inherited part
+after destructure
+dropped 353
+dropped 352
+dropped 354
 discarded temporary
 dropped 360
 after

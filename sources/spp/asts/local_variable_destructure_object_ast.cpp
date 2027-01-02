@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.generic_inference;
@@ -17,10 +18,6 @@ import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
-import spp.asts.class_attribute_ast;
-import spp.asts.class_implementation_ast;
-import spp.asts.class_member_ast;
-import spp.asts.class_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
@@ -98,18 +95,6 @@ auto spp::asts::LocalVariableDestructureObjectAst::Analyse(
   // The arguments not written are the value's ("let Box(v) = b").
   const auto type = type_resolution::AnalyseInferredType(*Type, {.Subject = val_type}, sm, meta);
 
-  auto const *const cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(type.get()));
-  const auto cls_proto = cls_sym->Type;
-  using Members = decltype(cls_proto->Impl->Members);
-  const auto cls_attrs = cls_proto != nullptr
-    ? Span<typename Members::value_type const>(cls_proto->Impl->Members)
-    : Span<typename Members::value_type const>();
-
-  const auto attributes = cls_attrs
-    | genex::views::ptr
-    | genex::views::cast_dynamic<ClassAttributeAst*>
-    | genex::to<Vec>();
-
   const auto assigned_attributes = Elems
     | genex::views::ptr
     | genex::views::filter([](auto const &x) {
@@ -117,12 +102,9 @@ auto spp::asts::LocalVariableDestructureObjectAst::Analyse(
     })
     | genex::views::transform([](auto const &x) { return x->ExtractName(); })
     | genex::to<Vec>();
-
-  const auto missing_attributes = attributes
-    | genex::views::transform([](auto const &x) { return x->Name; })
-    | genex::to<Vec>()
-    | genex::views::not_in(assigned_attributes, genex::meta::deref, genex::meta::deref)
-    | genex::to<Vec>();
+  common_errors::RequireUniqueNames(assigned_attributes
+    | genex::views::transform([](auto const &x) -> IdentifierAst const* { return x.get(); })
+    | genex::to<Vec>(), "destructured attribute");
 
   // A case pattern tests its subject rather than taking
   // it apart, so a borrowed subject is matched by a pattern
@@ -162,11 +144,15 @@ auto spp::asts::LocalVariableDestructureObjectAst::Analyse(
     rest != nullptr and rest->Binding != nullptr,
     ERR_ARGS(*this, *rest));
 
-  // Check all attributes are provided unless there is a multi-skip. The attribute is shown from its class, which can be
-  // in another file than the destructure.
-  RaiseIf<SppArgumentMissingError>(
-    not missing_attributes.empty() and rest == nullptr,
-    ERR_ARGS(*missing_attributes[0], "attribute", *this, "destructure argument"));
+  // Check every attribute, inherited ones included, is named unless there is a multi-skip. The attribute is shown from
+  // its class, which can be in another file than the destructure.
+  if (rest == nullptr and type_ref.Symbol != nullptr and type_ref.Symbol->Type != nullptr) {
+    for (auto const &[attr, _1, _2] : type_members::GetAllAttrs(*type_ref.Symbol)) {
+      RaiseIf<SppArgumentMissingError>(
+        not genex::contains(assigned_attributes, *attr, genex::meta::deref),
+        ERR_ARGS(*attr, "attribute", *this, "destructure argument"));
+    }
+  }
 
   // Bind the value to a hidden temporary, and index that from every element, so the value is analysed and evaluated
   // once for the whole pattern.

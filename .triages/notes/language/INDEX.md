@@ -17,6 +17,7 @@
 - [Pattern solver](pattern-solver.md) — N9.2: MatchPlan checks; gtest cannot see pattern miscompiles; run check-case-patterns
 - [Nested case with no else](nested-case-in-generic-segfaults.md) — no-else case is Void, not Never
 - [Destructure alias scope](spp-destructure-alias-scope.md) — `x as y` only in object destructures
+- [Destructure names every attribute](destructure-names-every-attribute.md) — inherited ones too, once each, or ends in `..` (E47, E14); read them with GetAllAttrs
 - [Closures are |..| delimited](closures-are-bar-delimited.md) — `|a: T caps b| body`; `||` no params; a line-leading `|` is never bit-or
 - [Closure return types](closure-return-types.md) — `|x: T| -> R { ret .. }`
 - [Closure captures in loops](closure-captures-in-loops.md) — fixed; loop tests need a 2nd pass

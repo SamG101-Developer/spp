@@ -52,7 +52,7 @@ fun is_widget(w: &dyn Widget) -> S32 {
 fun text_of(w: &dyn Widget) -> S32 {
     let r = std::dynamic::downcast_ref[Label](w)
     let got = case r of {
-        is &Label(text) { text }
+        is &Label(text, ..) { text }
         else { -1 }
     }
     ret got
@@ -60,7 +60,7 @@ fun text_of(w: &dyn Widget) -> S32 {
 fun text_of_mut(w: &mut dyn Widget) -> S32 {
     let r = std::dynamic::downcast_mut[Label](w)
     let got = case r of {
-        is &mut Label(text) { text }
+        is &mut Label(text, ..) { text }
         else { -1 }
     }
     ret got

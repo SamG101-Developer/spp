@@ -527,3 +527,64 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CasePatternVariantDestructureObjectAst,
+  test_invalid_inherited_attribute_left_out,
+  SppArgumentMissingError, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f2() -> Void {
+    let v: D or Bool = D(own=1_s32, b=2_s32)
+    case v is D(own) { }
+    else { }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CasePatternVariantDestructureObjectAst,
+  test_valid_inherited_attribute_named, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f2() -> Void {
+    let v: D or Bool = D(own=1_s32, b=2_s32)
+    let r = case v is D(own, b) { own * 10_s32 + b } else { 0_s32 }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CasePatternVariantDestructureObjectAst,
+  test_valid_inherited_attribute_left_out_by_rest, R"(
+  cls B { !public b: S32 }
+  cls D { !public own: S32 }
+  sup D ext B { }
+  fun f2() -> Void {
+    let v: D or Bool = D(own=1_s32, b=2_s32)
+    let r = case v is D(own, ..) { own } else { 0_s32 }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CasePatternVariantDestructureObjectAst,
+  test_invalid_attribute_named_twice,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f2() -> Void {
+    let v: Q or Bool = Q(x=1_s32)
+    case v is Q(x as a, x as b) { }
+    else { }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CasePatternVariantDestructureObjectAst,
+  test_invalid_attribute_tested_and_bound,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f2() -> Void {
+    case Q(x=1_s32) is Q(x=1_s32, x as b) { }
+    else { }
+  }
+)");
