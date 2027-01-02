@@ -192,14 +192,15 @@ auto spp::asts::LocalVariableSingleIdentifierAst::CheckMemory(
   // What the value borrows has to outlive this binding: a block value can borrow what it declares itself.
   borrows::EnforceBorrowsOutliveHolder(*sym, Nullopt, *this, sm);
 
-  // A binding that borrows its value ("is A(&mut n, ..)") holds a loan of the place it names, to its last use. Read
-  // off a holder of loans (a "case" subject's temporary holding "v[0]"), it borrows into what that holder borrows, so
-  // it holds those loans too ("Lend").
+  // A binding that borrows its value ("is A(&mut n, ..)") holds a loan of the place it names, to its last use, checked
+  // against what is lent already as any other borrow is. Read off a holder of loans (a "case" subject's temporary
+  // holding "v[0]"), it borrows into what that holder borrows, so it holds those loans too ("Lend").
   if (Conv != nullptr) {
     sym->MemInfo->AstBorrowed = Conv.get();
-    loan_utils::Lend(loans, loan_utils::Loan{
-      .Borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope, meta),
-      .IsMut = *Conv == ConventionTag::MUT, .Holder = sym});
+    const auto is_mut = *Conv == ConventionTag::MUT;
+    auto borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope, meta);
+    borrows::CheckAgainstLoans(borrowed, is_mut, loans, {}, *this, sm);
+    loan_utils::Lend(loans, loan_utils::Loan{.Borrowed = std::move(borrowed), .IsMut = is_mut, .Holder = sym});
   }
 }
 
