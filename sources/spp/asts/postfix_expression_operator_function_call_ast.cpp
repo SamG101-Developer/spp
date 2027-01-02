@@ -362,12 +362,16 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
   resolved.RunOrder = overload_resolution::ElaborateCall(passed, overload, sm, meta);
 
   // An argument naming a function, passed as a function type, is
-  // the overload that type picks; a generic one is minted here.
+  // the overload that type picks; a generic one is minted here. A
+  // "Void" argument has no parameter, as "_ArgValues" passes none.
   auto const &params = resolved.Proto->FnParamGroup->Params;
-  for (auto i = 0uz; i < passed.Args.size() and i < params.size(); ++i) {
+  auto param = params.begin();
+  for (auto const &arg : passed.Args) {
+    if (param == params.end()) { break; }
+    if (FunctionCallArgumentGroupAst::IsVoidArg(*arg, sm, meta)) { continue; }
     fn_values::InstantiateFnValue(
-      *passed.Args[i]->Val, passed.Args[i]->InferTypeRef(sm, meta),
-      params[i]->Type.In(*sm.CurrentScope), sm, meta);
+      *arg->Val, arg->InferTypeRef(sm, meta), (*param)->Type.In(*sm.CurrentScope), sm, meta);
+    ++param;
   }
   _RequireValueTypes(sm, meta);
   _WidenToPromised(sm, meta);

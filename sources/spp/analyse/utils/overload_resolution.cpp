@@ -838,7 +838,13 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
     | genex::views::transform([](auto *x) { return x->Name.get(); })
     | genex::to<Vec>();
 
-  const auto params = fn_params.GetAllParams();
+  // The parameters as they were declared: one written "Void" is no
+  // longer among the others ("RemoveVoidParams"), but it still has
+  // its place, for the "Void" argument given there.
+  const auto params = fn_params.GetDeclaredParams();
+  const auto is_void_param = [&](FunctionParameterAst const *param) {
+    return FunctionParameterGroupAst::IsVoidParam(*param, callee_scope);
+  };
   const auto all_p_names = params
     | genex::views::transform([](auto *x) { return x->ExtractName(); })
     | genex::to<Vec>();
@@ -883,6 +889,11 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
       keyword_before = arg.get();
       continue;
     }
+
+    // A "Void" parameter only takes a "Void" argument, and can be
+    // left out: any other argument is for the parameter after it.
+    while (not positional.empty() and is_void_param(positional.front())
+      and not FunctionCallArgumentGroupAst::IsVoidArg(*arg, sm, meta)) { positional |= genex::actions::pop_front; }
 
     // Otherwise, take the first available parameter for a
     // positional argument, and pop it from the list. One after
@@ -931,6 +942,7 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
     }
 
     const auto optional_param = param->To<FunctionParameterOptionalAst>();
+    if (is_void_param(param)) { continue; }
     if (optional_param == nullptr or optional_param->DefaultVal == nullptr) { continue; }
     // Each call analyses its own copy of what was written: a clone of
     // the declaration's analysed one shares what it maps to (a forwarded

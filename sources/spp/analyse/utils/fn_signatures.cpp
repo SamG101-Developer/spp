@@ -39,6 +39,7 @@ use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, FunctionParameterAst);
+use_alias(spp::asts, FunctionParameterGroupAst);
 use_alias(spp::asts, FunctionParameterRequiredAst);
 use_alias(spp::asts, FunctionParameterSelfAst);
 use_alias(spp::asts, FunctionParameterVariadicAst);
@@ -87,6 +88,11 @@ namespace spp::analyse::utils::fn_signatures {
   static auto OwnGnParams(
     FunctionPrototypeAst const &fn, bool with_pack) -> Vec<GenericParameterAst*>;
 
+  /// A function's parameters a call gives a value to: one of type "Void" is none, and an earlier function has had its
+  /// own taken out already ("RemoveVoidParams"), where the one being declared has not.
+  static auto ValueParams(
+    FunctionPrototypeAst const &fn, Scope const &scope) -> Vec<FunctionParameterAst const*>;
+
   /**
    * How to read two functions' types in "fn_a"'s terms, as substitutions over "TypeId"s ("SigTerms::SubstA" for
    * "fn_a"'s own types, "SubstB" for "fn_b"'s). "Self" is the type implementing them both (the class "fn_a" is
@@ -110,6 +116,15 @@ auto spp::analyse::utils::fn_signatures::OwnGnParams(
   return fn.GnParamGroup->Params
     | genex::views::ptr
     | genex::views::filter([with_pack](auto const *p) { return not p->IsInherited and (with_pack or not p->IsVariadic()); })
+    | genex::to<Vec>();
+}
+
+auto spp::analyse::utils::fn_signatures::ValueParams(
+  FunctionPrototypeAst const &fn, Scope const &scope) -> Vec<FunctionParameterAst const*> {
+  return fn.FnParamGroup->Params
+    | genex::views::ptr
+    | genex::views::filter([&scope](auto const *p) { return not FunctionParameterGroupAst::IsVoidParam(*p, scope); })
+    | genex::views::transform([](auto const *p) -> FunctionParameterAst const* { return p; })
     | genex::to<Vec>();
 }
 
@@ -247,13 +262,13 @@ auto spp::analyse::utils::fn_signatures::CallsAlike(
 
   // Position by position: a pair of the same type is one a call cannot tell apart; any other parameter, either side's,
   // has to be optional for a call to reach both.
-  auto const &params_a = fn_a.FnParamGroup->Params;
-  auto const &params_b = fn_b.FnParamGroup->Params;
+  const auto params_a = ValueParams(fn_a, scope_a);
+  const auto params_b = ValueParams(fn_b, scope_b);
   auto same_a = Vec<FunctionParameterAst const*>();
   auto same_b = Vec<FunctionParameterAst const*>();
   for (auto i = 0uz; i < std::max(params_a.size(), params_b.size()); ++i) {
-    auto const *const p = i < params_a.size() ? params_a[i].get() : nullptr;
-    auto const *const q = i < params_b.size() ? params_b[i].get() : nullptr;
+    auto const *const p = i < params_a.size() ? params_a[i] : nullptr;
+    auto const *const q = i < params_b.size() ? params_b[i] : nullptr;
     if (p != nullptr and q != nullptr and terms->Same(*p->Type.Get(), *q->Type.Get(), true)) {
       if (p->To<FunctionParameterSelfAst>() == nullptr) {
         same_a.emplace_back(p);
