@@ -499,7 +499,7 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
   if (BuiltinAnnotation) {
     // The builtin is resolved once, here, and kept on the lowered
     // implementation; every later stage reads it from there.
-    const auto name = BuiltinAnnotation->Arg("name")->Val->As<StringLiteralAst>()->CppVal();
+    const auto name = BuiltinAnnotation->Arg("name", 0uz)->Val->As<StringLiteralAst>()->CppVal();
     IntrinsicName = spp::utils::Intern(name);
     const auto builtin = codegen::builtins::kBuiltinFuncs.find(name);
     const auto err1 = "compiler_builtin function '" + name + "' is not registered in kBuiltinFuncs";
@@ -942,7 +942,7 @@ auto spp::asts::FunctionPrototypeAst::GetFfiSymbolName() const -> Opt<Str> {
   // a non-empty string literal; otherwise the function's own name,
   // which "symbol" only overrides.
   if (FfiAnnotation == nullptr) { return Nullopt; }
-  const auto symbol_arg = FfiAnnotation->Arg("symbol");
+  const auto symbol_arg = FfiAnnotation->Arg("symbol", 0uz);
   const auto symbol_literal = symbol_arg != nullptr ? symbol_arg->Val->To<StringLiteralAst>() : nullptr;
   auto symbol = symbol_literal != nullptr ? symbol_literal->CppVal() : Str();
   return symbol.empty() ? Name->Val : symbol;

@@ -19,6 +19,7 @@ import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
+import spp.asts.function_call_argument_positional_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
@@ -283,7 +284,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
 
     // The mask is constants combined by "|", which its key folds without
     // calling anything ("FoldCompValues").
-    auto const &mask = *annotation_info.Definition->Arg("target")->Val;
+    auto const &mask = *annotation_info.Definition->Arg("target", 0uz)->Val;
     if (const auto folded = scope->FoldedCompAstOf(mask); folded != nullptr) {
       return folded->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
     }
@@ -291,8 +292,8 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     // Get the "target" argument and evaluate it, running any comptime logic,
     // and returning the evaluation result.
     const auto _meta_guard = MetaGuard(meta);
-    annotation_info.Definition->Arg("target")->Val->Analyse(tm, meta);
-    annotation_info.Definition->Arg("target")->Val->QueryCompTime(tm, meta);
+    annotation_info.Definition->Arg("target", 0uz)->Val->Analyse(tm, meta);
+    annotation_info.Definition->Arg("target", 0uz)->Val->QueryCompTime(tm, meta);
     const auto result = std::move(meta.CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   }();
@@ -300,7 +301,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
 
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
     not(allowed_ctx & _KindOf(*_Ctx)),
-    ERR_ARGS(*_Ctx, *this, *annotation_info.Definition->Arg("target")));
+    ERR_ARGS(*_Ctx, *this, *annotation_info.Definition->Arg("target", 0uz)));
 }
 
 /// [CHECKED]
@@ -412,29 +413,21 @@ auto spp::asts::AnnotationAst::_MarkCls(
   }
 }
 
-auto spp::asts::AnnotationAst::Arg(const char *name) const -> FunctionCallArgumentAst const* {
-  return (_Passed != nullptr ? _Passed : FnArgGroup)->At(name);
+auto spp::asts::AnnotationAst::Arg(
+  const char *name, const std::size_t position) const -> FunctionCallArgumentAst const* {
+  auto const &group = _Passed != nullptr ? *_Passed : *FnArgGroup;
+  if (const auto keyword = group.At(name); keyword != nullptr) { return keyword; }
+  auto const *const arg = position < group.Args.size() ? group.Args[position].get() : nullptr;
+  return arg != nullptr and arg->To<FunctionCallArgumentPositionalAst>() != nullptr ? arg : nullptr;
 }
 
-/// [CHECKED]
 auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
-  // For "!conv" annotations, pull out the name argument, via either the keyword
-  // or position. Nullptr for no-args. This is only called for "!conv"
-  // annotations. Otherwise, nullptr. Todo: This might need to be more robust /
-  // future proofed.
-  const auto keyword = Arg("name");
-  const auto arg = keyword != nullptr
-    ? keyword
-    : FnArgGroup->Args.empty()
-    ? nullptr
-    : FnArgGroup->Args.front().get();
-
-  // Pull the value off of the argument. Keep it in the expression ast form.
+  const auto arg = Arg("name", 0uz);
   return arg != nullptr ? arg->Val.get() : nullptr;
 }
 
 auto spp::asts::AnnotationAst::_IsTransparent() const -> bool {
-  const auto arg = Arg("transparent");
+  const auto arg = Arg("transparent", 1uz);
   const auto literal = arg != nullptr ? arg->Val->To<BooleanLiteralAst>() : nullptr;
   return literal != nullptr and literal->CppVal();
 }

@@ -72,9 +72,9 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// The argument for the parameter "name", null if there is none. Until this
-  /// is analysed, only one written by keyword is found.
-  SPP_ATTR_NODISCARD auto Arg(const char *name) const -> FunctionCallArgumentAst const*;
+  /// The argument for the parameter "name", written by keyword or, as the
+  /// parameter at "position", without one. Null if there is none.
+  SPP_ATTR_NODISCARD auto Arg(const char *name, std::size_t position) const -> FunctionCallArgumentAst const*;
 
   /// The convention name a "!conv" is written with, empty if it is not a string
   /// literal. Needed for class and function prototype analysis.

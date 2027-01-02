@@ -423,13 +423,12 @@ auto spp::compiler::CompilerBoot::_GenerateTestHarness(
     return nullptr;
   };
 
-  // A group is only read off the keyword form, which mirrors how "!ffi" reads
-  // its symbol. An unmarked test belongs to the group its module names.
+  // A group is given by keyword or position. An unmarked test belongs to the group its module names.
   const auto group_of = [](
     asts::AnnotationAst const *annotation, Str const &fallback) {
     // Get the "group" argument from the annotation's function argument for the
     // "group" parameter.
-    const auto arg = annotation->Arg("group");
+    const auto arg = annotation->Arg("group", 0uz);
     if (arg == nullptr) { return fallback; }
 
     // Parse the argument as a string literal, and extract the C++ string value
