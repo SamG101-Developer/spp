@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
@@ -207,15 +208,9 @@ auto spp::asts::ClassPrototypeAst::_AnalyseFields(
     | genex::to<Vec>();
 
   // Ensure there are no duplicate member names.
-  const auto duplicates = attrs
-    | genex::views::transform([](auto const *x) { return x->Name.get(); })
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppIdentifierDuplicateError>(
-    not duplicates.empty(),
-    ERR_ARGS(*duplicates[0], *duplicates[1], "attribute"));
+  common_errors::RequireUniqueNames(attrs
+    | genex::views::transform([](auto const *x) -> IdentifierAst const* { return x->Name.get(); })
+    | genex::to<Vec>(), "attribute");
 
   for (auto *const attr : attrs) { attr->ResolveType(sm, meta); }
 }

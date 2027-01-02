@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureSkipMultipleArgumentsAst f
 
   ~LocalVariableDestructureSkipMultipleArgumentsAst() override;
 
-  SPP_ATTR_NODISCARD auto ExtractNames() const -> Vec<Shared<IdentifierAst>> override;
+  SPP_ATTR_NODISCARD auto BoundNames() const -> Vec<IdentifierAst const*> override;
 
   SPP_ATTR_NODISCARD auto ExtractName() const -> Shared<IdentifierAst> override;
 };

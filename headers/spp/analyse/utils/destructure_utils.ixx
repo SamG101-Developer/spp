@@ -51,11 +51,6 @@ namespace spp::analyse::utils::destructure_utils {
     Shared<VariableSymbol> subject, Shared<TypeAst> type,
     TypeAst const &written) -> NarrowedSubject;
 
-  /// Extract the names of the bindings at any depth, using a transform mapping
-  /// to the "ExtractNames" function.
-  SPP_EXP_FUN auto GetNestedBindingIdentifiers(
-    Vec<Unique<LocalVariableAst>> const &elems) -> Vec<Shared<IdentifierAst>>;
-
   /// Create an unmatchable identifier at the given position. This just wraps
   /// the "kUnmatchableTag" into a shared pointer.
   SPP_EXP_FUN auto UnmatchableSingleIdentifier(

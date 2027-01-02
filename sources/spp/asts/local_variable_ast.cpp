@@ -34,8 +34,8 @@ auto spp::asts::LocalVariableAst::ExtractName() const -> Shared<IdentifierAst> {
   return nullptr;
 }
 
-auto spp::asts::LocalVariableAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
-  // Default implementation returns an empty list.
+auto spp::asts::LocalVariableAst::BoundNames() const -> Vec<IdentifierAst const*> {
+  // A skip or a literal part binds nothing.
   return {};
 }
 

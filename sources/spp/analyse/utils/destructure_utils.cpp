@@ -140,16 +140,6 @@ auto spp::analyse::utils::destructure_utils::CheckTempMemory(
   memory_state::StateOf(*sm.CurrentScope, *temp).InitializedBy(*temp->Name);
 }
 
-auto spp::analyse::utils::destructure_utils::GetNestedBindingIdentifiers(
-  Vec<Unique<LocalVariableAst>> const &elems) -> Vec<Shared<IdentifierAst>> {
-  // Recursively walk the destructure pattern to extract all
-  // identifiers.
-  return elems
-    | genex::views::transform(&LocalVariableAst::ExtractNames)
-    | genex::views::join
-    | genex::to<Vec>();
-}
-
 auto spp::analyse::utils::destructure_utils::UnmatchableSingleIdentifier(
   const std::size_t pos) -> Shared<IdentifierAst> {
   // No single identifier represents a binding destructuring.

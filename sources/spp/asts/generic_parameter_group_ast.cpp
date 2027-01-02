@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.order_utils;
 import spp.analyse.utils.type_resolution;
 import spp.asts.generic_parameter_ast;
@@ -150,15 +151,9 @@ auto spp::asts::GenericParameterGroupAst::DeclareNames(
   // carries on over a scope whose symbol table already disagrees with the
   // source - which surfaced as an unrelated failure in whichever file was
   // analysed next, rather than as the duplicate that caused it.
-  const auto duplicate_names = Params
-    | genex::views::transform([](auto const &x) { return x->Name.get(); })
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppIdentifierDuplicateError>(
-    not duplicate_names.empty(),
-    ERR_ARGS(*duplicate_names[0], *duplicate_names[1], "generic parameter"));
+  common_errors::RequireUniqueNames(Params
+    | genex::views::transform([](auto const &x) -> TypeAst const* { return x->Name.get(); })
+    | genex::to<Vec>(), "generic parameter");
 
   // Run the generation steps on the parameters in the group.
   for (auto const &p : Params) { p->DeclareNames(sm, meta); }

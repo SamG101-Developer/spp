@@ -32,9 +32,14 @@ SPP_EXP_CLS struct spp::asts::LocalVariableAst : Ast {
 
   ~LocalVariableAst() override;
 
+  /// The name this is matched by in the pattern around it: the attribute an
+  /// object destructure's element reads ("val" for "val as v"), not always what
+  /// it binds ("BoundNames").
   SPP_ATTR_NODISCARD virtual auto ExtractName() const -> Shared<IdentifierAst>;
 
-  SPP_ATTR_NODISCARD virtual auto ExtractNames() const -> Vec<Shared<IdentifierAst>>;
+  /// The names this binds, at any depth and in order, as the code after it
+  /// sees them: "v" for "val as v".
+  SPP_ATTR_NODISCARD virtual auto BoundNames() const -> Vec<IdentifierAst const*>;
 
   /// Whether this pattern takes a value out of what it is
   /// matched against, rather than only testing it. A name

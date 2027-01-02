@@ -55,4 +55,9 @@ auto spp::asts::LocalVariableDestructureAttributeBindingAst::ExtractName() const
   return Name;
 }
 
+auto spp::asts::LocalVariableDestructureAttributeBindingAst::BoundNames() const -> Vec<IdentifierAst const*> {
+  // "x=(a, b)" binds what its value pattern does.
+  return Val->BoundNames();
+}
+
 SPP_MOD_END

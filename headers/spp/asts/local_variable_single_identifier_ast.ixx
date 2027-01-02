@@ -72,9 +72,12 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  SPP_ATTR_NODISCARD auto ExtractNames() const -> Vec<Shared<IdentifierAst>> override;
+  SPP_ATTR_NODISCARD auto BoundNames() const -> Vec<IdentifierAst const*> override;
 
   SPP_ATTR_NODISCARD auto ExtractName() const -> Shared<IdentifierAst> override;
+
+  /// The name this declares: the alias when there is one.
+  SPP_ATTR_NODISCARD auto BoundName() const -> Shared<IdentifierAst> const&;
 
   /// From here on, this binding declares "flow", a flow-typed copy
   /// of its symbol (a destructure narrowing what it indexes): what

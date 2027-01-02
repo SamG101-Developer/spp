@@ -5,6 +5,7 @@ module;
 module spp.analyse.utils.param_patterns;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
+import spp.analyse.utils.common_errors;
 import spp.asts.expression_ast;
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
@@ -68,7 +69,7 @@ auto spp::analyse::utils::param_patterns::MoveIntoBody(
     if (var->To<LocalVariableSingleIdentifierAst>() != nullptr) { continue; }
     const auto pos = var->PosStart();
     auto name = "$" + std::to_string(i);
-    for (auto const &bound : var->ExtractNames()) { name += "," + bound->Val; }
+    for (auto const *const bound : var->BoundNames()) { name += "," + bound->Val; }
     lets.emplace_back(asts::MakeLet(std::move(var), MakeUnique<IdentifierAst>(pos, Str(name))));
     var = MakeUnique<LocalVariableSingleIdentifierAst>(
       nullptr, MakeShared<IdentifierAst>(pos, Str(name)), nullptr);
@@ -97,21 +98,18 @@ auto spp::analyse::utils::param_patterns::CheckNames(
   const Opt<GenericParameterGroupAst const&> generics) -> void {
   // The parameters' own names are checked against each other with them.
   IMPORT_UTILS;
-  auto names = params.Params
-    | genex::views::transform([](auto const &param) { return param->ExtractName(); })
-    | genex::to<Vec>();
+  auto names = Vec<IdentifierAst const*>();
+  for (auto const &param : params.Params) { names.append_range(param->Var->BoundNames()); }
   for (auto const &member : body) {
     auto const *const let = PatternLet(*member);
     if (let == nullptr) { break; }
-    names.append_range(let->Var->ExtractNames());
+    names.append_range(let->Var->BoundNames());
   }
-  const auto twice = names | genex::views::duplicates({}, genex::meta::deref) | genex::to<Vec>();
-  RaiseIf<SppIdentifierDuplicateError>(
-    not twice.empty(), ERR_ARGS(*twice[0], *twice[1], "keyword function-argument"));
+  common_errors::RequireUniqueNames(names, "parameter");
   if (not generics.has_value()) { return; }
 
   for (auto const *const generic : generics->GetCompParams()) {
-    const auto same = genex::find_if(names, [generic](auto const &name) {
+    const auto same = genex::find_if(names, [generic](auto const *const name) {
       return name->NameId() == generic->Name->LastTypePart()->NameId();
     });
     RaiseIf<SppIdentifierDuplicateError>(same != names.end(), ERR_ARGS(*generic->Name, **same, "parameter"));

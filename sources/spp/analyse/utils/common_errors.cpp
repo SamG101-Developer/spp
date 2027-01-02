@@ -31,6 +31,7 @@ use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
+use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
@@ -46,6 +47,10 @@ namespace spp::analyse::utils::common_errors {
   static auto ZeroedNonNullPath(
     scopes::TypeRef const &ref, Scope const &scope, Set<scopes::TypeSymbol const*> &seen) -> Opt<Str>;
 
+  /// Both "RequireUniqueNames", over either kind of name.
+  template <typename T>
+  static auto RaiseOnRepeat(Vec<T const*> const &names, StrView what) -> void;
+
   /// "outer" then "inner" as one path: an element ("[]...") joins without a dot.
   static auto JoinPath(Str const &outer, Str const &inner) -> Str;
 }
@@ -57,6 +62,26 @@ auto spp::analyse::utils::common_errors::WrittenWithAGn(
     auto const *const sym = scope.FindTypeSymbol(part);
     return sym != nullptr and (sym->Kind == scopes::TypeKind::GnTypeParam or sym->Kind == scopes::TypeKind::GnTypeArg);
   });
+}
+
+template <typename T>
+auto spp::analyse::utils::common_errors::RaiseOnRepeat(
+  Vec<T const*> const &names, const StrView what) -> void {
+  for (auto i = 1uz; i < names.size(); ++i) {
+    for (auto j = 0uz; j < i; ++j) {
+      RaiseIf<errors::SppIdentifierDuplicateError>(*names[j] == *names[i], ERR_ARGS(*names[j], *names[i], what));
+    }
+  }
+}
+
+auto spp::analyse::utils::common_errors::RequireUniqueNames(
+  Vec<IdentifierAst const*> const &names, const StrView what) -> void {
+  RaiseOnRepeat(names, what);
+}
+
+auto spp::analyse::utils::common_errors::RequireUniqueNames(
+  Vec<TypeAst const*> const &names, const StrView what) -> void {
+  RaiseOnRepeat(names, what);
 }
 
 auto spp::analyse::utils::common_errors::JoinPath(

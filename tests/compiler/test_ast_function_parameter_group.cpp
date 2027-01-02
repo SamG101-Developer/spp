@@ -402,3 +402,85 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let a = f[4_u32]()
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_valid_one_attribute_under_two_aliases, R"(
+  cls Q { !public x: S32 }
+  fun f((Q(x as a), Q(x as b)): (Q, Q)) -> S32 { ret a * 10_s32 + b }
+  fun g() -> Void {
+    let r = f((Q(x=1_s32), Q(x=2_s32)))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_valid_two_parameters_aliasing_one_attribute, R"(
+  cls Q { !public x: S32 }
+  fun f(Q(x as a): Q, Q(x as b): Q) -> S32 { ret a * 10_s32 + b }
+  fun g() -> Void {
+    let r = f(Q(x=1_s32), Q(x=2_s32))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_valid_parameter_named_as_an_aliased_attribute, R"(
+  cls Q { !public x: S32 }
+  fun f(Q(x as a): Q, x: S32) -> S32 { ret a * 10_s32 + x }
+  fun g() -> Void {
+    let r = f(Q(x=1_s32), 2_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_valid_closure_pattern_with_two_aliases, R"(
+  cls Q { !public x: S32 }
+  fun g() -> Void {
+    let c = |(Q(x as a), Q(x as b)): (Q, Q)| a * 10_s32 + b
+    let r = c((Q(x=1_s32), Q(x=2_s32)))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_alias_named_as_a_parameter,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f(Q(x as a): Q, a: S32) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_nested_attribute_binding_named_as_a_parameter,
+  SppIdentifierDuplicateError, R"(
+  cls P2 { !public p: (S32, S32) }
+  fun f(P2(p=(a, b)): P2, b: S32) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_alias_named_as_a_comp_generic,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f[cmp a: S32](Q(x as a): Q) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_alias_twice_in_one_pattern,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun f((Q(x as a), Q(x as a)): (Q, Q)) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_closure_alias_named_as_a_parameter,
+  SppIdentifierDuplicateError, R"(
+  cls Q { !public x: S32 }
+  fun g() -> Void {
+    let c = |Q(x as a): Q, a: S32| a
+  }
+)");

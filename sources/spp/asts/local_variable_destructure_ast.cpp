@@ -96,10 +96,11 @@ auto spp::asts::LocalVariableDestructureAst::QueryCompTime(
   destructure_utils::QueryDestructureCompTime(*this, sm, meta);
 }
 
-auto spp::asts::LocalVariableDestructureAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
-  // Walk the nested bindings for variable names.
-  IMPORT_UTILS;
-  return destructure_utils::GetNestedBindingIdentifiers(Elems);
+auto spp::asts::LocalVariableDestructureAst::BoundNames() const -> Vec<IdentifierAst const*> {
+  return Elems
+    | genex::views::transform(&LocalVariableAst::BoundNames)
+    | genex::views::join
+    | genex::to<Vec>();
 }
 
 auto spp::asts::LocalVariableDestructureAst::ExtractName() const -> Shared<IdentifierAst> {

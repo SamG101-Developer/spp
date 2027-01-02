@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
@@ -95,16 +96,10 @@ auto spp::asts::CheckArgNames(
   // before semantic analysis as other ASTs might try reading
   // a duplicate attribute before an error is raised.
   // One placed already ("AttrIndex") may share its name.
-  const auto duplicates = group.GetNonAutoFillArgs()
+  common_errors::RequireUniqueNames(group.GetNonAutoFillArgs()
     | genex::views::filter([](auto const &x) { return x->Name != nullptr and not x->AttrIndex.has_value(); })
-    | genex::views::transform([](auto const &x) { return x->Name; })
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppIdentifierDuplicateError>(
-    not duplicates.empty(),
-    ERR_ARGS(*duplicates[0], *duplicates[1], "object initializer argument"));
+    | genex::views::transform([](auto const &x) -> IdentifierAst const* { return x->Name.get(); })
+    | genex::to<Vec>(), "object initializer argument");
 
   // Check there are no invalidly named arguments.
   auto arg_names = group.GetNonAutoFillArgs()

@@ -76,6 +76,7 @@ auto spp::asts::LetStatementUninitializedAst::Analyse(
   if (not DeclaresParameter) {
     common_errors::RequireHoldableByValue(*type, *type, "variable", *sm.CurrentScope, meta);
   }
+  common_errors::RequireUniqueNames(Var->BoundNames(), "destructure binding");
   const auto mock_init = MakeUnique<ObjectInitializerAst>(
     type, nullptr);
 
@@ -100,9 +101,9 @@ auto spp::asts::LetStatementUninitializedAst::CheckMemory(
   // Mark all the parts as uninitialized, and never given a
   // value (a loop body's second time round declares them
   // afresh).
-  for (auto const &v : Var->ExtractNames()) {
+  for (auto const *const name : Var->BoundNames()) {
     auto &state = memory_state::StateOf(
-      *sm.CurrentScope, *sm.CurrentScope->FindVarSymbol(FromPtr(v.get())));
+      *sm.CurrentScope, *sm.CurrentScope->FindVarSymbol(FromPtr(name)));
     state.MovedBy(*this);
     state.Given = false;
   }

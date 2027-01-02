@@ -100,7 +100,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Analyse(
   // Create a variable symbol for this identifier and value. A type inferred from the value, one analysis made (a
   // call's return type), is placed at the binding: an error naming it ("type declared here") points at this "let", not
   // into generated code.
-  const auto sym_name = Alias != nullptr ? Alias->Name : Name;
+  auto const &sym_name = BoundName();
   auto sym = MakeShared<VariableSymbol>(
     sym_name,
     meta.LetStatementExplicitType != nullptr
@@ -239,7 +239,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::CodeGen(
     }
     const auto argument = llvm::dyn_cast_or_null<llvm::Argument>(init.Precomputed);
     codegen::DeclareVariable(
-      ctx, *var_sym->LlvmInfo, (Alias != nullptr ? Alias->Name : Name)->Val, type_ref, Name->PosStart(),
+      ctx, *var_sym->LlvmInfo, BoundName()->Val, type_ref, Name->PosStart(),
       argument != nullptr ? argument->getArgNo() + 1 : 0);
   }
 
@@ -308,7 +308,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::_Own(
   ScopeManager const &sm) const -> VariableSymbol* {
   // A binding only ever analysed as a clone of another has no symbol of its own; the one its name finds is it.
   if (_Symbol != nullptr) { return _Symbol.get(); }
-  return _Home(sm)->FindVarSymbol(FromPtr(Alias != nullptr ? Alias->Name.get() : Name.get()));
+  return _Home(sm)->FindVarSymbol(FromPtr(BoundName().get()));
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::_Binding(
@@ -318,7 +318,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::_Binding(
   // another of its name in the same scope).
   if (_Symbol != nullptr) { return _Symbol.get(); }
   auto const &scope = *_Home(sm);
-  auto const *const name = Alias != nullptr ? Alias->Name.get() : Name.get();
+  auto const *const name = BoundName().get();
   auto const *const visible = scope.FindVarSymbol(FromPtr(name), true);
   auto past_visible = visible == nullptr;
   for (auto const &recorded : scope.LetBindings) {
@@ -348,11 +348,14 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Narrow(
   scope.DeclareLetBinding(flow);
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::ExtractNames() const
-  -> Vec<Shared<IdentifierAst>> {
-  // Return the single name as a vector that can get appended to
-  // from nesting.
-  return {Name};
+auto spp::asts::LocalVariableSingleIdentifierAst::BoundNames() const
+  -> Vec<IdentifierAst const*> {
+  return {BoundName().get()};
+}
+
+auto spp::asts::LocalVariableSingleIdentifierAst::BoundName() const
+  -> Shared<IdentifierAst> const& {
+  return Alias != nullptr ? Alias->Name : Name;
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::ExtractName() const

@@ -30,4 +30,6 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureAttributeBindingAst final 
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
   SPP_ATTR_NODISCARD auto ExtractName() const -> Shared<IdentifierAst> override;
+
+  SPP_ATTR_NODISCARD auto BoundNames() const -> Vec<IdentifierAst const*> override;
 };

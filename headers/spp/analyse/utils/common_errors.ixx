@@ -27,6 +27,15 @@ namespace spp::analyse::utils::common_errors {
     ExpressionAst const &expr, ScopeManager const &sm,
     expr_utils::PrimaryExpressionOptions &&options = {}) -> void;
 
+  /// Check no name is given twice (E14, on the first repeat and the name it
+  /// repeats). "what" says what they name ("attribute").
+  SPP_EXP_FUN auto RequireUniqueNames(
+    Vec<IdentifierAst const*> const &names, StrView what) -> void;
+
+  /// As above, for generics, which are named by types.
+  SPP_EXP_FUN auto RequireUniqueNames(
+    Vec<TypeAst const*> const &names, StrView what) -> void;
+
   /// Check an expression is an owned "Bool" (a borrow is not one), where a
   /// condition is read ("what": "loop", "pattern guard", ...).
   SPP_EXP_FUN auto RequireBool(

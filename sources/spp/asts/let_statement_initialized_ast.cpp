@@ -16,10 +16,6 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_ast;
-import spp.asts.local_variable_destructure_ast;
-import spp.asts.local_variable_destructure_attribute_binding_ast;
-import spp.asts.local_variable_destructure_skip_multiple_arguments_ast;
-import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -29,42 +25,10 @@ import spp.lex.tokens;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::asts, IdentifierAst);
-use_alias(spp::asts, LocalVariableAst);
-use_alias(spp::asts, LocalVariableDestructureAst);
-use_alias(spp::asts, LocalVariableDestructureAttributeBindingAst);
-use_alias(spp::asts, LocalVariableDestructureSkipMultipleArgumentsAst);
 use_alias(spp::asts, LocalVariableSingleIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
-
-namespace spp::asts {
-  /**
-   * The names a destructure binds, as the code after it sees them. "ExtractNames" gives an aliased binding by the
-   * attribute it reads ("val" for "val as val1"), which is what matching the attributes needs, but two such bindings
-   * of the one attribute ("Some(val as a), Some(val as b)") bind different names.
-   * @param var The destructure (or single identifier) to walk.
-   * @param out The bound names, appended to in binding order.
-   */
-  static auto CollectBoundNames(LocalVariableAst const &var, spp::Vec<IdentifierAst const*> &out) -> void;
-}
-
-auto spp::asts::CollectBoundNames(LocalVariableAst const &var, spp::Vec<IdentifierAst const*> &out) -> void {
-  if (auto const *single = var.To<LocalVariableSingleIdentifierAst>(); single != nullptr) {
-    out.emplace_back(single->Alias != nullptr ? single->Alias->Name.get() : single->Name.get());
-  }
-  else if (auto const *destructure = var.To<LocalVariableDestructureAst>(); destructure != nullptr) {
-    for (auto const &elem : destructure->Elems) { CollectBoundNames(*elem, out); }
-  }
-  else if (auto const *attr = var.To<LocalVariableDestructureAttributeBindingAst>(); attr != nullptr) {
-    CollectBoundNames(*attr->Val, out);
-  }
-  else if (auto const *rest = var.To<LocalVariableDestructureSkipMultipleArgumentsAst>();
-    rest != nullptr and rest->Binding != nullptr) {
-    CollectBoundNames(*rest->Binding, out);
-  }
-}
 
 SPP_MOD_BEGIN
 spp::asts::LetStatementInitializedAst::LetStatementInitializedAst(
@@ -170,15 +134,7 @@ auto spp::asts::LetStatementInitializedAst::Analyse(
   // A destructure binds each name once. A repeat was bound
   // over the first silently, in a "let" and in a case pattern
   // (which lowers to one of these) alike.
-  auto bound_names = Vec<IdentifierAst const*>();
-  CollectBoundNames(*Var, bound_names);
-  for (auto i = 0uz; i < bound_names.size(); ++i) {
-    for (auto j = i + 1; j < bound_names.size(); ++j) {
-      RaiseIf<SppIdentifierDuplicateError>(
-        *bound_names[i] == *bound_names[j],
-        ERR_ARGS(*bound_names[i], *bound_names[j], "destructure binding"));
-    }
-  }
+  common_errors::RequireUniqueNames(Var->BoundNames(), "destructure binding");
 
   meta.LetStatementExplicitType = type;
   meta.LetStatementValue = Val.get();

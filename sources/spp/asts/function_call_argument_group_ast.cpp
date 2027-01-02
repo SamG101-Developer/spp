@@ -134,15 +134,9 @@ auto spp::asts::FunctionCallArgumentGroupAst::Analyse(
   IMPORT_UTILS;
 
   // Check there are no duplicate argument names.
-  const auto arg_names = GetKeywordArgs()
-    | genex::views::transform([](auto const &x) { return x->Name.get(); })
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppIdentifierDuplicateError>(
-    not arg_names.empty(),
-    ERR_ARGS(*arg_names[0], *arg_names[1], "keyword function-argument"));
+  common_errors::RequireUniqueNames(GetKeywordArgs()
+    | genex::views::transform([](auto const &x) -> IdentifierAst const* { return x->Name.get(); })
+    | genex::to<Vec>(), "keyword function-argument");
 
   // Check the arguments are in the correct order.
   const auto unordered_args = order_utils::DoOrderArgs(Args

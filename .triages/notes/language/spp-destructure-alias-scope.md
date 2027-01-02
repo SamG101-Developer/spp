@@ -1,10 +1,13 @@
 ---
 name: spp-destructure-alias-scope
 description: "`x as y` is only legal inside an object destructure; the grammar has a split single-identifier rule to enforce it"
+updated: 2027-01-02
 ---
 
 `LocalVariableSingleIdentifierAst::Alias` means "the name written is the *attribute's*, the alias is the binding" -
-every reader of it does `Alias != nullptr ? Alias->Name : Name` to pick the symbol name. Only an **object**
+`BoundName()` (and `BoundNames()`, for any pattern, at any depth) is the name declared, `ExtractName()` the attribute
+it is matched by. Use the former for symbols and for "no two alike"; reading `ExtractName` there crashed
+`let Q(x as a): Q` and refused two aliases of one attribute. Only an **object**
 destructure has an attribute name to rename. A tuple or array destructure binds by position, and a plain `let` or a
 function parameter binds the name it was given, so `let x as y = 5`, `fun f(p as q: T)` and `let (a as b) = t` name an
 attribute that does not exist.
