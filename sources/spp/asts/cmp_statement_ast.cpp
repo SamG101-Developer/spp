@@ -12,6 +12,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
@@ -235,6 +236,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
     // array literal takes its element type from it.
     meta.AssignmentTargetType = Type.Get();
     Value.Written->Analyse(sm, meta);
+    common_errors::RequirePrimary(*Value.Written, sm);
   }
 
   // Check the value's type is the same as the given type;

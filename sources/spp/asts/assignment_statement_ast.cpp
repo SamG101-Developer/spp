@@ -152,6 +152,7 @@ auto spp::asts::AssignmentStatementAst::Analyse(
     // right-hand-side expression.
     _BindTarget(i, sm, meta);
     Rhs[i]->Analyse(sm, meta);
+    common_errors::RequirePrimary(*Rhs[i], sm);
   }
 
   // Check each target may be written, and that its value's type fits it.
